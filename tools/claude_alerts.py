@@ -1,0 +1,207 @@
+"""Local watchlist events for a user-started Claude Code Monitor.
+
+No model calls, broker connection or notification credentials. Output is a
+small allowlisted JSON event stream, never the board or its private URLs.
+"""
+import argparse
+import http.client
+import json
+import math
+import sqlite3
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import market
+
+
+DB = Path(__file__).resolve().parents[1] / ".kantu-local" / "alerts.sqlite3"
+NIGHT = 14 * 3600
+SLICE = 29 * 60
+EXTENDED_MOVE = 2.0
+
+
+def get_board(symbol=None):
+    conn = http.client.HTTPConnection("127.0.0.1", 8765, timeout=3)
+    try:
+        conn.request("GET", "/api/board" + ("?symbol=" + symbol if symbol else ""))
+        response = conn.getresponse()
+        if response.status != 200:
+            raise OSError("Dashboard unavailable")
+        return json.loads(response.read(2_000_000))
+    finally:
+        conn.close()
+
+
+def events(board, now):
+    """Emit only current readings. Extended moves never qualify as regular hits."""
+    clock = market.market_clock(now)
+    phase = clock["phase"]
+    if phase == "closed" or board["clock"]["phase"] != phase:
+        return []
+    result = []
+
+    def emit(name, kind, point):
+        t, price = point["asOf"], point["price"]
+        if not 0 <= now-t <= 120 or not market.positive(price):
+            return
+        tick_clock = market.market_clock(t)
+        if tick_clock["phase"] != phase or tick_clock["day"] != clock["day"]:
+            return
+        # Recover New York time from the corresponding regular session's UTC open.
+        opening = (market.session(market.day_of(t))[0] if phase == "regular"
+                   else clock["nextOpen"] if phase in ("pre", "night")
+                   else market.session(market.day_of(clock["close"]))[0])
+        offset = opening % 86400 - (9*3600 + 1800)
+        et = datetime.fromtimestamp(t-offset, timezone.utc).strftime("%Y-%m-%d %H:%M")
+        result.append(dict(symbol=name, event=kind, phase=phase, price=round(price, 2), et=et))
+
+    for q in board["quotes"]:
+        name = q["symbol"]
+        if market.symbols([name])[0] != name or q.get("error"):
+            continue
+        if phase != "regular":
+            outer = q.get("outer")
+            if outer and not outer["late"] and outer["phase"] == phase and abs(outer["change"]) >= EXTENDED_MOVE:
+                emit(name, "extended_up" if outer["change"] > 0 else "extended_down", outer)
+            continue
+        if q.get("stale", True) or name != board["selected"]:
+            continue
+        d = board["detail"]
+        if not d or d["symbol"] != name or d["day"] != clock["day"]:
+            continue
+        item = board.get("observation")
+        if item and item["target"] == clock["day"] and item["state"] in ("hit", "both"):
+            emit(name, item["state"], d)
+        bars = d["minutes"][-31:]
+        if (len(bars) != 31 or not 0 <= now-bars[-1][0] <= 120
+                or any(b[0]-a[0] != 60 for a,b in zip(bars, bars[1:]))
+                or not market.positive(d["vwap"])
+                or not all(isinstance(d[k], (int,float)) and math.isfinite(d[k]) for k in ("m5","m30"))):
+            continue
+        if d["m5"] > 0 and d["m30"] > 0 and d["price"] > d["vwap"]:
+            emit(name, "momentum_up", d)
+        elif d["m5"] < 0 and d["m30"] < 0 and d["price"] < d["vwap"]:
+            emit(name, "momentum_down", d)
+    return result
+
+
+def scan():
+    board = get_board()
+    names = market.symbols([q["symbol"] for q in board["quotes"]])
+    now = int(time.time())
+    phase = market.market_clock(now)["phase"]
+    readings = events(board, now)
+    if phase == "regular":
+        for name in names:
+            if name != board["selected"]:
+                detail = get_board(name)
+                if detail["selected"] == name:
+                    readings.extend(events(detail, int(time.time())))
+    if market.market_clock(time.time())["phase"] != phase:
+        readings = []
+    return dict(phase=phase, symbols=len(names)), readings
+
+
+def initialize(db):
+    db.execute("CREATE TABLE IF NOT EXISTS watch(id INTEGER PRIMARY KEY, expires INTEGER)")
+    db.execute("CREATE TABLE IF NOT EXISTS seen(key TEXT PRIMARY KEY)")
+
+
+def expiry(db):
+    row = db.execute("SELECT expires FROM watch WHERE id=1").fetchone()
+    return row[0] if row else 0
+
+
+def record(db, readings):
+    fresh = []
+    for item in readings:
+        # One alert of each type per ticker and trading session, including
+        # across a Monitor renewal or two simultaneous readers.
+        key = (item["symbol"], item["phase"], item["event"])
+        if db.execute("INSERT OR IGNORE INTO seen VALUES (?)", (json.dumps(key),)).rowcount:
+            fresh.append(item)
+    return fresh
+
+
+def start(db, readings, now):
+    with db:
+        db.execute("DELETE FROM seen")
+        db.execute("INSERT OR REPLACE INTO watch VALUES (1, ?)", (now+NIGHT,))
+        record(db, readings)  # do not push a backlog when the user connects
+    return now+NIGHT
+
+
+def output(kind, **details):
+    print(json.dumps(dict(kind=kind, **details), separators=(",", ":"), allow_nan=False), flush=True)
+
+
+FAILURES = (OSError, http.client.HTTPException, KeyError, TypeError, ValueError, IndexError, OverflowError)
+
+
+def listen(db, until):
+    stop = time.monotonic()+SLICE
+    failures = 0
+    while time.time() < until and expiry(db) == until:
+        if time.monotonic() >= stop:
+            output("renew")
+            return
+        try:
+            _, readings = scan()
+        except FAILURES:
+            failures += 1
+            if failures == 3:
+                output("offline")
+        else:
+            if failures >= 3:
+                output("online")
+            failures = 0
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                if expiry(db) != until or time.time() >= until:
+                    break
+                new = record(db, readings)
+            if new:
+                output("signals", items=new)
+        time.sleep(max(0, min(30, until-time.time(), stop-time.monotonic())))
+    output("ended")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    options = parser.add_mutually_exclusive_group(required=True)
+    options.add_argument("--check", action="store_true")
+    options.add_argument("--start", action="store_true")
+    options.add_argument("--listen", type=int, metavar="EXPIRY")
+    options.add_argument("--stop", action="store_true")
+    args = parser.parse_args()
+    if args.check or args.start:
+        try:
+            info, readings = scan()
+        except FAILURES:
+            output("offline")
+            return 1
+        if args.check:
+            output("check", **info, active=len(readings))
+            return 0
+    DB.parent.mkdir(exist_ok=True)
+    db = sqlite3.connect(DB)
+    try:
+        initialize(db)
+        if args.start:
+            until = start(db, readings, int(time.time()))
+            output("ready", **info, expires=until)
+        elif args.stop:
+            with db:
+                db.execute("DELETE FROM watch")
+            output("stopped")
+        else:
+            listen(db, args.listen)
+    finally:
+        db.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

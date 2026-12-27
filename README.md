@@ -44,6 +44,14 @@ The study spans November 30, 2016 through November 30, 2026. It compares the bas
 
 This retrospective study has selection and survivorship bias. Its results do not validate the intraday indicator, leveraged ETFs or concentrated positions. See the [Chinese notes and sample results](README.zh-CN.md#日线策略回测).
 
+### Optional Claude phone notifications
+
+Open this repository in a **local Code session** in Claude Desktop. On Windows, install Git Bash and Python. Use the same Claude account and organization on the phone, allow notifications and enable [Remote Control and proactive pushes](https://code.claude.com/docs/en/remote-control#mobile-push-notifications). Enter `/rc`, then `/kantu-alerts test`. Confirm arrival on the phone before starting with `/kantu-alerts`. Use `/kantu-alerts stop` to end the watch. Keep the local dashboard, computer, network and Claude session running. Claude Mem is separate.
+
+The [project command](.claude/skills/kantu-alerts/SKILL.md) requests Claude notifications for new watchlist momentum and next-day high/low events during regular trading. Outside regular hours it checks for moves of at least 2% from the regular close, skipping quotes older than two minutes. It samples the local dashboard every 30 seconds and suppresses initial readings and repeats by symbol, phase and event type. Symbol, condition, price and Eastern time may be sent to Claude and displayed on the lock screen. Local state stays in `.kantu-local/`. Use `python tools/claude_alerts.py --check` to check the data source without pushing.
+
+Claude usage may apply. Each [Monitor](https://code.claude.com/docs/en/tools-reference#monitor-tool) has a 30-minute limit. Renewal is requested within the same session for at most 14 hours per watch. Interruptions, permission requests, usage limits or notification settings can prevent delivery. Verify prices and manage orders in IBKR independently.
+
 ## Chart practice
 
 Practice reading **204 historical U.S. stock charts** with the ticker and date hidden. Mark the levels that matter, make a decision, then see how your answer compares with the exercise rules and what happened next. The app shows those results separately, so you can see when following the rules would still have led to a loss.

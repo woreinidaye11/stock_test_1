@@ -73,6 +73,18 @@ python tools/server.py --open
 
 在新电脑配置时，在 `.kantu-local/phone.json` 中保存三个字符串字段。用 `name` 保存电脑的完整 Tailscale DNS 名称（去掉末尾的点），`ip` 保存其 Tailscale IPv4 地址，`login` 保存本人 Tailscale 登录名。重启看板后执行 `tailscale serve --bg --http=8765 http://127.0.0.1:8766`。不要使用公网 Funnel。
 
+### 用 Claude 手机通知看自选股
+
+这是一个手动启动的可选提醒。电脑端看板独立运行。Claude Mem 只保存项目记忆。推送由 Claude Code 会话发出，可能消耗账号额度。首次使用前请确认你愿意把触发提醒的股票代码、方向、美元价格和美东时间交给 Claude，这些信息也可能显示在锁屏上。
+
+1. 在已登录的 Claude Desktop 中打开 **Code**，用本仓库文件夹新建**本地**会话。电脑和手机的 Claude 使用同一个账号和组织，iPhone 允许通知。Windows 需要 Git Bash 和 Python。
+2. 在这个会话输入 `/rc`，按 [Remote Control 手机推送说明](https://code.claude.com/docs/en/remote-control#mobile-push-notifications)检查连接和主动推送开关。输入 `/kantu-alerts test`，先确认 iPhone 能收到测试通知。只看到电脑通知时请检查 Remote Control、Push when Claude decides 和 iPhone 的专注模式。
+3. 收到测试通知后输入 `/kantu-alerts`。保留电脑、网络、看板和 Claude 会话运行，可以锁屏。输入 `/kantu-alerts stop` 停止。普通聊天窗口不会启动此命令。
+
+开始时已有的条件设为基线，不补发。每 30 秒读取本机自选股。常规盘监测动量方向、次日观察触及高点或高低均触及。盘前、盘后、隔夜只监测相对常规收盘涨跌至少 2% 的新鲜报价。滞后超过 120 秒的报价不触发，包括延迟隔夜源。同一轮中每只股票每个时段每类条件只报告一次，去重记录留在 `.kantu-local/`。
+
+[Monitor](https://code.claude.com/docs/en/tools-reference#monitor-tool) 每次最长运行 30 分钟。命令会请求在同一会话内分段续接，整轮上限 14 小时。续接、手机送达和时效均无保证。额度耗尽、会话关闭或权限不足都可能中断提醒。请在 IBKR 复核行情，提醒不能代替订单管理。运行 `python tools/claude_alerts.py --check` 只检查本地数据，不发送通知。
+
 ### 数据和本机记录
 
 看板默认使用 [Yahoo Finance 公开行情](https://help.yahoo.com/kb/SLN2321.html)，无需密钥，可能延迟、限流或缺少数据。刷新间隔不能保证报价时效。[交易日历](https://www.nyse.com/trade/hours-calendars) 已配置到 2029 年。TradingView 链接用于另开图表。看板无需登录 IBKR，也不会下单。
@@ -117,6 +129,7 @@ python tools/server.py --open
 | `live.html`、`live.css`、`live.js`、`screen.js` | 本机自选、图表与批量筛选 |
 | `tools/server.py`、`tools/market.py`、`tools/screener.py` | 本机服务、行情分析、批量任务 |
 | `tools/strategy.py`、`tools/backtest.py` | 次日观察规则与独立日线回测 |
+| `tools/claude_alerts.py`、`.claude/skills/kantu-alerts/` | 自选股提醒数据和手动启动的 Claude Code 命令 |
 | `index.html` | 页面、画笔、对错的算法 |
 | `outside.js` | 记录、GPT 和 Claude 的点评、设置 |
 | `pools.js` | 204 张练习图 |
