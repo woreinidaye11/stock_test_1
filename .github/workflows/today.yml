@@ -1,0 +1,28 @@
+# 每个交易日收盘后，自动换上新的“最近的回踩”。不用你管，免费。
+name: 每天换新图
+on:
+  schedule:
+    - cron: "47 23 * * 1-5"   # 美东收盘后不久
+    - cron: "17 3 * * 2-6"    # 上一次数据没到齐，再来一次
+  workflow_dispatch:          # 也可以在 Actions 页面自己点 Run workflow
+permissions:
+  contents: write
+concurrency:
+  group: today
+jobs:
+  today:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: 找出正在回踩的股票
+        run: python3 tools/today.py
+      - name: 有变化就存进仓库
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add today.json
+          if git diff --cached --quiet; then echo "没有变化"; exit 0; fi
+          git commit -m "换上 $(python3 -c "import json; print(json.load(open('today.json'))['day'])") 的图"
+          git pull --rebase --quiet
+          git push
