@@ -49,7 +49,7 @@ def history(path):
             yield day, o, h, l, c, v, adj
 
 
-def prepare(folder):
+def prepare(folder, study_hook=None):
     benchmark = list(history(folder / "QQQ.csv"))
     dates = [row[0] for row in benchmark]
     left, right = dates.index(START), dates.index(END)
@@ -60,6 +60,8 @@ def prepare(folder):
         if not records or [r[0] for r in records] != dates[dates.index(records[0][0]):]:
             raise ValueError(f"Missing sessions for {name}, cannot verify consecutive days")
         study = today.study([r[:6] for r in records])
+        if study_hook is not None:
+            study_hook(name, study)
         prices[name] = {}
         for i, (day, o, h, l, c, v, adj) in enumerate(records):
             if not dates[left-strategy.WINDOW+1] <= day <= END:
@@ -82,14 +84,19 @@ class Position:
     cost: float
     floor: float
     entry_day: str
+    signal_equity: float
 
 
-def replay(dates, prices, signals, breadth, fee, clustered=False, breakout=False):
+def replay(dates, prices, signals, breadth, fee, clustered=False, breakout=False, *,
+           risk_budget=None, account_returns=None):
     """Orders and their dollar budgets are fixed at the prior close.
 
     Use split-adjusted OHLC for triggers, adjusted units to include dividends,
     and no same-day recycling of freed slots or sale proceeds.
+    Optionally collect closed-trade P&L as fractions of the signal-day account.
     """
+    if risk_budget is not None and (not breakout or not 0 < risk_budget <= 1):
+        raise ValueError("A risk budget in (0, 1] requires a known breakout level")
     cash, equity, positions = 1.0, [1.0], {}
     closed = []
     for d, t in zip(dates, dates[1:]):
@@ -99,13 +106,21 @@ def replay(dates, prices, signals, breadth, fee, clustered=False, breakout=False
         if budget > 1e-9 and (not clustered or strategy.qualified(breadth[d])):
             for name in orders:
                 _, trigger, floor, *_ = prices[name][d]
+                stake = budget
+                if risk_budget is not None:
+                    # Estimate loss at the known trigger, including both fees.
+                    # A gap above it or through the stop can exceed this budget.
+                    planned_loss = 1 - (floor/trigger) * (1-fee)/(1+fee)
+                    if planned_loss <= 0:
+                        continue
+                    stake = min(stake, equity[-1]*risk_budget/planned_loss)
                 o, h, _, c, adj, _, _ = prices[name][t]
                 if breakout and not strategy.touched(h, trigger):
                     continue
                 entry = max(o, trigger) if breakout else o
-                units = budget / (entry * (adj/c) * (1+fee))
-                positions[name] = Position(units, budget, floor, t)
-                cash -= budget
+                units = stake / (entry * (adj/c) * (1+fee))
+                positions[name] = Position(units, stake, floor, t, equity[-1])
+                cash -= stake
         assets = 0.0
         for name, pos in list(positions.items()):
             o, _, l, c, adj, _, volume = prices[name][t]
@@ -123,6 +138,8 @@ def replay(dates, prices, signals, breadth, fee, clustered=False, breakout=False
                 continue
             proceeds = pos.units * exit_price * (adj/c) * (1-fee)
             closed.append(proceeds/pos.cost-1)
+            if account_returns is not None:
+                account_returns.append((proceeds-pos.cost)/pos.signal_equity)
             cash += proceeds
             del positions[name]
         equity.append(cash+assets)

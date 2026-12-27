@@ -44,6 +44,8 @@ The study spans November 30, 2016 through November 30, 2026. It compares the bas
 
 This retrospective study has selection and survivorship bias. Its results do not validate the intraday indicator, leveraged ETFs or concentrated positions. See the [Chinese notes and sample results](README.zh-CN.md#日线策略回测).
 
+After caching the snapshot, run `python tools/luk_study.py` to compare pullback timing, candidate ranking, a QQQ trend filter and a 0.3% planned risk budget. The [research note in Chinese](docs/martin-luk.md) separates [Martin Luk's competition data](docs/martin-luk-usic.csv) from our daily simulations and five-day observations of weak stocks. These experiments run offline and leave live signals unchanged.
+
 ### Optional Claude phone notifications
 
 Open this repository in a **local Code session** in Claude Desktop. On Windows, install Git Bash and Python. Use the same Claude account and organization on the phone, allow notifications and enable [Remote Control and proactive pushes](https://code.claude.com/docs/en/remote-control#mobile-push-notifications). Enter `/rc`, then `/kantu-alerts test`. Confirm arrival on the phone before starting with `/kantu-alerts`. Use `/kantu-alerts stop` to end the watch. Keep the local dashboard, computer, network and Claude session running. Claude Mem is separate.
