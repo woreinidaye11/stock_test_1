@@ -26,7 +26,7 @@ def summarize(symbol, bars, stamp):
 
 
 class Screener:
-    """One pass per 15 minutes in regular hours, then a final after-close pass."""
+    """Re-evaluate regular rules and report other sessions in separate columns."""
     def __init__(self, path):
         self.path = path
         self.lock = threading.Lock()
@@ -40,21 +40,51 @@ class Screener:
             try:
                 self.latest = json.loads(path.read_bytes())
                 clock = market.market_clock(time.time())
-                if (not clock["open"] and self.latest["day"] == clock["day"]
-                        and self.latest["started"] >= clock["close"] + 1200):
-                    self.due = clock["nextOpen"] + 60
+                if (clock["phase"] == self.latest.get("phase") == "closed"
+                        and self.latest["day"] == clock["day"]):
+                    self.due = clock["boundary"] + 60
             except (KeyError, ValueError, OSError, TypeError):
                 self.latest = None
 
-    def read(self, name, day):
+    def read(self, name, clock):
+        day = clock["day"]
         prior = self.history.get(name)
-        doc = market.fetch(name, "1d", "5d" if prior and prior[0] == day else "1y")
+        same_day = prior and prior[0] == day
+        if same_day and not clock["open"] and prior[2] >= clock["close"]+1200:
+            bars,stamp = prior[1],prior[3]
+        else:
+            bars,stamp = self.daily(name, day, prior[1] if same_day else None)
+        values = [bars[k] for k in sorted(bars)]
+        row = summarize(name, values, stamp)
+        phase = clock["phase"]
+        if phase != "regular":
+            try:
+                if phase == "night" and market.overnight.enabled():
+                    extra = market.overnight.bars(name, clock, int(time.time()))
+                    source = "Alpaca BOATS"
+                else:
+                    extra = market.candles(market.fetch(name, "5m", "1d", extended=True))
+                    source = "Yahoo Finance"
+                data = market.extra_series(extra, values, time.time(), source, summary=True)
+                target = phase if phase != "closed" else "post"
+                quote = data.get(target)
+                if quote and quote["day"] == market.phase_day(clock, target):
+                    quote["gap"] = round(100*(quote["price"]/row["ema"]-1), 2)
+                    row["outer"] = quote
+            except market.RateLimited:
+                raise
+            except (market.FeedError, market.overnight.Unavailable, KeyError, TypeError, ValueError, OSError):
+                row["outerError"] = True
+        return row
+
+    def daily(self, name, day, saved):
+        doc = market.fetch(name, "1d", "5d" if saved else "1y")
         meta = doc["meta"]
         stamp = meta.get("regularMarketTime")
         price = meta.get("regularMarketPrice")
         if not market.positive(stamp) or not market.positive(price) or str(market.day_of(stamp)) != day:
             raise market.FeedError("报价日期不符")
-        bars = dict(prior[1]) if prior and prior[0] == day else {}
+        bars = dict(saved or {})
         for t, *values in market.candles(doc):
             date = str(market.day_of(t))
             if date <= day:
@@ -63,8 +93,8 @@ class Screener:
             raise market.FeedError("缺当日日线")
         _, o, h, l, _, v = bars[day]
         bars[day] = (day, o, max(h,price), min(l,price), price, meta.get("regularMarketVolume") or v)
-        self.history[name] = (day, bars)
-        return summarize(name, [bars[k] for k in sorted(bars)], stamp)
+        self.history[name] = (day, bars, int(time.time()), stamp)
+        return bars, stamp
 
     def request(self):
         with self.lock:
@@ -93,7 +123,7 @@ class Screener:
                 if i:
                     time.sleep(.65)
                 chunk = today.NAMES[i:i+3]
-                tasks = {n: pool.submit(self.read, n, day) for n in chunk}
+                tasks = {n: pool.submit(self.read, n, clock) for n in chunk}
                 for name, future in tasks.items():
                     try:
                         rows.append(future.result())
@@ -110,16 +140,13 @@ class Screener:
             raise market.FeedError(f"仅 {len(rows)} 只有效，未达到 80% 覆盖率")
         rows.sort(key=lambda r: ({"look": 0, "soon": 1, None: 2}[r["signal"]], -r["gain"]))
         end = int(time.time())
-        result = dict(day=day, started=self.started, finished=end, rows=rows,
+        result = dict(day=day, started=self.started, finished=end, rows=rows, phase=clock["phase"],
                       missing=missed, provisional=clock["open"])
         with self.lock:
             self.latest = result
-            if clock["open"]:
-                self.due = min(self.started+900, clock["close"]+30)
-            elif self.started < clock["close"]+1200:
-                self.due = clock["close"]+1200
-            else:
-                self.due = clock["nextOpen"]+60
+            self.due = clock["boundary"]+60
+            if clock["phase"] != "closed":
+                self.due = min(self.due, self.started+900)
         temp = self.path.with_suffix(".tmp")
         temp.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding="utf-8")
         temp.replace(self.path)

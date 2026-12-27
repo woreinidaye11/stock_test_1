@@ -9,6 +9,10 @@ const pct = v => valid(v) ? signed(v) + '%' : '—';
 const direction = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
 const compact = n => n >= 1e8 ? fmt(n/1e8)+' 亿' : n >= 1e4 ? fmt(n/1e4)+' 万' : String(n);
 const labels = {SOXL: '半导体每日 3 倍做多', SOXS: '半导体每日 3 倍做空'};
+const sessions = {regular:'常规', post:'盘后', night:'隔夜', pre:'盘前', closed:'休市'};
+const etDay = new Intl.DateTimeFormat('zh-CN',{timeZone:'America/New_York',month:'numeric',day:'numeric'});
+let phaseChoice = '', activePhase = 'regular';
+const activeData = d => d.extra?.[activePhase] || d;
 const ny = 'America/New_York';
 const clockFmt = (zone, seconds) => new Intl.DateTimeFormat('zh-CN', {
   timeZone: zone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', ...(seconds && {second:'2-digit'})
@@ -58,7 +62,7 @@ function renderChart() {
   const svg = $('plot'), w = svg.clientWidth, h = svg.clientHeight;
   if (!w || !h) return;
   const daily = mode === 'day';
-  const bars = daily ? d.daily.slice(w < 500 ? -48 : -90) : groupMinutes(d.minutes, Number(mode));
+  const bars = daily ? d.daily.slice(w < 500 ? -48 : -90) : groupMinutes(activeData(d).minutes, Number(mode));
   const n = bars.length, edge = w-61, gap = edge/Math.max(n, 6);
   const x = i => (i+.5)*gap;
   const from = 12, bottom = h-79, baseline = h-24;
@@ -108,12 +112,12 @@ function renderChart() {
     <text x="${edge+30}" y="${level+4}" text-anchor="middle" fill="var(--card)" font-weight="bold">${fmt(last[4])}</text>
     <path id="hair" stroke="var(--soft)" stroke-dasharray="3 3" fill="none"/>`;
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-  svg.setAttribute('aria-label', `${d.symbol} ${daily?'日线':mode+' 分钟'}走势及成交量`);
+  svg.setAttribute('aria-label', `${d.symbol} ${sessions[activePhase]}${daily?'日线':mode+' 分钟'}走势及成交量`);
   svg.innerHTML = body;
   function read(i) {
     const b = bars[i ?? n-1];
     const date = daily ? b[0] : tag(b)+' 美东';
-    text('readout', `${date}　开 ${fmt(b[1])}　高 ${fmt(b[2])}　低 ${fmt(b[3])}　收 ${fmt(b[4])}　量 ${compact(b[5])}`);
+    text('readout', `${date}　开 ${fmt(b[1])}　高 ${fmt(b[2])}　低 ${fmt(b[3])}　收 ${fmt(b[4])}　量 ${activeData(d).volume ? compact(b[5]) : '—'}`);
     $('legend').innerHTML = lines.map(([title,color],k) =>
       `<b class="${color}">${title} ${fmt(b[k+6])}</b>`).join('');
     $('hair').setAttribute('d', i == null ? '' : `M${x(i)} 0V${baseline} M0 ${y(b[4])}H${edge}`);
@@ -129,12 +133,16 @@ function renderList() {
   const scroll = list.scrollLeft;
   list.replaceChildren();
   let gain=0, loss=0, delayed=0;
-  for (const q of board.quotes) {
+  const phase = board.clock.phase, outside = !['regular','closed'].includes(phase);
+  text('priceLabel',outside ? sessions[phase]+'价' : '常规价');
+  for (const row of board.quotes) {
+    const q = row.outer ? {...row,...row.outer,stale:row.outer.late} : row;
     const btn = document.createElement('button');
     btn.className = 'stock';
     btn.dataset.symbol = q.symbol;
     btn.setAttribute('aria-pressed', q.symbol === selected);
-    const hint = q.error ? (q.price ? '缓存' : '异常') : q.stale ? '滞后' :
+    const hint = q.error ? (q.price ? '缓存' : '异常') : outside && !q.outer ? '常规价' : q.stale ? '滞后' :
+      q.outer ? sessions[phase] :
       q.signal ? (q.signal === 'look' ? '回踩符合' : '回踩待定') :
       q.symbol === 'SOXL' ? '3× 多' : q.symbol === 'SOXS' ? '3× 空' : '';
     if (q.error || q.stale) delayed++;
@@ -145,11 +153,11 @@ function renderList() {
     if (hint) {
       const note = document.createElement('small');
       note.textContent = hint;
-      if (q.error || q.stale) note.className = 'warn';
+      if (q.error || q.stale || (outside && !q.outer)) note.className = 'warn';
       sym.append(note);
     }
     const sparkline = document.createElement('span');
-    sparkline.className = direction(q.change);
+    sparkline.className = direction(row.change);
     if (q.spark) sparkline.innerHTML = spark(q.spark);
     const value = document.createElement('span');
     value.textContent = fmt(q.price);
@@ -164,6 +172,43 @@ function renderList() {
   list.scrollLeft = scroll;
   text('count', board.quotes.length);
   text('breadth', `${gain} 上涨　${loss} 下跌${delayed?'　'+delayed+' 待更新':''}`);
+}
+
+function renderSessions(d) {
+  const current = board.clock.phase, panel = $('sessions');
+  const auto = board.quotes.find(q=>q.symbol===d.symbol)?.outer?.phase;
+  const wanted = phaseChoice || auto;
+  activePhase = d.extra?.[wanted] ? wanted : 'regular';
+  if (activePhase !== 'regular' && mode === 'day') mode = '5';
+  panel.replaceChildren();
+  for (const phase of ['regular','post','night','pre']) {
+    const value = phase==='regular' ? d : d.extra?.[phase];
+    const btn = document.createElement('button');
+    btn.dataset.phase = phase;
+    btn.disabled = !value;
+    btn.setAttribute('aria-pressed', phase===activePhase);
+    const label = document.createElement('span'), time = document.createElement('small');
+    const price = document.createElement('b'), change = document.createElement('span');
+    label.textContent = sessions[phase];
+    time.textContent = value ? etDay.format(value.asOf*1000)+' '+et.format(value.asOf*1000) : '无数据';
+    price.textContent = fmt(value?.price);
+    change.textContent = pct(value?.change);
+    change.className = direction(value?.change);
+    btn.append(label,time,price,change);
+    panel.append(btn);
+  }
+  const q = activeData(d), notes = [];
+  if (q !== d) {
+    const level = q.price>q.refHigh?'高于前一常规盘高点':q.price<q.refLow?'低于前一常规盘低点':'在前一常规盘高低点之间';
+    const gap = q.ema ? `，较常规 EMA21 ${pct(100*(q.price/q.ema-1))}` : '';
+    notes.push(`${q.source}${q.source==='Alpaca BOATS'?'（至少延迟 15 分钟）':''} · ${sessions[activePhase]}区间 ${fmt(q.low)}–${fmt(q.high)}，较常规收盘 ${fmt(q.ref)} 变动 ${pct(q.change)}，${level}${gap}。`);
+    if (q.missing) notes.push(`缺 ${q.missing} 根分钟线。`);
+    if (activePhase===current && board.now-q.asOf>120) notes.push('本时段报价滞后。');
+  }
+  if (!d.extra?.night) notes.push(board.boats ? '暂无隔夜成交数据。' : '暂无隔夜报价。美东 20:00–04:00 可接入 Alpaca BOATS 延迟行情。');
+  if (d.extraError) notes.push(d.extraError);
+  $('sessionNote').hidden = !notes.length;
+  text('sessionNote',notes.join(' '));
 }
 
 function analysis(d, provisional) {
@@ -191,6 +236,8 @@ function analysis(d, provisional) {
     }
   } else checks.textContent = '至少需要 131 根日线才能套用练习中的回踩规则。';
   text('rule','1、3、6 个月涨幅任一达到 30%，EMA10 > EMA21 > EMA50。距近 21 个交易日最高收盘价 3 至 10 天，最低价不高于 EMA21 的 100.5%，现价高于 EMA21 及开盘价。另需股价至少 5 美元，近 20 日日均振幅至少 5%、日均成交额至少 5000 万美元。');
+  d = activeData(d);
+  text('minuteTitle',sessions[activePhase]+'分钟走势');
   const gap = d.vwap ? 100*(d.minutes.at(-1)[4]/d.vwap-1) : null;
   const stats = [['近 5 分钟',pct(d.m5),d.m5], ['近 30 分钟',pct(d.m30),d.m30],
     ['RSI (14)',d.rsi?.toFixed(1) ?? '—',null], ['相对 VWAP',pct(gap),gap]];
@@ -200,7 +247,7 @@ function analysis(d, provisional) {
   const trend = d.m5 == null || d.m30 == null ? '分钟数据还不足以比较两个周期' :
     d.m5>0 && d.m30>0 ? '两个周期均上涨' : d.m5<0 && d.m30<0 ? '两个周期均下跌' :
     d.m5*d.m30<0 ? '近 5 分钟与 30 分钟方向相反' : '有一个周期持平';
-  text('momentum', `${trend}。按分钟高、低、收盘价与成交量估算的当日 VWAP 为 ${fmt(d.vwap)}。`);
+  text('momentum', trend+'。'+(d.vwap ? `按分钟线估算的时段 VWAP 为 ${fmt(d.vwap)}。` : '行情源未提供有效成交量，无法计算 VWAP。'));
 }
 
 function renderDetail() {
@@ -229,6 +276,7 @@ function renderDetail() {
   if (d.missing) notes.push(`行情源缺少 ${d.missing} 根分钟线，走势仅使用已返回的数据。`);
   $('caution').hidden = !notes.length;
   text('caution',notes.join(' '));
+  renderSessions(d);
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed',b.dataset.mode === mode));
   analysis(d, open || q.stale);
   renderChart();
@@ -237,17 +285,18 @@ function renderDetail() {
 function statusLine() {
   if (!board || offline) return;
   const c = board.clock, now = Date.now()/1000;
-  text('market', c.open ? '美股常规盘' : '美股休市');
-  $('market').className = c.open ? 'open' : '';
-  text('next', (c.open ? '本地收盘 ' : '本地下次开盘 ') + localFull.format((c.open ? c.close : c.nextOpen)*1000));
+  text('market', '美股'+sessions[c.phase]+(c.open?'盘':''));
+  $('market').className = c.phase!=='closed' ? 'open' : '';
+  text('next', (c.open ? '本地收盘 ' : '本地下次常规开盘 ') + localFull.format((c.open ? c.close : c.nextOpen)*1000));
   $('refresh').disabled = board.busy;
   text('refresh', board.busy ? '更新中…' : '刷新');
-  const age = board.detail ? Math.max(0,Math.round(now-board.detail.asOf)) : 0;
-  const info = board.detail ? '本机获取 '+local.format(board.detail.fetched*1000) : '';
+  const age = board.detail ? Math.max(0,Math.round(now-activeData(board.detail).asOf)) : 0;
+  const info = board.detail ? (activePhase==='regular'?'常规行情获取 ':'盘外行情获取 ')+local.format(
+    (activePhase==='regular' ? board.detail.fetched : board.detail.extraFetched || board.detail.fetched)*1000) : '';
   const due = board.due-now;
   const state = board.busy || due <= 0 ? '正在更新' : due <= 90 ? `${Math.ceil(due)} 秒后刷新` :
-    c.open ? '等待重试' : '开盘自动刷新';
-  text('sync', [info,c.open && board.detail ? `报价距今 ${age} 秒` : '',state].filter(Boolean).join(' · '));
+    c.phase!=='closed' ? '等待重试' : '下个交易时段自动刷新';
+  text('sync', [info,c.phase===activePhase && board.detail ? `报价距今 ${age} 秒` : '',state].filter(Boolean).join(' · '));
 }
 
 async function send(path,data) {
@@ -267,13 +316,18 @@ async function load() {
     const data = await r.json();
     if (request !== controller) return;
     const redraw = !board || offline || board.selected!==data.selected || board.detail?.fetched!==data.detail?.fetched ||
-      board.clock.open!==data.clock.open || !board.detail || board.quotes.some((q,i)=>q.error!==data.quotes[i]?.error || q.stale!==data.quotes[i]?.stale);
+      board.clock.phase!==data.clock.phase || !board.detail || board.detail.extraError!==data.detail?.extraError ||
+      board.detail.extraFetched!==data.detail?.extraFetched ||
+      ['night','pre','post'].some(p=>board.detail.extra?.[p]?.asOf!==data.detail?.extra?.[p]?.asOf) ||
+      board.quotes.some((q,i)=>q.error!==data.quotes[i]?.error || q.stale!==data.quotes[i]?.stale);
     const first = !board;
     const changed = !board || offline || board.quotes.map(q=>q.symbol).join() !== data.quotes.map(q=>q.symbol).join();
     board = data;
     selected = data.selected;
     offline = false;
     $('edit').disabled = false;
+    $('phone').hidden = !data.mobile;
+    text('address',data.mobile || '');
     $('notice').hidden = !data.warning;
     text('notice', data.warning);
     statusLine();
@@ -310,9 +364,17 @@ $('list').onclick = e => {
   remember('watch-symbol',selected);
   load();
 };
+$('sessions').onclick = e => {
+  const btn = e.target.closest('button');
+  if (!btn || btn.disabled) return;
+  phaseChoice = btn.dataset.phase;
+  if (phaseChoice === 'regular') mode = 'day';
+  renderDetail();
+};
 document.querySelector('.tabs').onclick = e => {
   if (!e.target.dataset.mode) return;
   mode = e.target.dataset.mode;
+  if (mode==='day') phaseChoice = 'regular';
   remember('watch-period',mode);
   renderDetail();
 };

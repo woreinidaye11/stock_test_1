@@ -13,6 +13,10 @@
   function render() {
     const last = data?.latest;
     const all = last?.rows || [];
+    const kind = last?.phase==='closed' ? 'post' : last?.phase;
+    const outerName = kind && kind!=='regular' ? sessions[kind] : '盘外';
+    text('outerPrice',outerName+'价');
+    text('outerGap',outerName+'涨跌');
     const term = $('search').value.trim().toUpperCase();
     const rows = all.filter(r => matches(r, filter) && r.symbol.includes(term));
     document.querySelectorAll('[data-filter]').forEach(b => {
@@ -46,6 +50,15 @@
       status.title = failed.length ? '未满足 '+failed.join('、') : '满足全部条件';
       cell(fmt(row.price));
       cell(pct(row.change),direction(row.change));
+      const quote = row.outer;
+      const value = cell(fmt(quote?.price));
+      if (quote) {
+        const ts = document.createElement('small');
+        ts.textContent = et.format(quote.asOf*1000)+' 美东';
+        value.append(ts);
+        value.title = quote.source+' · '+quote.day;
+      }
+      cell(pct(quote?.change),direction(quote?.change));
       cell(pct(row.gain));
       cell(row.ago+' 天');
       cell(fmt(row.ema));
@@ -77,19 +90,21 @@
       data = result;
       const last = data.latest;
       text('coverage',last ? `${last.rows.length} / ${data.total} 只有效` : `${data.total} 只`);
-      const summary = last ? `${last.day} ${last.provisional?'盘中暂估':'收盘筛选'} · 本机 ${localFull.format(last.finished*1000)} 完成` : '';
+      const outside = last && last.phase!=='regular' ? ` · ${sessions[last.phase==='closed'?'post':last.phase]}报价 ${last.rows.filter(r=>r.outer).length} 只` : '';
+      const summary = last ? `${last.day} ${last.provisional?'盘中暂估':'常规收盘'}${outside} · 本机 ${localFull.format(last.finished*1000)} 完成` : '';
       const state = data.busy ? `正在扫描 ${data.progress} / ${data.total}` :
         data.due ? '下次扫描 '+localFull.format(data.due*1000) : '准备扫描';
-      text('scanStatus',[summary,state,'盘中每 15 分钟扫描一次'].filter(Boolean).join('　·　'));
+      text('scanStatus',[summary,state,'交易时段每 15 分钟扫描一次'].filter(Boolean).join('　·　'));
       $('progress').hidden = !data.busy;
       $('progress').max = data.total;
       $('progress').value = data.progress;
       $('scan').disabled = data.busy || Date.now()/1000<data.retry;
       $('scan').title = $('scan').disabled ? '两次扫描至少间隔 3 分钟' : '';
       const msg = data.warning ? data.warning+(last?'，以下为上次结果。':'。') : '';
-      const old = last && board && (last.day !== board.clock.day || (last.provisional && !board.clock.open) ||
-        (board.clock.open && Date.now()/1000-last.finished>1200));
-      warn(msg || (old?'上次扫描对应较早行情，请留意交易日与报价时间。':''));
+      const old = last && board && (last.day !== board.clock.day || last.phase!==board.clock.phase ||
+        (board.clock.phase!=='closed' && Date.now()/1000-last.finished>1200));
+      const night = last?.phase==='night' ? (last.rows.some(r=>r.outer?.source==='Alpaca BOATS') ? 'BOATS 隔夜成交至少延迟 15 分钟。' : '隔夜时段仅显示行情源实际返回的数据。') : '';
+      warn(msg || (old?'上次扫描对应较早行情，请留意交易日与报价时间。':night));
       if (changed) render();
     } catch {
       if (request !== pending) return;

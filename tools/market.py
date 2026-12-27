@@ -1,4 +1,4 @@
-"""Read regular-session US charts. No brokerage connection or credentials."""
+"""US chart data. Keep extended quotes separate from the regular-session study."""
 import json
 import math
 import re
@@ -8,6 +8,7 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
 import today
+import overnight
 
 
 DEFAULT = "NVDA TSLA AAPL MSFT AMD SPY MU ORCL HOOD QQQ SOXL SOXS".split()
@@ -54,7 +55,22 @@ def market_clock(now):
         d -= timedelta(days=1)
     while today.shut(d):
         d -= timedelta(days=1)
-    return dict(open=active, day=str(d), close=session(d)[1], nextOpen=upcoming)
+    close = session(d)[1]
+    night = upcoming - 13*3600 - 1800
+    pre = upcoming - 5*3600 - 1800
+    if active:
+        phase, boundary = "regular", close
+    elif pre <= now < upcoming:
+        phase, boundary = "pre", upcoming
+    elif night <= now < pre:
+        phase, boundary = "night", pre
+    elif close <= now < close + 4*3600:
+        phase, boundary = "post", close+4*3600
+    else:
+        phase, boundary = "closed", night
+    latest_night = night if now >= night else session(d)[0]-48600
+    return dict(open=active, day=str(d), close=close, nextOpen=upcoming,
+                latestNight=latest_night, phase=phase, boundary=boundary)
 
 
 def stale(row, clock, now):
@@ -64,12 +80,9 @@ def stale(row, clock, now):
 
 
 def delay(clock, now):
-    if clock["open"]:
+    if clock["phase"] != "closed":
         return POLL
-    # Check for late prints after the closing auction, then sleep until the open.
-    if now - clock["close"] < 1200:
-        return 180
-    return max(1, clock["nextOpen"] - now + 2)
+    return max(1, clock["boundary"] - now + 2)
 
 
 class FeedError(Exception):
@@ -80,9 +93,11 @@ class RateLimited(FeedError):
     pass
 
 
-def fetch(symbol, interval, period=None):
+def fetch(symbol, interval, period=None, extended=False):
     period = period or ("1d" if interval == "1m" else "1y")
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={period}&interval={interval}"
+    if extended:
+        url += "&includePrePost=true"
     req = urllib.request.Request(url, headers={
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Kantu/1.0",
         "Accept": "application/json",
@@ -153,7 +168,7 @@ def rsi(values, period=14):
     return round(100*up/(up+down), 1) if up+down else 50.0
 
 
-def minute_study(bars):
+def minute_study(bars, start=None):
     total, volume = 0, 0
     points, prices = [], {}
     for t, o, h, l, c, v in bars:
@@ -164,7 +179,9 @@ def minute_study(bars):
     def change(n):
         old = prices.get(t - n*60)
         return round(100*(c/old-1), 3) if old else None
-    missing = (bars[-1][0]-session(day_of(bars[-1][0]))[0])//60 + 1 - len(bars)
+    if start is None:
+        start = session(day_of(bars[-1][0]))[0]
+    missing = (bars[-1][0]-start)//60 + 1 - len(bars)
     return dict(minutes=points, missing=missing, m5=change(5), m30=change(30), rsi=rsi(list(prices.values())),
                 vwap=points[-1][-1], volume=volume)
 
@@ -202,12 +219,91 @@ def analyze(symbol, minute, history):
                 fetched=int(time.time()), **minute_info)
 
 
+def extra_period(t):
+    """Return the local trading date and phase. The night before Monday belongs to Monday."""
+    d = day_of(t)
+    start, _ = session(d)
+    if not today.shut(d):
+        if start-48600 <= t < start-19800:
+            return "night", str(d)
+        if start-19800 <= t < start:
+            return "pre", str(d)
+    # After 19:00 EST the UTC date is already tomorrow.
+    d = day_of(t-5*3600)
+    end = session(d)[1]
+    if not today.shut(d) and end <= t < end+4*3600:
+        return "post", str(d)
+    return None
+
+
+def extra_series(bars, daily, now, source="Yahoo Finance", summary=False):
+    groups = {}
+    for t,o,h,l,c,v in bars:
+        period = extra_period(t)
+        if not period or t > now+60:
+            continue
+        phase, day = period
+        if phase not in groups or day > groups[phase][0]:
+            groups[phase] = (day, {})
+        date_key, group = groups[phase]
+        if day != date_key:
+            continue
+        minute = t//60*60
+        old = group.get(minute)
+        if old:
+            o,h,l,v = old[1],max(old[2],h),min(old[3],l),max(old[5],v)
+        group[minute] = [t,o,h,l,c,v]
+    result = {}
+    for phase, (day, points) in groups.items():
+        base = [b for b in daily if b[0] < day or (phase=="post" and b[0]==day)]
+        if not base:
+            continue
+        ref = base[-1]
+        if phase == "post" and ref[0] != day:
+            continue
+        if phase != "post" and str(today.after(date.fromisoformat(ref[0]))) != day:
+            continue
+        series = [[tm, *points[tm][1:]] for tm in sorted(points)]
+        # Yahoo's first after-hours point can be the closing auction print.
+        # Its volume belongs to the regular close, not the following session.
+        if phase == "post" and source == "Yahoo Finance" and series[0][0] == session(date.fromisoformat(day))[1]:
+            if series[0][1] == series[0][2] == series[0][3] == series[0][4] and series[0][5] > 0:
+                series.pop(0)
+                if not series:
+                    continue
+        if source == "Yahoo Finance" and sum(b[5] > 0 for b in series) < len(series)/2:
+            for bar in series:
+                bar[5] = 0
+        stamp, price = points[series[-1][0]][0],series[-1][4]
+        entry = dict(day=day, phase=phase, price=round(price,4), asOf=stamp, source=source,
+                     ref=ref[4], change=round(100*(price/ref[4]-1),3))
+        if not summary:
+            entry.update(minute_study(series, series[0][0]))
+            entry.update(high=max(b[2] for b in series), low=min(b[3] for b in series),
+                         refHigh=ref[2], refLow=ref[3], ema=ref[7])
+        result[phase] = entry
+    return result
+
+
+def phase_day(clock, phase):
+    return str(day_of(clock["nextOpen"])) if phase in ("night","pre") else clock["day"]
+
+
+def current_extra(row, clock):
+    phase = clock["phase"]
+    data = row.get("extra", {}).get(phase)
+    if data and data["day"] == phase_day(clock, phase):
+        return data
+
+
 class Feed:
     """Each worker updates a different symbol. Reuse the year's history within a session."""
     def __init__(self):
         self.history = {}
+        self.regular = {}
+        self.ext = {}
 
-    def read(self, symbol):
+    def regular_row(self, symbol):
         minute = fetch(symbol, "1m")
         stamp = minute["meta"].get("regularMarketTime")
         if not positive(stamp):
@@ -220,3 +316,27 @@ class Feed:
                 raise FeedError("未取得日线")
             self.history[symbol] = (day, bars)
         return analyze(symbol, minute, self.history[symbol][1])
+
+    def read(self, symbol):
+        now = int(time.time())
+        clock = market_clock(now)
+        row = self.regular.get(symbol)
+        if (not row or clock["open"] or row["day"] != clock["day"]
+                or row["fetched"] < clock["close"]+1200 or now-row["fetched"] > 3600):
+            row = self.regular_row(symbol)
+            self.regular[symbol] = row
+        cached = self.ext.get(symbol)
+        if not cached or not clock["open"] or now-cached[0] > 900:
+            try:
+                source = fetch(symbol, "1m", extended=True)
+                data = extra_series(candles(source), row["daily"], now)
+                if overnight.enabled():
+                    try:
+                        night = overnight.bars(symbol, clock, now)
+                        data.update(extra_series(night, row["daily"], now, "Alpaca BOATS"))
+                    except overnight.Unavailable as exc:
+                        return dict(row, extra=data, extraError=str(exc))
+                cached = self.ext[symbol] = (now, data)
+            except (FeedError, OSError, KeyError, ValueError, TypeError):
+                return dict(row, extra=cached[1] if cached else {}, extraError="盘外行情更新失败")
+        return dict(row, extra=cached[1], extraFetched=cached[0])

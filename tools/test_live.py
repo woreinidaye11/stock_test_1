@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import market
+import overnight
 import screener
 import server
 import today
@@ -25,6 +26,56 @@ def daily_bars():
 
 
 class MarketTests(unittest.TestCase):
+    def test_extended_session_clock_and_dst(self):
+        for day, time, phase in [
+            ("2026-12-24","18:00","post"), ("2026-12-24","22:00","closed"),
+            ("2026-12-25","02:00","closed"), ("2026-12-28","00:59","closed"),
+            ("2026-12-28","01:00","night"), ("2026-12-28","08:59","night"),
+            ("2026-12-28","09:00","pre"), ("2026-12-28","14:30","regular"),
+            ("2026-12-29","00:45","post"), ("2027-03-15","00:00","night"),
+            ("2027-03-15","08:00","pre"), ("2027-03-15","13:30","regular"),
+        ]:
+            now = at(day,time)
+            c = market.market_clock(now)
+            self.assertEqual(c["phase"],phase,(day,time))
+            slot = market.extra_period(now)
+            self.assertEqual(slot and slot[0], phase if phase not in ("regular","closed") else None)
+            if phase not in ("closed","regular"):
+                self.assertEqual(slot[1], market.phase_day(c,phase))
+                self.assertEqual(market.delay(c, now),30)
+
+    def test_extended_bars_preserve_regular_close(self):
+        daily = [["2026-12-24",94,101,93,100,999,95,98],["2026-12-28",104,110,101,109,333,98,101]]
+        def bar(t,price,v=0):
+            return [at("2026-12-28",t),price,price,price,price,v]
+        bars = [bar("01:01",102),bar("08:55",103),bar("09:00",104),bar("14:30",105),
+                bar("21:00",109,99999),bar("21:01",110),bar("21:02",111)]
+        result = market.extra_series(bars,daily,at("2026-12-28","23:59"))
+        self.assertEqual(result["night"]["change"],3)
+        self.assertEqual(result["pre"]["ref"],100)
+        self.assertEqual(result["post"]["ref"],109)
+        self.assertEqual(result["post"]["low"],110)
+        self.assertIsNone(result["post"]["vwap"])
+        self.assertEqual(daily[-1][4],109)
+        self.assertNotIn("night",market.extra_series(bars[2:],daily,at("2026-12-28","23:59")))
+
+    def test_optional_overnight_feed_is_delayed(self):
+        now = at("2026-12-28","03:00")
+        clock = market.market_clock(now)
+        opener = Mock()
+        response = Mock()
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.read.return_value = json.dumps({"bars":{"AMD":[
+            dict(t="2026-12-28T02:30:00Z",o=100,h=103,l=99,c=101,v=80),
+            dict(t="2026-12-28T02:58:00Z",o=102,h=103,l=99,c=102,v=100)]}}).encode()
+        opener.open.return_value = response
+        with patch.dict("os.environ", {"APCA_API_KEY_ID":"test","APCA_API_SECRET_KEY":"test"}), \
+                patch("urllib.request.build_opener",return_value=opener):
+            result = overnight.bars("AMD",clock,now)
+            self.assertEqual([r[4] for r in result],[101])
+            self.assertIn("feed=boats",opener.open.call_args.args[0].full_url)
+
     def test_default_list_and_codes(self):
         names = market.symbols(market.DEFAULT)
         self.assertEqual(len(names), 12)
@@ -146,6 +197,16 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual(request("/api/watchlist",'["TSLA"]',{"X-Kantu":"watch","Origin":"https://other.example"})[0],403)
                 self.assertEqual(request("/api/watchlist",'["TSLA"]',{"X-Kantu":"watch"})[0],200)
                 self.assertEqual(json.loads(request("/api/board")[1])["selected"],"TSLA")
+                httpd.phone = dict(name="example.ts.net", ip="100.64.0.1", login="owner")
+                headers = {"Host":"example.ts.net:8765","Origin":"http://example.ts.net:8765","X-Kantu":"watch"}
+                self.assertEqual(request("/api/board",headers=headers)[0],403)
+                headers["Tailscale-User-Login"] = "someone-else"
+                self.assertEqual(request("/api/board",headers=headers)[0],403)
+                headers["Tailscale-User-Login"] = "owner"
+                self.assertEqual(request("/api/board",headers=headers)[0],200)
+                self.assertEqual(request("/api/watchlist",'["QQQ"]',headers)[0],200)
+                self.assertEqual(self.watch.names, ["QQQ"])
+                self.assertEqual(request("/api/stop","{}",headers)[0],403)
             finally:
                 httpd.shutdown()
 

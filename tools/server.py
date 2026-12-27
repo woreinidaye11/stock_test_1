@@ -8,6 +8,7 @@ import mimetypes
 import threading
 import time
 import webbrowser
+from contextlib import ExitStack
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,6 +20,7 @@ import screener
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".kantu-local"
 HOST, PORT = "127.0.0.1", 8765
+PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
@@ -92,9 +94,14 @@ class Watch:
                     points = row["minutes"]
                     q["spark"] = [x[4] for x in points[::max(1, len(points)//36)]] + [row["price"]]
                     q["stale"] = market.stale(row, clock, now)
+                    extra = market.current_extra(row, clock)
+                    if extra:
+                        q["outer"] = {k: extra[k] for k in ("phase","price","change","asOf","source")}
+                        q["outer"]["late"] = now-extra["asOf"] > 120 or bool(row.get("extraError"))
                 quotes.append(q)
             selected = selected if selected in self.names else self.names[0]
             return dict(clock=clock, now=now, due=int(self.due), busy=self.busy, quotes=quotes,
+                        boats=market.overnight.enabled(),
                         selected=selected, detail=self.rows.get(selected), warning=self.warning)
 
     def update(self):
@@ -130,12 +137,12 @@ class Watch:
             self.failures = min(6, self.failures+1) if self.errors else 0
             wait = market.delay(clock, now)
             if not self.wake.is_set():
-                due = (self.started if clock["open"] else now) + wait
+                due = (self.started if clock["phase"] != "closed" else now) + wait
                 if self.retry:
                     retry = min(self.retry.values())
                     due = retry if len(self.errors) == len(self.names) else min(due, retry)
                 self.due = max(now+2, due)
-            if self.rows and (now-self.saved >= 300 or not clock["open"]):
+            if self.rows and (now-self.saved >= 300 or clock["phase"] == "closed"):
                 try:
                     save(self.folder/"cache.json", self.rows)
                     self.saved, self.warning = now, ""
@@ -179,10 +186,25 @@ class Handler(BaseHTTPRequestHandler):
 
     def allowed(self):
         host = self.headers.get("Host")
+        if self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+            return False
+        # This separate loopback listener is behind Tailscale Serve only. Serve
+        # removes any client-supplied identity headers before adding its own.
+        phone = getattr(self.server, "phone", None)
+        if phone is not None:
+            user = self.headers.get("Tailscale-User-Login", "")
+            if not user or user.casefold() != phone["login"].casefold():
+                return False
+            if self.path == "/api/stop":
+                return False
+            hosts = {f"{name}:{PORT}" for name in (phone["ip"], phone["name"], phone["name"].split(".")[0])}
+            origin = self.headers.get("Origin")
+            return (host in (hosts | {f"{HOST}:{PHONE_PORT}"})
+                    and (not origin or origin in {f"http://{h}" for h in hosts}))
         expected = f"{HOST}:{self.server.server_port}"
         return (host in (expected, f"localhost:{self.server.server_port}")
                 and self.headers.get("Origin", f"http://{host}") == f"http://{host}"
-                and self.headers.get("Sec-Fetch-Site") not in ("cross-site", "same-site"))
+                and "X-Forwarded-For" not in self.headers and "Tailscale-User-Login" not in self.headers)
 
     def do_GET(self):
         if not self.allowed():
@@ -190,12 +212,15 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path)
         path = route.path
         if path == "/api/health":
-            return self.reply({"service": "kantu-watch", "version": 2})
+            return self.reply({"service": "kantu-watch", "version": 3})
         if path == "/api/screen":
             return self.reply(self.server.screen.snapshot())
         if path == "/api/board":
             selected = parse_qs(route.query).get("symbol", [""])[0]
-            return self.reply(self.server.watch.snapshot(selected))
+            result = self.server.watch.snapshot(selected)
+            if getattr(self.server, "mobile_url", None):
+                result["mobile"] = self.server.mobile_url
+            return self.reply(result)
         if path == "/":
             name = "live.html"
         elif path in ("/live.js", "/live.css", "/screen.js", "/icon-192.png"):
@@ -269,9 +294,23 @@ def main():
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(message)s", handlers=[
         logging.handlers.RotatingFileHandler(LOCAL/"service.log", maxBytes=200000, backupCount=1, encoding="utf8")])
     try:
-        with ThreadingHTTPServer((HOST, PORT), Handler) as server:
+        with ExitStack() as stack:
+            server = stack.enter_context(ThreadingHTTPServer((HOST, PORT), Handler))
             server.watch = Watch(LOCAL, market.Feed())
             server.screen = screener.Screener(LOCAL/"screen.json")
+            config = LOCAL / "phone.json"
+            if config.exists():
+                try:
+                    phone = json.loads(config.read_text(encoding="utf-8-sig"))
+                    if not all(isinstance(phone.get(k), str) and phone[k] for k in ("name","ip","login")):
+                        raise ValueError("Missing Tailscale identity")
+                    private = stack.enter_context(ThreadingHTTPServer((HOST, PHONE_PORT), Handler))
+                    private.phone, private.watch, private.screen = phone, server.watch, server.screen
+                    threading.Thread(target=private.serve_forever, daemon=True).start()
+                    stack.callback(private.shutdown)
+                    server.mobile_url = f'http://{phone["name"]}:{PORT}/'
+                except (OSError, ValueError, AttributeError):
+                    logging.exception("Tailscale listener not started")
             threading.Thread(target=server.watch.run, daemon=True).start()
             threading.Thread(target=server.screen.run, daemon=True).start()
             if args.open:
