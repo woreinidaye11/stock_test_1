@@ -20,6 +20,10 @@ DB = Path(__file__).resolve().parents[1] / ".kantu-local" / "alerts.sqlite3"
 NIGHT = 14 * 3600
 SLICE = 29 * 60
 EXTENDED_MOVE = 2.0
+# The 3x chip ETFs pass 2% on most evenings, so they alert only on bigger moves.
+EXTENDED_MOVE_BY_SYMBOL = {"SOXL": 6.0, "SOXS": 6.0}
+# Momentum direction alerts are noisy; set True to send them again.
+MOMENTUM_ALERTS = False
 
 
 def get_board(symbol=None):
@@ -63,7 +67,8 @@ def events(board, now):
             continue
         if phase != "regular":
             outer = q.get("outer")
-            if outer and not outer["late"] and outer["phase"] == phase and abs(outer["change"]) >= EXTENDED_MOVE:
+            move = EXTENDED_MOVE_BY_SYMBOL.get(name, EXTENDED_MOVE)
+            if outer and not outer["late"] and outer["phase"] == phase and abs(outer["change"]) >= move:
                 emit(name, "extended_up" if outer["change"] > 0 else "extended_down", outer)
             continue
         if q.get("stale", True) or name != board["selected"]:
@@ -74,6 +79,8 @@ def events(board, now):
         item = board.get("observation")
         if item and item["target"] == clock["day"] and item["state"] in ("hit", "both"):
             emit(name, item["state"], d)
+        if not MOMENTUM_ALERTS:
+            continue
         bars = d["minutes"][-31:]
         if (len(bars) != 31 or not 0 <= now-bars[-1][0] <= 120
                 or any(b[0]-a[0] != 60 for a,b in zip(bars, bars[1:]))

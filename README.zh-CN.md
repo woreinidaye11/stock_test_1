@@ -81,9 +81,9 @@ python tools/server.py --open
 2. 在这个会话输入 `/rc`，按 [Remote Control 手机推送说明](https://code.claude.com/docs/en/remote-control#mobile-push-notifications)检查连接和主动推送开关。输入 `/kantu-alerts test`，先确认 iPhone 能收到测试通知。只看到电脑通知时请检查 Remote Control、Push when Claude decides 和 iPhone 的专注模式。
 3. 收到测试通知后输入 `/kantu-alerts`。保留电脑、网络、看板和 Claude 会话运行，可以锁屏。输入 `/kantu-alerts stop` 停止。普通聊天窗口不会启动此命令。
 
-开始时已有的条件设为基线，不补发。每 30 秒读取本机自选股。常规盘监测动量方向、次日观察触及高点或高低均触及。盘前、盘后、隔夜只监测相对常规收盘涨跌至少 2% 的新鲜报价。滞后超过 120 秒的报价不触发，包括延迟隔夜源。同一轮中每只股票每个时段每类条件只报告一次，去重记录留在 `.kantu-local/`。
+开始时已有的条件设为基线，不补发。每 30 秒读取本机自选股。常规盘监测次日观察触及高点或高低均触及。动量方向提醒默认关闭，需要时把 `tools/claude_alerts.py` 里的 `MOMENTUM_ALERTS` 改成 `True`。盘前、盘后、隔夜只监测相对常规收盘涨跌至少 2% 的新鲜报价，SOXL、SOXS 要至少 6%。滞后超过 120 秒的报价不触发，包括延迟隔夜源。同一轮中每只股票每个时段每类条件只报告一次，去重记录留在 `.kantu-local/`。
 
-[Monitor](https://code.claude.com/docs/en/tools-reference#monitor-tool) 每次最长运行 30 分钟。命令会请求在同一会话内分段续接，整轮上限 14 小时。续接、手机送达和时效均无保证。额度耗尽、会话关闭或权限不足都可能中断提醒。请在 IBKR 复核行情，提醒不能代替订单管理。运行 `python tools/claude_alerts.py --check` 只检查本地数据，不发送通知。
+[Monitor](https://code.claude.com/docs/en/tools-reference#monitor-tool) 每次最长运行 30 分钟。命令会请求在同一会话内分段续接，整轮上限 14 小时。续接由命令预先放行，你在这个会话里再发消息后放行失效，之后的续接可能要你同意；再输入一次 `/kantu-alerts` 可以恢复，不会重复启动。续接、手机送达和时效均无保证。额度耗尽、会话关闭或权限不足都可能中断提醒。请在 IBKR 复核行情，提醒不能代替订单管理。运行 `python tools/claude_alerts.py --check` 只检查本地数据，不发送通知。
 
 ### 数据和本机记录
 

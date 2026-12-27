@@ -11,12 +11,15 @@ import market
 from test_live import at
 
 
-def snapshot(now):
+def snapshot(now, symbol="SOXL"):
     clock = market.market_clock(now)
-    quote = dict(symbol="SOXL", stale=False, price=57, asOf=now, day=clock["day"])
+    quote = dict(symbol=symbol, stale=False, price=57, asOf=now, day=clock["day"])
     detail = dict(quote, m5=1, m30=2, minutes=[[now-60*i] for i in reversed(range(31))], vwap=56)
-    return dict(clock=clock, selected="SOXL", quotes=[quote], detail=detail,
+    return dict(clock=clock, selected=symbol, quotes=[quote], detail=detail,
                 mobile="PRIVATE", observation=dict(target=clock["day"], state="hit"))
+
+
+momentum_on = patch.object(alerts, "MOMENTUM_ALERTS", True)
 
 
 class AlertsTests(unittest.TestCase):
@@ -26,6 +29,14 @@ class AlertsTests(unittest.TestCase):
         alerts.initialize(self.db)
         self.now = at("2026-12-28", "16:00")
 
+    def test_momentum_alerts_are_off_by_default(self):
+        self.assertFalse(alerts.MOMENTUM_ALERTS)
+        board = snapshot(self.now)
+        self.assertEqual([m["event"] for m in alerts.events(board, self.now)], ["hit"])
+        board["observation"] = None
+        self.assertEqual(alerts.events(board, self.now), [])
+
+    @momentum_on
     def test_regular_events_are_filtered_and_minimal(self):
         board = snapshot(self.now)
         messages = alerts.events(board, self.now)
@@ -40,6 +51,7 @@ class AlertsTests(unittest.TestCase):
         board["quotes"][0]["error"] = "cached"
         self.assertEqual(alerts.events(board, self.now), [])
 
+    @momentum_on
     def test_minute_continuity_and_missing_volume(self):
         board = snapshot(self.now)
         board["observation"] = None
@@ -55,11 +67,11 @@ class AlertsTests(unittest.TestCase):
                                ("2026-12-29T00:30", "post", "2026-12-28 19:30"),
                                ("2027-03-15T00:30", "night", "2027-03-14 20:30")]:
             t = at(*utc.split("T"))
-            board = snapshot(t)
+            board = snapshot(t, "NVDA")
             outer = dict(phase=phase, price=52, change=-2, asOf=t, late=False)
             board["quotes"][0]["outer"] = outer
             self.assertEqual(alerts.events(board, t), [
-                dict(symbol="SOXL", event="extended_down", phase=phase, price=52, et=et)])
+                dict(symbol="NVDA", event="extended_down", phase=phase, price=52, et=et)])
             outer["late"] = True
             self.assertEqual(alerts.events(board, t), [])
             outer.update(late=False, change=1.99)
@@ -67,6 +79,22 @@ class AlertsTests(unittest.TestCase):
             outer.update(change=5, asOf=t-900)
             self.assertEqual(alerts.events(board, t), [])
 
+    def test_chip_etfs_need_six_percent_outside_regular_hours(self):
+        t = at("2026-12-28", "09:10")
+        for name in ("SOXL", "SOXS"):
+            board = snapshot(t, name)
+            outer = dict(phase="pre", price=52, change=-5.99, asOf=t, late=False)
+            board["quotes"][0]["outer"] = outer
+            self.assertEqual(alerts.events(board, t), [])
+            outer["change"] = 6
+            self.assertEqual([m["event"] for m in alerts.events(board, t)], ["extended_up"])
+            outer["change"] = -6.5
+            self.assertEqual([m["event"] for m in alerts.events(board, t)], ["extended_down"])
+        board = snapshot(t, "TQQQ")
+        board["quotes"][0]["outer"] = dict(phase="pre", price=52, change=2, asOf=t, late=False)
+        self.assertEqual([m["event"] for m in alerts.events(board, t)], ["extended_up"])
+
+    @momentum_on
     def test_no_catchup_or_duplicate_after_renewal(self):
         items = alerts.events(snapshot(self.now), self.now)
         until = alerts.start(self.db, items[:1], self.now)
