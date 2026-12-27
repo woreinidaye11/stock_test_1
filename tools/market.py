@@ -215,7 +215,7 @@ def analyze(symbol, minute, history):
     return dict(symbol=symbol, day=day, asOf=int(stamp), price=round(price, 4), prev=yesterday,
                 name=str(m.get("shortName") or m.get("longName") or symbol)[:70],
                 change=round(100*(price/yesterday-1), 3) if positive(yesterday) else None,
-                check=test, signal=match["k"] if match else None, daily=chart[-100:],
+                check=test, signal=match["k"] if match else None, daily=chart[-100:], regularRange=[high, low],
                 fetched=int(time.time()), **minute_info)
 
 

@@ -212,12 +212,13 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path)
         path = route.path
         if path == "/api/health":
-            return self.reply({"service": "kantu-watch", "version": 3})
+            return self.reply({"service": "kantu-watch", "version": 4})
         if path == "/api/screen":
             return self.reply(self.server.screen.snapshot())
         if path == "/api/board":
             selected = parse_qs(route.query).get("symbol", [""])[0]
             result = self.server.watch.snapshot(selected)
+            result["observation"] = self.server.screen.focus(result["detail"], result["clock"], result["now"])
             if getattr(self.server, "mobile_url", None):
                 result["mobile"] = self.server.mobile_url
             return self.reply(result)

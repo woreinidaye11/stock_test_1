@@ -10,6 +10,9 @@ const direction = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
 const compact = n => n >= 1e8 ? fmt(n/1e8)+' 亿' : n >= 1e4 ? fmt(n/1e4)+' 万' : String(n);
 const labels = {SOXL: '半导体每日 3 倍做多', SOXS: '半导体每日 3 倍做空'};
 const sessions = {regular:'常规', post:'盘后', night:'隔夜', pre:'盘前', closed:'休市'};
+const observationLabels = {next:'等待开盘', waiting:'尚未触及', hit:'已触及高点', both:'高低均触及',
+  expired:'未触及，已到期', unknown:'等待有效行情'};
+const levels = item => '高 '+fmt(item.high)+' · 低 '+fmt(item.low);
 const etDay = new Intl.DateTimeFormat('zh-CN',{timeZone:'America/New_York',month:'numeric',day:'numeric'});
 let phaseChoice = '', activePhase = 'regular';
 const activeData = d => d.extra?.[activePhase] || d;
@@ -282,9 +285,65 @@ function renderDetail() {
   renderChart();
 }
 
+// Descriptive intraday readings are separate from the daily signal replay.
+function regularPulse(d, clock, now, error) {
+  if (error) return ['暂停更新', '行情读取异常，缓存价格不产生动量信号。'];
+  if (!clock.open || now>=clock.close)
+    return ['等待常规盘', '盘前、盘后和隔夜仅作参考。常规盘使用 5 分钟、30 分钟涨跌和估算 VWAP 判断方向。'];
+  const bars = d.minutes.slice(-31);
+  const latest = bars.at(-1)?.[0];
+  if (d.day!==clock.day || !valid(latest) || now-d.asOf>120 || now-latest>120 || d.asOf>now+120)
+    return ['报价滞后', '常规报价或分钟线超过两分钟未更新，暂不显示方向。'];
+  if (bars.length<31 || latest-bars[0][0]!==1800 || !valid(d.m5) || !valid(d.m30) || !valid(d.vwap))
+    return ['等待数据', '需要连续 31 根常规盘分钟线和有效成交量。'];
+  const above = d.price>d.vwap, below = d.price<d.vwap;
+  const rising = d.m5>0 && d.m30>0 && above;
+  const falling = d.m5<0 && d.m30<0 && below;
+  const tag = rising ? '动量向上' : falling ? '动量向下' : '方向未一致';
+  const note = `${d.symbol} · 5 分钟 ${pct(d.m5)}，30 分钟 ${pct(d.m30)}，现价${above?'高于':below?'低于':'等于'}估算 VWAP ${fmt(d.vwap)}。美东 ${et.format(latest*1000)}`;
+  return [tag, note, rising?'up':falling?'down':''];
+}
+
+function renderMonitor(now) {
+  if (!board?.detail) return;
+  const row = board.quotes.find(q=>q.symbol===board.selected);
+  const [label,note,cls] = regularPulse(board.detail,board.clock,now,offline || row?.error || row?.stale);
+  text('pulse',label);
+  text('pulseNote',note);
+  $('pulse').className = 'pill '+(cls||'');
+  const item = board.observation;
+  $('watchPlan').hidden = !item || offline || now>=board.clock.boundary;
+  if (item) {
+    const late = board.clock.open && (row?.error || row?.stale || now-board.detail.asOf>120);
+    const state = observationLabels[late ? 'unknown' : item.state];
+    text('watchPlan', `次日观察 · ${item.target} ${state}。近三日共 ${item.count} 次回升，${item.day} ${levels(item)}。仅观察常规盘。`);
+  }
+}
+
+function renderStress() {
+  const mode = $('exposure').value;
+  const etf = mode==='SOXL' || mode==='SOXS';
+  const weight = $('weight').valueAsNumber, move = $('adverse').valueAsNumber;
+  const maxMove = etf ? 30 : 100;
+  $('adverse').max = maxMove;
+  text('moveLabel', ({portfolio:'组合下跌',stock:'股价下跌',SOXL:'指数单日下跌',SOXS:'指数单日上涨'})[mode]+' (%)');
+  text('stressNote', (etf ? '按指数单日逆向变动的 3 倍估算，实际跟踪可能偏离。' : '')+
+    '假设其他资金不变，不计费用、税费和汇率。100% 为满仓压力情景，不代表建议仓位。');
+  if (!valid(weight) || !valid(move) || weight<0 || weight>100 || move<0 || move>maxMove) {
+    text('impact',`占比范围为 0–100%，波动范围为 0–${maxMove}%。`);
+    return;
+  }
+  const loss = (etf ? 3 : 1)*move*weight/100;
+  const recovery = loss>=100 ? '本金耗尽' : `回本需上涨 ${fmt(loss/(100-loss)*100)}%`;
+  text('impact',`账户估计损失 ${fmt(loss)}% · ${recovery}`);
+}
+for (const id of ['exposure','weight','adverse']) $(id).oninput = renderStress;
+renderStress();
+
 function statusLine() {
   if (!board || offline) return;
   const c = board.clock, now = Date.now()/1000;
+  renderMonitor(now);
   text('market', '美股'+sessions[c.phase]+(c.open?'盘':''));
   $('market').className = c.phase!=='closed' ? 'open' : '';
   text('next', (c.open ? '本地收盘 ' : '本地下次常规开盘 ') + localFull.format((c.open ? c.close : c.nextOpen)*1000));
@@ -338,6 +397,7 @@ async function load() {
   } catch (e) {
     if (request !== controller) return;
     offline = true;
+    renderMonitor(Date.now()/1000);
     document.dispatchEvent(new Event('watchchange'));
     $('notice').hidden = false;
     text('notice','本机服务未连接，页面数据已停止更新。请双击桌面的“看图五步”启动，网页会自动重连。');

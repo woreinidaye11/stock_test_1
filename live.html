@@ -59,6 +59,25 @@
               <svg id="plot" role="img" aria-label="价格与成交量"></svg>
             </div>
           </section>
+          <section id="monitor">
+            <div class="title"><h2>实盘参考 · 常规盘</h2><span id="pulse" class="pill" role="status"></span></div>
+            <p id="pulseNote"></p>
+            <p id="watchPlan" hidden></p>
+            <details>
+              <summary>仓位压力测试 · 组合、单股与三倍 ETF</summary>
+              <div id="stress">
+                <label>情景<select id="exposure">
+                  <option value="portfolio">股票组合</option><option value="stock">单只股票</option>
+                  <option value="SOXL">SOXL 做多</option><option value="SOXS">SOXS 做空</option>
+                </select></label>
+                <label>占账户比例 (%)<input id="weight" type="number" value="100" min="0" max="100" step="any" inputmode="decimal"></label>
+                <label><span id="moveLabel">组合下跌 (%)</span><input id="adverse" type="number" value="5" min="0" max="100" step="any" inputmode="decimal"></label>
+              </div>
+              <p id="impact" aria-live="polite"></p>
+              <p id="stressNote"></p>
+            </details>
+            <p class="disclaimer">行情可能延迟。请在 IBKR 核对报价、点差和仓位后手动操作。看板不连接交易账户。</p>
+          </section>
           <div class="analysis">
             <section>
               <div class="title"><h2>常规盘日线回踩</h2><span class="pill" id="signal"></span></div>
@@ -82,9 +101,19 @@
       <div id="scanStatus" role="status">正在读取扫描结果…</div>
       <progress id="progress" aria-label="批量筛选进度" hidden></progress>
       <p id="scanWarning" class="warn" hidden></p>
+      <div id="plan" hidden>
+        <div class="title"><h2>次日观察</h2><span class="pill" id="planCount"></span></div>
+        <p id="planSummary"></p>
+        <p class="warn" id="planWarning" hidden></p>
+        <details><summary>观察规则与上次结果</summary>
+          <p>统计批量名单最近三个已收盘交易日的回升次数，同一股票不同日期分别计数。累计至少 3 次，只跟踪最后一天已回升的股票。仅下一个常规盘触及信号日高点才算触发。高低点均触及时，日线无法确定先后。盘外价格仅供参考，不会下单。</p>
+          <p id="review"></p>
+        </details>
+      </div>
       <div class="options">
         <div class="tabs" id="filters" role="group" aria-label="筛选结果">
           <button data-filter="hits" aria-pressed="true">回踩候选</button>
+          <button data-filter="plan" aria-pressed="false">次日观察</button>
           <button data-filter="look" aria-pressed="false">已回升</button>
           <button data-filter="soon" aria-pressed="false">待回升</button>
           <button data-filter="all" aria-pressed="false">全部</button>
@@ -93,7 +122,7 @@
       </div>
       <div class="tableWrap">
         <table>
-          <thead><tr><th>股票</th><th>回踩</th><th>常规价</th><th>涨跌幅</th><th id="outerPrice">盘外价</th><th id="outerGap">盘外涨跌</th><th>最大涨幅¹</th><th>距高点</th><th>EMA21</th><th>距均线</th><th>常规 · 美东</th><th>自选</th></tr></thead>
+          <thead><tr><th>股票</th><th id="resultLabel">回踩</th><th>常规价</th><th>涨跌幅</th><th id="outerPrice">盘外价</th><th id="outerGap">盘外涨跌</th><th>最大涨幅¹</th><th>距高点</th><th>EMA21</th><th>距均线</th><th>常规 · 美东</th><th>自选</th></tr></thead>
           <tbody id="results"></tbody>
         </table>
       </div>
@@ -102,7 +131,7 @@
       <p class="note">¹ 过去 1、3、6 个月涨幅中的最大值。常规盘中结果为暂估，逐只获取，时间可能不同。盘外涨跌以此前常规收盘价为基准，不改写日线筛选结果。横线表示该时段暂无报价。</p>
       <details id="missed" hidden><summary id="missCount"></summary><p id="missing"></p></details>
     </section>
-    <footer><span>Yahoo Finance · 美元 · 时段以美东为准 · 行情可能延迟 · 仅供练习</span><span id="sync"></span></footer>
+    <footer><span>Yahoo Finance · 美元 · 时段以美东为准 · 行情可能延迟 · 仅供参考</span><span id="sync"></span></footer>
   </main>
   <dialog id="editor">
     <form id="form">

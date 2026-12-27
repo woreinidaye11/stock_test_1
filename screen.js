@@ -3,7 +3,27 @@
 (() => {
   const size = 15;
   let data, filter = 'hits', page = 0, timer, pending;
-  const matches = (r, f) => f === 'all' || (f === 'hits' ? !!r.signal : r.signal === f);
+  function matches(row, key) {
+    if (key==='plan') return !!data?.latest?.strategy?.plan.candidates[row.symbol];
+    return key==='all' || (key==='hits' ? !!row.signal : row.signal===key);
+  }
+
+  function showPlan(last) {
+    const strategy = last?.strategy;
+    $('plan').hidden = !strategy;
+    if (!strategy) return;
+    const {plan,review,incomplete} = strategy;
+    const count = Object.keys(plan.candidates).length;
+    text('planCount', `三日回升 ${plan.count} 次 · ${count} 只观察`);
+    const reason = plan.count < plan.minimum ? `未达到 ${plan.minimum} 次门槛` :
+      count ? `观察 ${plan.target} 常规盘高点触及情况` : '最后一日没有已回升股票';
+    text('planSummary', `${plan.first} 至 ${plan.day} 每日分别 ${plan.counts.join(' / ')} 次。 ${reason}。`);
+    $('planWarning').hidden = !incomplete;
+    text('planWarning', incomplete ? `${incomplete} 只缺少确认收盘报价，未计入当日信号。` : '');
+    const results = Object.entries(review?.candidates || {}).map(([symbol,item]) =>
+      `${symbol} ${observationLabels[item.state]}（${levels(item)}）`);
+    text('review',review ? `${review.target} 常规盘 · ${results.join('，') || '上个信号日没有符合条件的股票'}。` : '常规盘结束后显示当日结果。');
+  }
 
   function warn(message) {
     text('scanWarning',message);
@@ -12,8 +32,10 @@
 
   function render() {
     const last = data?.latest;
+    showPlan(last);
     const all = last?.rows || [];
     const kind = last?.phase==='closed' ? 'post' : last?.phase;
+    text('resultLabel',filter==='plan' ? '常规盘观察' : '回踩');
     const outerName = kind && kind!=='regular' ? sessions[kind] : '盘外';
     text('outerPrice',outerName+'价');
     text('outerGap',outerName+'涨跌');
@@ -22,7 +44,7 @@
     document.querySelectorAll('[data-filter]').forEach(b => {
       const key = b.dataset.filter;
       b.setAttribute('aria-pressed',key===filter);
-      b.textContent = {hits:'回踩候选',look:'已回升',soon:'待回升',all:'全部'}[key] +
+      b.textContent = {hits:'回踩候选',plan:'次日观察',look:'已回升',soon:'待回升',all:'全部'}[key] +
         (last ? ' '+all.filter(r=>matches(r,key)).length : '');
     });
     $('results').replaceChildren();
@@ -44,7 +66,15 @@
         return td;
       }
       cell(row.symbol);
-      const status = cell(row.signal==='look'?'已回升':row.signal==='soon'?'待回升':'未满足',row.signal?'e10':'');
+      const item = last.strategy?.plan.candidates[row.symbol];
+      const label = row.signal==='look'?'已回升':row.signal==='soon'?'待回升':'未满足';
+      const status = cell(filter==='plan' ? observationLabels[item.state] : label, row.signal || item ? 'e10':'');
+      if (item) {
+        const note = document.createElement('small');
+        note.className = 'levels';
+        note.textContent = (filter==='plan' ? '' : '次日观察 · ') + levels(item);
+        status.append(note);
+      }
       const tests = {strong:'强度',trend:'均线',liquid:'量价',touch:'回踩',rebound:'回升'};
       const failed = Object.keys(tests).filter(k=>!row[k]).map(k=>tests[k]);
       status.title = failed.length ? '未满足 '+failed.join('、') : '满足全部条件';

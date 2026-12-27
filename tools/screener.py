@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import market
+import strategy
 import today
 
 
@@ -17,7 +18,7 @@ def summarize(symbol, bars, stamp):
     p = today.pullback(s, i)
     signal = today.fit(s, i)
     price = bars[-1][4]
-    return dict(symbol=symbol, asOf=stamp, price=round(price, 3),
+    return dict(symbol=symbol, asOf=stamp, price=round(price, 3), _recent=strategy.recent(s),
                 change=round((price/bars[-2][4]-1)*100, 2),
                 signal=signal["k"] if signal else None, ema=round(s[3][-1], 3),
                 strong=p["strong"], trend=p["trend"], liquid=p["liquid"],
@@ -40,17 +41,18 @@ class Screener:
             try:
                 self.latest = json.loads(path.read_bytes())
                 clock = market.market_clock(time.time())
-                if (clock["phase"] == self.latest.get("phase") == "closed"
+                if ("strategy" in self.latest and not self.latest["strategy"]["incomplete"]
+                        and clock["phase"] == self.latest.get("phase") == "closed"
                         and self.latest["day"] == clock["day"]):
                     self.due = clock["boundary"] + 60
-            except (KeyError, ValueError, OSError, TypeError):
+            except (KeyError, ValueError, OSError, TypeError, AttributeError):
                 self.latest = None
 
     def read(self, name, clock):
         day = clock["day"]
         prior = self.history.get(name)
         same_day = prior and prior[0] == day
-        if same_day and not clock["open"] and prior[2] >= clock["close"]+1200:
+        if same_day and not clock["open"] and prior[2] >= clock["close"]+1200 and prior[3] >= clock["close"]:
             bars,stamp = prior[1],prior[3]
         else:
             bars,stamp = self.daily(name, day, prior[1] if same_day else None)
@@ -92,7 +94,9 @@ class Screener:
         if day not in bars:
             raise market.FeedError("缺当日日线")
         _, o, h, l, _, v = bars[day]
-        bars[day] = (day, o, max(h,price), min(l,price), price, meta.get("regularMarketVolume") or v)
+        high, low = meta.get("regularMarketDayHigh"), meta.get("regularMarketDayLow")
+        bars[day] = (day, o, max(h, price, high if market.positive(high) else h),
+                     min(l, price, low if market.positive(low) else l), price, meta.get("regularMarketVolume") or v)
         self.history[name] = (day, bars, int(time.time()), stamp)
         return bars, stamp
 
@@ -108,6 +112,25 @@ class Screener:
         with self.lock:
             return dict(total=len(today.NAMES), busy=self.busy, progress=self.progress, latest=self.latest,
                         due=int(self.due), retry=int(self.started+180), warning=self.warning)
+
+    def focus(self, detail, clock, now):
+        """Use the faster watch feed for current-day high/low, never for breadth."""
+        with self.lock:
+            latest = self.latest
+        if not detail or not latest or not latest.get("strategy"):
+            return None
+        plan = latest["strategy"]["plan"]
+        item = plan["candidates"].get(detail["symbol"])
+        target = clock["day"] if clock["open"] else str(market.day_of(clock["nextOpen"]))
+        if not item or target != plan["target"]:
+            return None
+        state = item["state"]
+        if clock["open"]:
+            state = "unknown"
+            if detail.get("regularRange") and not market.stale(detail, clock, now):
+                state = strategy.outcome(*detail["regularRange"], item["high"], item["low"], False)
+        return dict(day=plan["day"], target=target, count=plan["count"],
+                    high=item["high"], low=item["low"], state=state)
 
     def batch(self):
         with self.lock:
@@ -140,12 +163,18 @@ class Screener:
             raise market.FeedError(f"仅 {len(rows)} 只有效，未达到 80% 覆盖率")
         rows.sort(key=lambda r: ({"look": 0, "soon": 1, None: 2}[r["signal"]], -r["gain"]))
         end = int(time.time())
+        if market.market_clock(end)["phase"] != clock["phase"]:
+            # A scan straddling the bell mixes two different trading sessions.
+            with self.lock:
+                self.due = end + 2
+            return
+        observation = strategy.evaluate(rows, clock)
         result = dict(day=day, started=self.started, finished=end, rows=rows, phase=clock["phase"],
-                      missing=missed, provisional=clock["open"])
+                      missing=missed, provisional=clock["open"], strategy=observation)
         with self.lock:
             self.latest = result
             self.due = clock["boundary"]+60
-            if clock["phase"] != "closed":
+            if clock["phase"] != "closed" or (observation["incomplete"] and end < clock["close"]+3600):
                 self.due = min(self.due, self.started+900)
         temp = self.path.with_suffix(".tmp")
         temp.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding="utf-8")

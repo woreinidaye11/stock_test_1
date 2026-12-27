@@ -28,6 +28,22 @@ With [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) conf
 
 Run `python -m unittest discover -s tools -v` for offline checks.
 
+### Using market signals with manual IBKR orders
+
+**实盘参考** shows a directional reading during the regular session for every watchlist symbol, including SOXL and SOXS. A positive reading requires positive five- and thirty-minute changes and a price above the estimated VWAP. The opposite conditions give a negative reading. The display pauses for missing data, a stale quote or minute bar (over two minutes), a gap in the last 31 bars, or a disconnected feed. This is a descriptive indicator. Check executable prices, spreads and positions in IBKR. There is no broker login, simulated order book or order submission.
+
+**仓位压力测试** estimates the loss and subsequent recovery needed for an adverse move in a portfolio, one stock, or the benchmark of SOXL / SOXS. The 100% weight is a stress scenario. For the ETFs, enter an adverse **one-day index move**. The estimate uses [Direxion's daily targets](https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs), excludes taxes and fees and assumes unchanged FX and other holdings.
+
+**次日观察** is an additional filter on the 261-stock screen. It counts confirmed rebounds over the last three completed trading sessions, including separate dates for the same ticker. At least three occurrences qualify the final day's rebounds for observation. Only the following regular session can touch the signal high. The watchlist tracks qualifying names between scans. Extended quotes never trigger it. Expand the rules to review the latest completed session. Touching both levels does not reveal their order in daily data.
+
+### Replaying the daily signals
+
+Run `python tools/backtest.py --fetch` once to cache the [pinned public snapshot](https://github.com/jiaren19/market-data/tree/23e004a0bcba936f5ca2c73b89a6a44110330f78) in `.kantu-local/`. Run `python tools/backtest.py` offline thereafter. Use `--data DIR` for the same CSVs in another folder or `--fee-bps 25` for a 0.25% one-way cost. The script emits JSON with fractional returns, drawdowns, closed trades and overlapping two-month results. It runs separately from the dashboard.
+
+The study spans November 30, 2016 through November 30, 2026. It compares the baseline, the three-session count, the next-day high trigger, both conditions together and buy-and-hold QQQ. It uses the current list and prior-close rankings, five slots, at most 20% per new position, no leverage, no cash yield and 0.10% per side by default. Baseline entry is the next open. A trigger entry uses the higher of that open and the signal high. The signal low is the stop, with gaps filled at the lower open. An ambiguous same-day bar assumes entry before the stop. A close below EMA10 exits at the following open. Dividends use adjusted prices. The last open positions are marked to market.
+
+This retrospective study has selection and survivorship bias. Its results do not validate the intraday indicator, leveraged ETFs or concentrated positions. See the [Chinese notes and sample results](README.zh-CN.md#日线策略回测).
+
 ## Chart practice
 
 Practice reading **204 historical U.S. stock charts** with the ticker and date hidden. Mark the levels that matter, make a decision, then see how your answer compares with the exercise rules and what happened next. The app shows those results separately, so you can see when following the rules would still have led to a loss.
