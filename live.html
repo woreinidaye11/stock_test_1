@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+  <title>自选看板 · 看图五步</title>
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="live.css">
+  <script defer src="live.js"></script>
+  <script defer src="screen.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5be0bb"/><path d="M8 24l7-9 6 5 7-10M21 10h7v7" fill="none" stroke="#10293b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        看图五步
+      </div>
+      <nav><a class="active" href="#watch">自选看板</a><a href="#screen">批量筛选</a><a href="practice/">看图练习 ↗</a></nav>
+      <div class="session"><span id="market">正在连接</span><span id="next"></span></div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="notice" role="status" hidden></div>
+    <div class="layout" id="watch">
+      <aside>
+        <div class="toolbar"><h2>自选股 <small id="count"></small></h2>
+          <button id="edit" disabled>编辑自选</button>
+        </div>
+        <div class="columns"><span>代码</span><span>分时</span><span>价格</span><span>涨跌幅</span></div>
+        <div id="list" aria-label="选择股票"></div>
+        <div class="asideFoot"><span id="breadth">正在读取行情…</span><button id="refresh" disabled>刷新</button></div>
+      </aside>
+      <div class="workspace">
+        <section id="empty" class="empty"><h2>正在读取自选股</h2><p>正在连接本机行情服务…</p></section>
+        <div id="detail" hidden>
+          <section class="instrument">
+            <div class="headline">
+              <div class="ticker"><h1 id="symbol"></h1><b id="price"></b><span id="change"></span></div>
+              <a id="tv" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView ↗</a>
+            </div>
+            <div class="meta"><span id="name"></span><span id="stamp"></span></div>
+            <div id="caution" hidden></div>
+            <div id="fund" hidden>每日杠杆目标，连续持有的涨跌幅可能偏离指数累计涨跌幅的三倍。<a href="https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs" target="_blank" rel="noopener noreferrer">基金说明 ↗</a></div>
+            <div class="options">
+              <div class="tabs" role="group" aria-label="K 线周期">
+                <button data-mode="day" aria-pressed="true">日线</button>
+                <button data-mode="5" aria-pressed="false">5 分钟</button>
+                <button data-mode="1" aria-pressed="false">1 分钟</button>
+              </div>
+              <div id="legend"></div>
+            </div>
+            <div id="readout"></div>
+            <div id="chart">
+              <svg id="plot" role="img" aria-label="价格与成交量"></svg>
+            </div>
+          </section>
+          <div class="analysis">
+            <section>
+              <div class="title"><h2>日线回踩</h2><span class="pill" id="signal"></span></div>
+              <div id="checks"></div>
+              <details><summary>查看筛选条件</summary><p id="rule"></p></details>
+            </section>
+            <section>
+              <div class="title"><h2>分钟走势</h2><span id="minuteStamp"></span></div>
+              <div id="stats"></div>
+              <p id="momentum"></p>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+    <section id="screen">
+      <div class="title">
+        <h2>科技股回踩筛选 <small id="coverage"></small></h2>
+        <div class="actions"><a href="#watch">返回自选 ↑</a><button id="scan" disabled>重新扫描</button></div>
+      </div>
+      <div id="scanStatus" role="status">正在读取扫描结果…</div>
+      <progress id="progress" aria-label="批量筛选进度" hidden></progress>
+      <p id="scanWarning" class="warn" hidden></p>
+      <div class="options">
+        <div class="tabs" id="filters" role="group" aria-label="筛选结果">
+          <button data-filter="hits" aria-pressed="true">回踩候选</button>
+          <button data-filter="look" aria-pressed="false">已回升</button>
+          <button data-filter="soon" aria-pressed="false">待回升</button>
+          <button data-filter="all" aria-pressed="false">全部</button>
+        </div>
+        <input id="search" type="search" placeholder="搜索代码" aria-label="搜索股票代码" maxlength="12" autocomplete="off">
+      </div>
+      <div class="tableWrap">
+        <table>
+          <thead><tr><th>股票</th><th>回踩</th><th>价格</th><th>涨跌幅</th><th>最大涨幅¹</th><th>距高点</th><th>EMA21</th><th>距均线</th><th>报价 · 美东</th><th>自选</th></tr></thead>
+          <tbody id="results"></tbody>
+        </table>
+      </div>
+      <p id="noMatch" hidden></p>
+      <div class="pages" hidden id="pages"><button id="before">上一页</button><span id="page"></span><button id="after">下一页</button></div>
+      <p class="note">¹ 过去 1、3、6 个月涨幅中的最大值。盘中结果为暂估，逐只获取，时间可能不同。未返回的股票不参与排名。</p>
+      <details id="missed" hidden><summary id="missCount"></summary><p id="missing"></p></details>
+    </section>
+    <footer><span>Yahoo Finance · 美元 · 常规时段 · 行情可能延迟 · 仅供练习</span><span id="sync"></span></footer>
+  </main>
+  <dialog id="editor">
+    <form id="form">
+      <h2>编辑自选股</h2>
+      <label for="symbols">每行或用逗号分隔，最多 20 只。更改保存在本机。</label>
+      <textarea id="symbols" rows="6" spellcheck="false" required maxlength="480" placeholder="NVDA, TSLA, NASDAQ:AAPL"></textarea>
+      <p>支持粘贴 TradingView 格式，如 NASDAQ:NVDA。也可以输入 BRK.B。</p>
+      <p id="invalid" role="alert"></p>
+      <div class="actions"><button type="button" id="cancel">取消</button><button id="save">保存自选</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

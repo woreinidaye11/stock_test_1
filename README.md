@@ -2,6 +2,30 @@
 
 [中文说明](README.zh-CN.md)
 
+Follow a U.S. stock watchlist, inspect daily and intraday charts, and screen 261 stocks for pullbacks. The dashboard runs locally. The original practice exercises also work as a static site.
+
+## Run the local dashboard
+
+From the repository root, run the following command with Python 3.10 or newer. The dashboard uses only the standard library.
+
+```sh
+python tools/server.py --open
+```
+
+Open [the local dashboard](http://127.0.0.1:8765/) or use the **看图五步** desktop shortcut on the configured Windows PC. The local service starts on sign-in there. Run `python tools/server.py --stop` to stop it. Remove the shortcut from the Windows Startup folder to disable automatic startup.
+
+- **自选看板** refreshes quotes every 30 seconds during regular trading hours. Select a symbol to inspect daily, five-minute or one-minute charts, the pullback checks, RSI and an estimated VWAP. **编辑自选** accepts up to 20 symbols, including entries such as `NASDAQ:NVDA`.
+- **批量筛选** checks the original 261-symbol list every 15 minutes during the session and again after the close. It uses the [same rules as the daily job](tools/today.py). The table lists exclusions and keeps the previous result if coverage drops below 80%. Select **加入自选** to follow a candidate.
+- **看图练习** opens the [practice page](http://127.0.0.1:8765/practice/). Export your records before switching between browser origins.
+
+The dashboard requests public [Yahoo Finance quotes](https://help.yahoo.com/kb/SLN2321.html) without an API key. Quotes can lag or be unavailable. Check the exchange timestamp, missing bars and cache warnings. Refresh intervals describe polling frequency. Session reminders use the computer's time zone, while quotes use New York time. The [NYSE calendar](https://www.nyse.com/trade/hours-calendars) is configured through 2029.
+
+Only the loopback address is served. Ticker symbols are sent to the data provider. The watchlist, cache and logs stay in the Git-ignored `.kantu-local/` folder. The service does not access a brokerage account or place orders.
+
+Run `python -m unittest discover -s tools -v` for offline checks.
+
+## Chart practice
+
 Practice reading **204 historical U.S. stock charts** with the ticker and date hidden. Mark the levels that matter, make a decision, then see how your answer compares with the exercise rules and what happened next. The app shows those results separately, so you can see when following the rules would still have led to a loss.
 
 The interface is in Simplified Chinese. The built-in exercises run in your browser without an account or API key.
@@ -36,7 +60,7 @@ The app checks decisions and annotations on built-in charts locally. For feedbac
 
 Progress stays in the current browser. Use **导出记录** to save `看图记录.json` and **导入记录** to restore it in another browser or on another device. The export can contain personal notes and chart images. It excludes the API key.
 
-## Hosting and recent charts
+## Hosting the static practice page
 
 Opening `index.html` directly uses the bundled snapshot. To load [today.json](today.json) separately and try offline caching, run this from the repository root with Python 3, then open [localhost:8000](http://localhost:8000/).
 

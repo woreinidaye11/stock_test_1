@@ -1,0 +1,142 @@
+"""Batched daily pullback screen, independent of the faster intraday watchlist."""
+import json
+import logging
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import market
+import today
+
+
+def summarize(symbol, bars, stamp):
+    if len(bars) < 131:
+        raise market.FeedError("日线不足 131 根")
+    s = today.study(bars)
+    i = len(bars)-1
+    p = today.pullback(s, i)
+    signal = today.fit(s, i)
+    price = bars[-1][4]
+    return dict(symbol=symbol, asOf=stamp, price=round(price, 3),
+                change=round((price/bars[-2][4]-1)*100, 2),
+                signal=signal["k"] if signal else None, ema=round(s[3][-1], 3),
+                strong=p["strong"], trend=p["trend"], liquid=p["liquid"],
+                touch=p["touch"], rebound=p["rebound"], ago=p["ago"],
+                gain=round(max(p["g"]), 2), gap=round(p["gap"], 2))
+
+
+class Screener:
+    """One pass per 15 minutes in regular hours, then a final after-close pass."""
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.wake = threading.Event()
+        self.history = {}
+        self.latest = None
+        self.progress = self.due = self.started = 0
+        self.busy = False
+        self.warning = ""
+        if path.exists():
+            try:
+                self.latest = json.loads(path.read_bytes())
+                clock = market.market_clock(time.time())
+                if (not clock["open"] and self.latest["day"] == clock["day"]
+                        and self.latest["started"] >= clock["close"] + 1200):
+                    self.due = clock["nextOpen"] + 60
+            except (KeyError, ValueError, OSError, TypeError):
+                self.latest = None
+
+    def read(self, name, day):
+        prior = self.history.get(name)
+        doc = market.fetch(name, "1d", "5d" if prior and prior[0] == day else "1y")
+        meta = doc["meta"]
+        stamp = meta.get("regularMarketTime")
+        price = meta.get("regularMarketPrice")
+        if not market.positive(stamp) or not market.positive(price) or str(market.day_of(stamp)) != day:
+            raise market.FeedError("报价日期不符")
+        bars = dict(prior[1]) if prior and prior[0] == day else {}
+        for t, *values in market.candles(doc):
+            date = str(market.day_of(t))
+            if date <= day:
+                bars[date] = (date, *values)
+        if day not in bars:
+            raise market.FeedError("缺当日日线")
+        _, o, h, l, _, v = bars[day]
+        bars[day] = (day, o, max(h,price), min(l,price), price, meta.get("regularMarketVolume") or v)
+        self.history[name] = (day, bars)
+        return summarize(name, [bars[k] for k in sorted(bars)], stamp)
+
+    def request(self):
+        with self.lock:
+            if self.busy or time.time()-self.started < 180:
+                return False
+            self.due = 0
+            self.wake.set()
+            return True
+
+    def snapshot(self):
+        with self.lock:
+            return dict(total=len(today.NAMES), busy=self.busy, progress=self.progress, latest=self.latest,
+                        due=int(self.due), retry=int(self.started+180), warning=self.warning)
+
+    def batch(self):
+        with self.lock:
+            self.busy, self.started, self.progress = True, int(time.time()), 0
+            self.warning = ""
+        clock = market.market_clock(self.started)
+        day = clock["day"]
+        rows, missed = [], {}
+        consecutive = 0
+        # Only three concurrent downloads. Do not queue the whole list after a rate-limit response.
+        with ThreadPoolExecutor(3) as pool:
+            for i in range(0, len(today.NAMES), 3):
+                if i:
+                    time.sleep(.65)
+                chunk = today.NAMES[i:i+3]
+                tasks = {n: pool.submit(self.read, n, day) for n in chunk}
+                for name, future in tasks.items():
+                    try:
+                        rows.append(future.result())
+                        consecutive = 0
+                    except market.RateLimited:
+                        raise
+                    except Exception as exc:
+                        missed[name] = str(exc) if isinstance(exc, market.FeedError) else "数据异常"
+                        consecutive += 1
+                        if consecutive >= 12:
+                            raise market.FeedError("连续读取失败，暂停扫描") from exc
+                self.progress = i + len(chunk)
+        if len(rows) < .8 * len(today.NAMES):
+            raise market.FeedError(f"仅 {len(rows)} 只有效，未达到 80% 覆盖率")
+        rows.sort(key=lambda r: ({"look": 0, "soon": 1, None: 2}[r["signal"]], -r["gain"]))
+        end = int(time.time())
+        result = dict(day=day, started=self.started, finished=end, rows=rows,
+                      missing=missed, provisional=clock["open"])
+        with self.lock:
+            self.latest = result
+            if clock["open"]:
+                self.due = min(self.started+900, clock["close"]+30)
+            elif self.started < clock["close"]+1200:
+                self.due = clock["close"]+1200
+            else:
+                self.due = clock["nextOpen"]+60
+        temp = self.path.with_suffix(".tmp")
+        temp.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+        temp.replace(self.path)
+
+    def run(self):
+        while True:
+            self.wake.wait(max(0, min(self.due-time.time(), 30)))
+            self.wake.clear()
+            if self.due > time.time():
+                continue
+            try:
+                self.batch()
+            except Exception as exc:
+                logging.exception("Batch screen failed")
+                with self.lock:
+                    self.warning = str(exc) if isinstance(exc, market.FeedError) else "批量更新异常"
+                    self.due = time.time()+900
+            finally:
+                with self.lock:
+                    self.busy = False

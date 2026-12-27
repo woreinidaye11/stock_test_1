@@ -10,10 +10,14 @@ from zoneinfo import ZoneInfo
 
 SOURCE = os.environ.get("KANTU_DATA", "https://raw.githubusercontent.com/jiaren19/market-data/main/data/")
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "today.json")
-NY, HOME = ZoneInfo("America/New_York"), ZoneInfo("Australia/Adelaide")  # 页面上的时间用 HOME 这个时区
-# 美股休市和只开半天的日子，每年年底补一次
-SHUT = "2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24".split()
-HALF = "2026-12-24 2027-11-26".split()
+# 美股常规时段，见 https://www.nyse.com/trade/hours-calendars
+SHUT = """
+2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25
+2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24
+2028-01-17 2028-02-21 2028-04-14 2028-05-29 2028-06-19 2028-07-04 2028-09-04 2028-11-23 2028-12-25
+2029-01-01 2029-01-15 2029-02-19 2029-03-30 2029-05-28 2029-06-19 2029-07-04 2029-09-03 2029-11-22 2029-12-25
+""".split()
+HALF = "2026-11-27 2026-12-24 2027-11-26 2028-07-03 2028-11-24 2029-07-03 2029-11-23 2029-12-24".split()
 NAMES = """AAOI AAPL ABNB ACIW ACLS ACMR ADBE ADI ADSK AFRM AGYS AKAM ALAB ALGM ALRM AMAT AMD AMKR AMPL AMZN ANET APH APLD APP APPF APPN ARM ASML ASX AUR AVGO
 AVPT BABA BB BHE BIDU BILI BILL BOX BRZE BSP BSY BZ CAMT CARG CBRS CCC CDNS CHKP CIEN CIFR CLBT CLS COHR COIN CORZ CPNG CRCL CRDO CRM CRUS CRWD CRWV
 CSCO CSQR CVLT DASH DBX DDOG DELL DIOD DOCN DOCS DOCU DOX DSGX DT DUOL EBAY ENTG ERIC ESTC FFIV FIG FLEX FN FORM FROG FRSH FSLY FTNT GDDY GDS GEN GFS
@@ -60,16 +64,27 @@ def study(b):
     c = [r[4] for r in b]; return b, c, line(c, 10), line(c, 21), line(c, 50)
 
 
-def fit(s, i):
-    """这一天算不算回踩：None 不算；"look" 三条都符合；"soon" 还没收上去"""
+def pullback(s, i):
+    """本机看板和收盘筛选共用同一组条件。盘中传入的最后一根日线仍在变化。"""
     b, c, e10, e21, e50 = s
     if i < 130: return None
     _, o, h, l, x, _ = b[i]; g = [c[i] / c[i - k] - 1 for k in (21, 63, 126)]
-    if max(g) < .3 or x < 5 or not e10[i] > e21[i] > e50[i]: return None                       # 够强，三条线从上往下排好
     top = max(range(i - 20, i + 1), key=lambda k: (c[k], k)); w = b[i - 19:i + 1]; swing = sum(r[2] / r[3] - 1 for r in w) / 20
-    if not 3 <= i - top <= 10 or l > e21[i] * 1.005: return None                                # 从高点下来 3 到 10 天，最低价碰到 21 日线
-    if swing < .05 or sum(r[4] * r[5] for r in w) / 20 < 5e7: return None                       # 平均一天晃 5% 以上，每天成交 5000 万美元以上
-    return dict(k="look" if x > e21[i] and x > o else "soon", t=round(h, 2), s=round(l, 2), g=[round(100 * z) for z in g], ago=i - top, adr=round(100 * swing, 1))
+    turnover = sum(r[4] * r[5] for r in w) / 20
+    return dict(g=[100 * z for z in g], ago=i-top, adr=100*swing, turnover=turnover,
+                strong=max(g) >= .3, trend=e10[i] > e21[i] > e50[i],
+                liquid=x >= 5 and swing >= .05 and turnover >= 5e7,
+                touch=3 <= i-top <= 10 and l <= e21[i] * 1.005,
+                rebound=x > e21[i] and x > o, gap=100*(x/e21[i]-1))
+
+
+def fit(s, i):
+    """这一天算不算回踩：None 不算；"look" 三条都符合；"soon" 还没收上去"""
+    p = pullback(s, i)
+    if not p or not all(p[k] for k in ("strong", "trend", "liquid", "touch")): return None
+    _, _, h, l, _, _ = s[0][i]
+    return dict(k="look" if p["rebound"] else "soon", t=round(h, 2), s=round(l, 2),
+                g=[round(z) for z in p["g"]], ago=p["ago"], adr=round(p["adr"], 1))
 
 
 def shut(d): return d.weekday() > 4 or f"{d}" in SHUT
@@ -82,6 +97,7 @@ def after(d):
 
 
 def main(want=None):
+    NY, HOME = ZoneInfo("America/New_York"), ZoneInfo("Australia/Adelaide")
     with ThreadPoolExecutor(16) as pool: B = {n: b for n, b in zip(NAMES, pool.map(bars, NAMES)) if len(b) > 130}
     if want: B = {n: b for n, b in ((n, [r for r in b if r[0] <= want]) for n, b in B.items()) if len(b) > 130}
     days = [b[-1][0] for b in B.values()]

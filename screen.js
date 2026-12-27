@@ -1,0 +1,136 @@
+'use strict';
+
+(() => {
+  const size = 15;
+  let data, filter = 'hits', page = 0, timer, pending;
+  const matches = (r, f) => f === 'all' || (f === 'hits' ? !!r.signal : r.signal === f);
+
+  function warn(message) {
+    text('scanWarning',message);
+    $('scanWarning').hidden = !message;
+  }
+
+  function render() {
+    const last = data?.latest;
+    const all = last?.rows || [];
+    const term = $('search').value.trim().toUpperCase();
+    const rows = all.filter(r => matches(r, filter) && r.symbol.includes(term));
+    document.querySelectorAll('[data-filter]').forEach(b => {
+      const key = b.dataset.filter;
+      b.setAttribute('aria-pressed',key===filter);
+      b.textContent = {hits:'回踩候选',look:'已回升',soon:'待回升',all:'全部'}[key] +
+        (last ? ' '+all.filter(r=>matches(r,key)).length : '');
+    });
+    $('results').replaceChildren();
+    $('noMatch').hidden = !!rows.length;
+    text('noMatch',last ? (term?'没有匹配的代码，请尝试“全部”。':'当前条件下没有匹配的股票。') : '等待首轮完整扫描…');
+    const pages = Math.ceil(rows.length/size);
+    page = Math.max(0, Math.min(pages-1,page));
+    $('pages').hidden = pages<=1;
+    $('before').disabled = page===0;
+    $('after').disabled = page+1>=pages;
+    text('page',`${page+1} / ${pages}`);
+    const names = new Set(board?.quotes.map(q=>q.symbol));
+    for (const row of rows.slice(page*size,(page+1)*size)) {
+      const tr = $('results').insertRow();
+      function cell(value,cls='') {
+        const td = tr.insertCell();
+        td.textContent = value;
+        td.className = cls;
+        return td;
+      }
+      cell(row.symbol);
+      const status = cell(row.signal==='look'?'已回升':row.signal==='soon'?'待回升':'未满足',row.signal?'e10':'');
+      const tests = {strong:'强度',trend:'均线',liquid:'量价',touch:'回踩',rebound:'回升'};
+      const failed = Object.keys(tests).filter(k=>!row[k]).map(k=>tests[k]);
+      status.title = failed.length ? '未满足 '+failed.join('、') : '满足全部条件';
+      cell(fmt(row.price));
+      cell(pct(row.change),direction(row.change));
+      cell(pct(row.gain));
+      cell(row.ago+' 天');
+      cell(fmt(row.ema));
+      cell(pct(row.gap));
+      cell(et.format(row.asOf*1000));
+      const action = document.createElement('button');
+      action.dataset.code = row.symbol;
+      action.textContent = names.has(row.symbol) ? '查看' : '加入自选';
+      action.disabled = !board || offline;
+      cell('').append(action);
+    }
+    const missing = Object.entries(last?.missing || {});
+    $('missed').hidden = !missing.length;
+    text('missCount',`${missing.length} 只未参与筛选，查看原因`);
+    text('missing',missing.map(([k,v])=>k+' · '+v).join('，'));
+  }
+
+  async function update() {
+    clearTimeout(timer);
+    pending?.abort();
+    const request = pending = new AbortController();
+    const timeout = setTimeout(()=>request.abort(),5000);
+    try {
+      const reply = await fetch('api/screen',{cache:'no-store',signal:request.signal});
+      if (!reply.ok) throw new Error();
+      const result = await reply.json();
+      if (request !== pending) return;
+      const changed = !data || result.latest?.finished !== data.latest?.finished;
+      data = result;
+      const last = data.latest;
+      text('coverage',last ? `${last.rows.length} / ${data.total} 只有效` : `${data.total} 只`);
+      const summary = last ? `${last.day} ${last.provisional?'盘中暂估':'收盘筛选'} · 本机 ${localFull.format(last.finished*1000)} 完成` : '';
+      const state = data.busy ? `正在扫描 ${data.progress} / ${data.total}` :
+        data.due ? '下次扫描 '+localFull.format(data.due*1000) : '准备扫描';
+      text('scanStatus',[summary,state,'盘中每 15 分钟扫描一次'].filter(Boolean).join('　·　'));
+      $('progress').hidden = !data.busy;
+      $('progress').max = data.total;
+      $('progress').value = data.progress;
+      $('scan').disabled = data.busy || Date.now()/1000<data.retry;
+      $('scan').title = $('scan').disabled ? '两次扫描至少间隔 3 分钟' : '';
+      const msg = data.warning ? data.warning+(last?'，以下为上次结果。':'。') : '';
+      const old = last && board && (last.day !== board.clock.day || (last.provisional && !board.clock.open) ||
+        (board.clock.open && Date.now()/1000-last.finished>1200));
+      warn(msg || (old?'上次扫描对应较早行情，请留意交易日与报价时间。':''));
+      if (changed) render();
+    } catch {
+      if (request !== pending) return;
+      warn('无法连接本机筛选服务，等待自动重试。');
+      $('scan').disabled=true;
+    } finally {
+      clearTimeout(timeout);
+      if (request === pending) timer=setTimeout(update,data?.busy?2500:15000);
+    }
+  }
+
+  $('scan').onclick = async () => {
+    $('scan').disabled = true;
+    try { await send('screen'); update(); }
+    catch (err) { warn(err.message); }
+  };
+  $('search').oninput = () => { page=0; render(); };
+  $('filters').onclick = e => {
+    if (!e.target.dataset.filter) return;
+    filter=e.target.dataset.filter;
+    page=0;
+    render();
+  };
+  $('before').onclick = () => { page--; render(); };
+  $('after').onclick = () => { page++; render(); };
+  $('results').onclick = async e => {
+    const symbol = e.target.dataset.code;
+    if (!symbol || !board) return;
+    const names = board.quotes.map(q=>q.symbol);
+    e.target.disabled = true;
+    try {
+      if (!names.includes(symbol)) await send('watchlist',[...names,symbol]);
+      selected = symbol;
+      remember('watch-symbol',symbol);
+      await load();
+      $('watch').scrollIntoView({block:'start'});
+      $('list').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    } catch (err) { warn(err.message); }
+    finally { e.target.disabled=false; }
+  };
+  document.addEventListener('watchchange',render);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) update(); });
+  update();
+})();

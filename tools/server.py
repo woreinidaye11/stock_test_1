@@ -1,0 +1,288 @@
+"""Local watchlist service. Start with python tools/server.py --open."""
+import argparse
+import http.client
+import json
+import logging
+import logging.handlers
+import mimetypes
+import threading
+import time
+import webbrowser
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit, parse_qs
+
+import market
+import screener
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCAL = ROOT / ".kantu-local"
+HOST, PORT = "127.0.0.1", 8765
+URL = f"http://{HOST}:{PORT}"
+PRACTICE = {
+    "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
+    "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
+}
+
+
+def encode(obj):
+    return json.dumps(obj, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+
+
+def save(path, value):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(encode(value))
+    tmp.replace(path)
+
+
+class Watch:
+    def __init__(self, folder, feed):
+        self.folder = folder
+        self.feed = feed
+        self.lock = threading.RLock()
+        self.wake = threading.Event()
+        self.names = market.DEFAULT.copy()
+        self.rows, self.errors = {}, {}
+        self.busy = False
+        self.due = self.started = self.saved = 0
+        self.failures = 0
+        self.retry = {}
+        self.warning = ""
+        try:
+            if (folder/"watchlist.json").exists():
+                self.names = market.symbols(json.loads((folder/"watchlist.json").read_bytes()))
+            if (folder/"cache.json").exists():
+                cache = json.loads((folder/"cache.json").read_bytes())
+                self.rows = {key: cache[key] for key in self.names if key in cache and cache[key].get("minutes")}
+                self.errors = {key: "上次缓存，等待更新" for key in self.rows}
+        except (OSError, ValueError, AttributeError, TypeError):
+            logging.exception("Could not load local data")
+            self.warning = "本机记录读取失败，已重新拉取行情。"
+
+    def edit(self, names):
+        names = market.symbols(names)
+        with self.lock:
+            save(self.folder/"watchlist.json", names)
+            self.names = names
+            self.rows = {k: v for k, v in self.rows.items() if k in names}
+            self.errors = {k: v for k, v in self.errors.items() if k in names}
+            self.retry.clear()
+            self.due = 0
+            self.saved = 0
+            self.wake.set()
+
+    def request(self):
+        with self.lock:
+            if not self.busy:
+                self.due = max(self.started+15, time.time())
+                self.retry.clear()
+                self.wake.set()
+
+    def snapshot(self, selected):
+        now = int(time.time())
+        clock = market.market_clock(now)
+        with self.lock:
+            quotes = []
+            for symbol in self.names:
+                row = self.rows.get(symbol)
+                q = dict(symbol=symbol, error=self.errors.get(symbol))
+                if row:
+                    q.update({k: row[k] for k in ("price", "change", "day", "asOf", "signal", "fetched")})
+                    points = row["minutes"]
+                    q["spark"] = [x[4] for x in points[::max(1, len(points)//36)]] + [row["price"]]
+                    q["stale"] = market.stale(row, clock, now)
+                quotes.append(q)
+            selected = selected if selected in self.names else self.names[0]
+            return dict(clock=clock, now=now, due=int(self.due), busy=self.busy, quotes=quotes,
+                        selected=selected, detail=self.rows.get(selected), warning=self.warning)
+
+    def update(self):
+        with self.lock:
+            self.started, self.busy = time.time(), True
+            names = [name for name in self.names if self.retry.get(name, 0) <= self.started]
+            self.due = self.started + market.POLL
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            tasks = {pool.submit(self.feed.read, symbol): symbol for symbol in names}
+            for task in as_completed(tasks):
+                symbol = tasks[task]
+                try:
+                    row = task.result()
+                    with self.lock:
+                        if symbol not in self.names:
+                            continue
+                        if row["asOf"] < self.rows.get(symbol, {}).get("asOf", 0):
+                            raise market.FeedError("行情源返回了较旧的数据")
+                        self.rows[symbol] = row
+                        self.errors.pop(symbol, None)
+                        self.retry.pop(symbol, None)
+                except Exception as exc:
+                    msg = str(exc) if isinstance(exc, market.FeedError) else "行情数据暂时无法解析"
+                    logging.warning("%s: %s", symbol, exc, exc_info=not isinstance(exc, market.FeedError))
+                    with self.lock:
+                        if symbol in self.names:
+                            self.errors[symbol] = msg
+                            self.retry[symbol] = self.started + min(900, market.POLL * 2**self.failures)
+        now = time.time()
+        clock = market.market_clock(now)
+        with self.lock:
+            self.busy = False
+            self.failures = min(6, self.failures+1) if self.errors else 0
+            wait = market.delay(clock, now)
+            if not self.wake.is_set():
+                due = (self.started if clock["open"] else now) + wait
+                if self.retry:
+                    retry = min(self.retry.values())
+                    due = retry if len(self.errors) == len(self.names) else min(due, retry)
+                self.due = max(now+2, due)
+            if self.rows and (now-self.saved >= 300 or not clock["open"]):
+                try:
+                    save(self.folder/"cache.json", self.rows)
+                    self.saved, self.warning = now, ""
+                except OSError:
+                    logging.exception("Saving local cache")
+                    self.warning = "本机缓存写入失败，关闭后可能丢失本次行情。"
+
+    def run(self):
+        while True:
+            self.wake.wait(max(0, min(self.due-time.time(), 30)))
+            self.wake.clear()
+            if self.due > time.time():
+                continue
+            try:
+                self.update()
+            except Exception:
+                logging.exception("Polling failed")
+                with self.lock:
+                    self.due, self.busy = time.time()+60, False
+                    self.warning = "本轮更新异常，一分钟后重试。"
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, data, mime="application/json", status=200):
+        body = data if isinstance(data, bytes) else encode(data)
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (ConnectionError, TimeoutError):
+            pass
+
+    def allowed(self):
+        host = self.headers.get("Host")
+        expected = f"{HOST}:{self.server.server_port}"
+        return (host in (expected, f"localhost:{self.server.server_port}")
+                and self.headers.get("Origin", f"http://{host}") == f"http://{host}"
+                and self.headers.get("Sec-Fetch-Site") not in ("cross-site", "same-site"))
+
+    def do_GET(self):
+        if not self.allowed():
+            return self.reply({}, status=403)
+        route = urlsplit(self.path)
+        path = route.path
+        if path == "/api/health":
+            return self.reply({"service": "kantu-watch", "version": 2})
+        if path == "/api/screen":
+            return self.reply(self.server.screen.snapshot())
+        if path == "/api/board":
+            selected = parse_qs(route.query).get("symbol", [""])[0]
+            return self.reply(self.server.watch.snapshot(selected))
+        if path == "/":
+            name = "live.html"
+        elif path in ("/live.js", "/live.css", "/screen.js", "/icon-192.png"):
+            name = path[1:]
+        elif path == "/practice/":
+            name = "index.html"
+        elif path.startswith("/practice/") and path[10:] in PRACTICE:
+            name = path[10:]
+        else:
+            return self.reply({}, status=404)
+        body = (ROOT/name).read_bytes()
+        if name == "index.html":
+            body = body.replace(b"<h1>", '<p><a href="/">← 返回自选看板</a></p><h1>'.encode(), 1)
+        mime = "text/javascript" if name.endswith(".js") else mimetypes.guess_type(name)[0]
+        self.reply(body, mime or "application/octet-stream")
+
+    def do_POST(self):
+        if not self.allowed() or self.headers.get("X-Kantu") != "watch":
+            return self.reply({}, status=403)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 <= size <= 2048:
+                return self.reply({}, status=413)
+            if self.path == "/api/watchlist":
+                self.server.watch.edit(json.loads(self.rfile.read(size)))
+            elif self.path == "/api/refresh":
+                self.server.watch.request()
+            elif self.path == "/api/screen":
+                if not self.server.screen.request():
+                    return self.reply({"error":"扫描中或距上次扫描不足 3 分钟"}, status=429)
+            elif self.path == "/api/stop":
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
+            else:
+                return self.reply({}, status=404)
+        except ValueError as exc:
+            return self.reply({"error": str(exc)}, status=400)
+        except OSError:
+            return self.reply({"error": "自选列表无法写入本机"}, status=500)
+        self.reply({"ok": True})
+
+
+def running(stop=False):
+    conn = http.client.HTTPConnection(HOST, PORT, timeout=2)
+    try:
+        conn.request("GET", "/api/health")
+        if json.loads(conn.getresponse().read()).get("service") != "kantu-watch":
+            return False
+        if stop:
+            conn.request("POST", "/api/stop", headers={"X-Kantu": "watch"})
+            return conn.getresponse().status == 200
+        return True
+    except (OSError, ValueError, http.client.HTTPException, AttributeError):
+        return False
+    finally:
+        conn.close()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--open", action="store_true", help="Open the dashboard in your browser")
+    parser.add_argument("--stop", action="store_true", help="Stop the local watchlist service")
+    args = parser.parse_args()
+    if args.stop:
+        running(stop=True)
+        return
+    if running():
+        if args.open:
+            webbrowser.open(URL)
+        return
+    LOCAL.mkdir(exist_ok=True)
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(message)s", handlers=[
+        logging.handlers.RotatingFileHandler(LOCAL/"service.log", maxBytes=200000, backupCount=1, encoding="utf8")])
+    try:
+        with ThreadingHTTPServer((HOST, PORT), Handler) as server:
+            server.watch = Watch(LOCAL, market.Feed())
+            server.screen = screener.Screener(LOCAL/"screen.json")
+            threading.Thread(target=server.watch.run, daemon=True).start()
+            threading.Thread(target=server.screen.run, daemon=True).start()
+            if args.open:
+                webbrowser.open(URL)
+            server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    except Exception:
+        logging.exception("Service failed")
+        raise
+
+
+if __name__ == "__main__":
+    main()

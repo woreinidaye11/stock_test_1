@@ -1,0 +1,345 @@
+'use strict';
+
+const $ = id => document.getElementById(id);
+const text = (id, value) => { $(id).textContent = value; };
+const valid = Number.isFinite;
+const fmt = v => valid(v) ? v.toFixed(2) : '—';
+const signed = v => valid(v) ? (v > 0 ? '+' : '') + fmt(v) : '—';
+const pct = v => valid(v) ? signed(v) + '%' : '—';
+const direction = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
+const compact = n => n >= 1e8 ? fmt(n/1e8)+' 亿' : n >= 1e4 ? fmt(n/1e4)+' 万' : String(n);
+const labels = {SOXL: '半导体每日 3 倍做多', SOXS: '半导体每日 3 倍做空'};
+const ny = 'America/New_York';
+const clockFmt = (zone, seconds) => new Intl.DateTimeFormat('zh-CN', {
+  timeZone: zone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', ...(seconds && {second:'2-digit'})
+});
+const et = clockFmt(ny, false), etSeconds = clockFmt(ny, true), local = clockFmt(undefined, true);
+const localFull = new Intl.DateTimeFormat('zh-CN', {
+  month:'numeric', day:'numeric', weekday:'short', hourCycle:'h23', hour:'2-digit', minute:'2-digit'
+});
+let board, selected = '', mode = 'day', timer, controller, offline = false;
+try {
+  selected = localStorage.getItem('watch-symbol') || '';
+  const saved = localStorage.getItem('watch-period');
+  if (['day','1','5'].includes(saved)) mode = saved;
+} catch {}
+function remember(key, value) {
+  try { localStorage.setItem(key, value); } catch {}
+}
+
+function groupMinutes(bars, width) {
+  if (width === 1) return bars;
+  const out = [];
+  for (const [time, o, h, l, c, v, avg] of bars) {
+    const bucket = Math.floor(time / (width*60)) * width*60;
+    const last = out.at(-1);
+    if (!last || last[0] !== bucket) out.push([bucket, o,h,l,c,v,avg]);
+    else {
+      last[2] = Math.max(last[2],h);
+      last[3] = Math.min(last[3],l);
+      last[4] = c;
+      last[5] += v;
+      last[6] = avg;
+    }
+  }
+  return out;
+}
+
+// Only local numeric series and fixed labels are used in the SVG markup.
+function spark(prices) {
+  const lo = Math.min(...prices), span = Math.max(...prices)-lo;
+  const pts = prices.map((v,i) => `${i*60/(prices.length-1)},${span ? 22-(v-lo)/span*20 : 12}`).join(' ');
+  return `<svg viewBox="0 0 60 24" aria-hidden="true"><polyline points="${pts}" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+}
+
+function renderChart() {
+  const d = board?.detail;
+  if (!d || $('detail').hidden) return;
+  const svg = $('plot'), w = svg.clientWidth, h = svg.clientHeight;
+  if (!w || !h) return;
+  const daily = mode === 'day';
+  const bars = daily ? d.daily.slice(w < 500 ? -48 : -90) : groupMinutes(d.minutes, Number(mode));
+  const n = bars.length, edge = w-61, gap = edge/Math.max(n, 6);
+  const x = i => (i+.5)*gap;
+  const from = 12, bottom = h-79, baseline = h-24;
+  const lines = daily ? [['EMA10','e10'],['EMA21','e21'],['EMA50','e50']] : [['VWAP 估算','e10']];
+  const values = bars.flatMap(b => [b[2],b[3],...b.slice(6)]).filter(valid);
+  const min = Math.min(...values), max = Math.max(...values);
+  const margin = Math.max(.01,(max-min)*.045), low = min-margin, high = max+margin;
+  const y = p => from + (high-p)/(high-low)*(bottom-from);
+  const volMax = Math.max(1,...bars.map(b => b[5]));
+  const candle = Math.max(1, Math.min(18, gap*.65));
+  const last = bars.at(-1), level = y(last[4]);
+  const tag = b => daily ? b[0].slice(5).replace('-','/') : et.format(b[0]*1000);
+  const axis = (a,b,c,d) => `<path d="M${a} ${b}L${c} ${d}" stroke="var(--line)"/>`;
+  let body = '';
+  for (let tick = 0; tick <= 4; tick++) {
+    const p = high - tick*(high-low)/4;
+    body += axis(0,y(p),edge,y(p));
+    if (Math.abs(y(p)-level) < 18) continue;
+    body += `<text x="${w-2}" y="${y(p)+4}" fill="var(--soft)" text-anchor="end">${fmt(p)}</text>`;
+  }
+  const ticks = Math.min(n, Math.max(2,Math.floor(edge/98)));
+  for (let i=0; i<ticks; i++) {
+    const index = ticks === 1 ? 0 : Math.round(i*(n-1)/(ticks-1));
+    const pos = Math.max(21,Math.min(edge-21,x(index)));
+    body += `<text x="${pos}" y="${h-4}" fill="var(--soft)" text-anchor="middle">${tag(bars[index])}</text>`;
+  }
+  body += axis(0,bottom+9,edge,bottom+9);
+  const thin = gap < 2.6;
+  bars.forEach((b,i) => {
+    const [,o,hi,lo,c,v] = b, color = c>=o ? 'var(--up)' : 'var(--down)';
+    const vol = v/volMax*40;
+    if (!thin) {
+      body += `<path stroke="${color}" d="M${x(i)} ${y(hi)}V${y(lo)}"/>
+        <rect x="${x(i)-candle/2}" y="${Math.min(y(o),y(c))}" width="${candle}" height="${Math.max(1.15,Math.abs(y(c)-y(o)))}" fill="${color}"/>`;
+    }
+    body += `<rect x="${x(i)-candle/2}" y="${baseline-vol}" width="${candle}" height="${vol}" fill="${color}" opacity=".5"/>`;
+  });
+  const curve = (col, color, weight) => {
+    const pts = bars.map((b,i) => valid(b[col]) ? `${x(i)},${y(b[col])}` : '').join(' ');
+    return `<polyline class="${color}" points="${pts}" fill="none" stroke="currentColor" stroke-width="${weight}" stroke-linejoin="round"/>`;
+  };
+  if (thin) body += curve(4, 'ink', 1.6);
+  lines.forEach(([,color],j) => { body += curve(6+j,color,1.55); });
+  const stroke = last[4] >= last[1] ? 'var(--up)' : 'var(--down)';
+  body += `<path d="M0 ${level}H${edge}" stroke="${stroke}" stroke-dasharray="4 4" opacity=".65"/>
+    <rect x="${edge}" y="${level-10}" width="61" height="20" rx="4" fill="${stroke}"/>
+    <text x="${edge+30}" y="${level+4}" text-anchor="middle" fill="var(--card)" font-weight="bold">${fmt(last[4])}</text>
+    <path id="hair" stroke="var(--soft)" stroke-dasharray="3 3" fill="none"/>`;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.setAttribute('aria-label', `${d.symbol} ${daily?'日线':mode+' 分钟'}走势及成交量`);
+  svg.innerHTML = body;
+  function read(i) {
+    const b = bars[i ?? n-1];
+    const date = daily ? b[0] : tag(b)+' 美东';
+    text('readout', `${date}　开 ${fmt(b[1])}　高 ${fmt(b[2])}　低 ${fmt(b[3])}　收 ${fmt(b[4])}　量 ${compact(b[5])}`);
+    $('legend').innerHTML = lines.map(([title,color],k) =>
+      `<b class="${color}">${title} ${fmt(b[k+6])}</b>`).join('');
+    $('hair').setAttribute('d', i == null ? '' : `M${x(i)} 0V${baseline} M0 ${y(b[4])}H${edge}`);
+  }
+  read(null);
+  svg.onpointermove = svg.onpointerdown = e => read(Math.max(0,Math.min(n-1,Math.floor((e.clientX-svg.getBoundingClientRect().left)/gap))));
+  svg.onpointerleave = () => read(null);
+}
+
+function renderList() {
+  const list = $('list');
+  const focus = list.contains(document.activeElement) ? document.activeElement.dataset.symbol : null;
+  const scroll = list.scrollLeft;
+  list.replaceChildren();
+  let gain=0, loss=0, delayed=0;
+  for (const q of board.quotes) {
+    const btn = document.createElement('button');
+    btn.className = 'stock';
+    btn.dataset.symbol = q.symbol;
+    btn.setAttribute('aria-pressed', q.symbol === selected);
+    const hint = q.error ? (q.price ? '缓存' : '异常') : q.stale ? '滞后' :
+      q.signal ? (q.signal === 'look' ? '回踩符合' : '回踩待定') :
+      q.symbol === 'SOXL' ? '3× 多' : q.symbol === 'SOXS' ? '3× 空' : '';
+    if (q.error || q.stale) delayed++;
+    if (q.change>0) gain++;
+    if (q.change<0) loss++;
+    const sym = document.createElement('b');
+    sym.textContent = q.symbol;
+    if (hint) {
+      const note = document.createElement('small');
+      note.textContent = hint;
+      if (q.error || q.stale) note.className = 'warn';
+      sym.append(note);
+    }
+    const sparkline = document.createElement('span');
+    sparkline.className = direction(q.change);
+    if (q.spark) sparkline.innerHTML = spark(q.spark);
+    const value = document.createElement('span');
+    value.textContent = fmt(q.price);
+    const change = document.createElement('span');
+    change.textContent = pct(q.change);
+    change.className = direction(q.change);
+    btn.append(sym,sparkline,value,change);
+    btn.title = q.error || labels[q.symbol] || q.symbol;
+    list.append(btn);
+    if (q.symbol === focus) btn.focus({preventScroll:true});
+  }
+  list.scrollLeft = scroll;
+  text('count', board.quotes.length);
+  text('breadth', `${gain} 上涨　${loss} 下跌${delayed?'　'+delayed+' 待更新':''}`);
+}
+
+function analysis(d, provisional) {
+  const p = d.check, b = d.daily.at(-1);
+  const flag = !p ? '日线不足' : d.signal === 'look' ? '符合回踩' : d.signal === 'soon' ? '反弹待确认' : '未满足';
+  text('signal', (provisional ? '盘中暂估 · ' : '') + flag);
+  $('signal').className = 'pill' + (d.signal ? ' match' : '');
+  const checks = $('checks');
+  checks.replaceChildren();
+  if (p) {
+    const items = [
+      ['强度', p.strong, `1 / 3 / 6 月　${p.g.map(pct).join(' · ')}`],
+      ['均线', p.trend, p.trend ? 'EMA10 > EMA21 > EMA50' : '10 / 21 / 50 日均线未呈多头排列'],
+      ['回踩', p.touch, `距高点 ${p.ago} 天，最低 ${fmt(b[3])}，21 日线 ${fmt(b[7])}`],
+      ['回升', p.rebound, `较 21 日线 ${pct(p.gap)}，${d.price>b[1]?'高于':'未高于'}开盘价`],
+      ['量价', p.liquid, `日均振幅 ${fmt(p.adr)}%，成交额 ${compact(p.turnover)}`],
+    ];
+    for (const [title, ok, message] of items) {
+      const el = document.createElement('div'), label = document.createElement('b'), note = document.createElement('span');
+      label.className = ok ? 'up' : '';
+      label.textContent = (ok?'✓　':'–　') + title;
+      note.textContent = message;
+      el.append(label,note);
+      checks.append(el);
+    }
+  } else checks.textContent = '至少需要 131 根日线才能套用练习中的回踩规则。';
+  text('rule','1、3、6 个月涨幅任一达到 30%，EMA10 > EMA21 > EMA50。距近 21 个交易日最高收盘价 3 至 10 天，最低价不高于 EMA21 的 100.5%，现价高于 EMA21 及开盘价。另需股价至少 5 美元，近 20 日日均振幅至少 5%、日均成交额至少 5000 万美元。');
+  const gap = d.vwap ? 100*(d.minutes.at(-1)[4]/d.vwap-1) : null;
+  const stats = [['近 5 分钟',pct(d.m5),d.m5], ['近 30 分钟',pct(d.m30),d.m30],
+    ['RSI (14)',d.rsi?.toFixed(1) ?? '—',null], ['相对 VWAP',pct(gap),gap]];
+  $('stats').innerHTML = stats.map(([label,value,v]) => `<div><small>${label}</small><b class="${direction(v)}">${value}</b></div>`).join('');
+  const last = d.minutes.at(-1)[0];
+  text('minuteStamp', et.format(last*1000)+' 美东 · 1 分钟线');
+  const trend = d.m5 == null || d.m30 == null ? '分钟数据还不足以比较两个周期' :
+    d.m5>0 && d.m30>0 ? '两个周期均上涨' : d.m5<0 && d.m30<0 ? '两个周期均下跌' :
+    d.m5*d.m30<0 ? '近 5 分钟与 30 分钟方向相反' : '有一个周期持平';
+  text('momentum', `${trend}。按分钟高、低、收盘价与成交量估算的当日 VWAP 为 ${fmt(d.vwap)}。`);
+}
+
+function renderDetail() {
+  const d = board.detail, q = board.quotes.find(row => row.symbol === board.selected);
+  $('detail').hidden = !d;
+  $('empty').hidden = !!d;
+  if (!d) {
+    $('empty').querySelector('h2').textContent = selected;
+    $('empty').querySelector('p').textContent = q.error || '正在拉取日线和分钟线…';
+    return;
+  }
+  text('symbol', d.symbol);
+  text('name', labels[d.symbol] || d.name);
+  text('price',fmt(d.price));
+  text('change', valid(d.change) ? `${signed(d.price-d.prev)} (${pct(d.change)})` : '—');
+  $('change').className = direction(d.change);
+  $('fund').hidden = !labels[d.symbol];
+  $('tv').href = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(d.symbol.replace('-','.'));
+  const open = board.clock.open && board.clock.day === d.day;
+  const quoteTime = etSeconds.format(d.asOf*1000);
+  text('stamp',`${d.day} ${quoteTime} 美东 · ${open?'盘中报价':q.stale?'历史报价':'收盘行情'}`);
+  const notes = [];
+  if (q.error) notes.push(`${q.error}，显示本机缓存。`);
+  if (q.stale) notes.push('报价滞后，以下分析仅对应标注时间。');
+  if (d.asOf-d.minutes.at(-1)[0] > 120) notes.push('分钟线落后于最新报价，请查看分钟走势时间。');
+  if (d.missing) notes.push(`行情源缺少 ${d.missing} 根分钟线，走势仅使用已返回的数据。`);
+  $('caution').hidden = !notes.length;
+  text('caution',notes.join(' '));
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed',b.dataset.mode === mode));
+  analysis(d, open || q.stale);
+  renderChart();
+}
+
+function statusLine() {
+  if (!board || offline) return;
+  const c = board.clock, now = Date.now()/1000;
+  text('market', c.open ? '美股常规盘' : '美股休市');
+  $('market').className = c.open ? 'open' : '';
+  text('next', (c.open ? '本地收盘 ' : '本地下次开盘 ') + localFull.format((c.open ? c.close : c.nextOpen)*1000));
+  $('refresh').disabled = board.busy;
+  text('refresh', board.busy ? '更新中…' : '刷新');
+  const age = board.detail ? Math.max(0,Math.round(now-board.detail.asOf)) : 0;
+  const info = board.detail ? '本机获取 '+local.format(board.detail.fetched*1000) : '';
+  const due = board.due-now;
+  const state = board.busy || due <= 0 ? '正在更新' : due <= 90 ? `${Math.ceil(due)} 秒后刷新` :
+    c.open ? '等待重试' : '开盘自动刷新';
+  text('sync', [info,c.open && board.detail ? `报价距今 ${age} 秒` : '',state].filter(Boolean).join(' · '));
+}
+
+async function send(path,data) {
+  const r = await fetch('api/'+path,{method:'POST',headers:{'X-Kantu':'watch','Content-Type':'application/json'},
+    body:JSON.stringify(data ?? {}), signal:AbortSignal.timeout(5000)});
+  if (!r.ok) throw new Error((await r.json()).error || '操作失败');
+}
+
+async function load() {
+  clearTimeout(timer);
+  controller?.abort();
+  const request = controller = new AbortController();
+  const timeout = setTimeout(() => request.abort(),6000);
+  try {
+    const r = await fetch('api/board?symbol='+encodeURIComponent(selected),{cache:'no-store',signal:request.signal});
+    if (!r.ok) throw new Error('本机行情服务未就绪');
+    const data = await r.json();
+    if (request !== controller) return;
+    const redraw = !board || offline || board.selected!==data.selected || board.detail?.fetched!==data.detail?.fetched ||
+      board.clock.open!==data.clock.open || !board.detail || board.quotes.some((q,i)=>q.error!==data.quotes[i]?.error || q.stale!==data.quotes[i]?.stale);
+    const first = !board;
+    const changed = !board || offline || board.quotes.map(q=>q.symbol).join() !== data.quotes.map(q=>q.symbol).join();
+    board = data;
+    selected = data.selected;
+    offline = false;
+    $('edit').disabled = false;
+    $('notice').hidden = !data.warning;
+    text('notice', data.warning);
+    statusLine();
+    renderList();
+    if (redraw) renderDetail();
+    if (changed) document.dispatchEvent(new Event('watchchange'));
+    if (first) $('list').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  } catch (e) {
+    if (request !== controller) return;
+    offline = true;
+    document.dispatchEvent(new Event('watchchange'));
+    $('notice').hidden = false;
+    text('notice','本机服务未连接，页面数据已停止更新。请双击桌面的“看图五步”启动，网页会自动重连。');
+    text('market','连接中断');
+    $('market').className='';
+    text('next','');
+    text('sync','等待本机服务');
+    $('edit').disabled = true;
+    $('refresh').disabled = false;
+    text('refresh','重连');
+  } finally {
+    clearTimeout(timeout);
+    if (request === controller) {
+      const until = (board?.due || 0)*1000-Date.now();
+      timer = setTimeout(load, offline ? 5000 : board.busy ? 1100 : Math.max(1000, Math.min(until+600,10000)));
+    }
+  }
+}
+
+$('list').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  selected = b.dataset.symbol;
+  remember('watch-symbol',selected);
+  load();
+};
+document.querySelector('.tabs').onclick = e => {
+  if (!e.target.dataset.mode) return;
+  mode = e.target.dataset.mode;
+  remember('watch-period',mode);
+  renderDetail();
+};
+$('refresh').onclick = async () => {
+  $('refresh').disabled=true;
+  if (!offline) await send('refresh').catch(()=>{});
+  load();
+};
+$('edit').onclick = () => {
+  $('symbols').value = board.quotes.map(q=>q.symbol).join(', ');
+  text('invalid','');
+  $('editor').showModal();
+};
+$('cancel').onclick = () => $('editor').close();
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  $('save').disabled = true;
+  try {
+    const parts = $('symbols').value.trim().split(/[\s,，、;；]+/).filter(Boolean);
+    await send('watchlist',parts);
+    $('editor').close();
+    load();
+  } catch (err) {
+    text('invalid',err.message);
+  } finally { $('save').disabled=false; }
+};
+new ResizeObserver(renderChart).observe($('chart'));
+setInterval(statusLine,1000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) load(); });
+load();
