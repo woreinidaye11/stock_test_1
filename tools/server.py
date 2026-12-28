@@ -17,6 +17,7 @@ from urllib.parse import urlsplit, parse_qs
 
 import market
 import korea
+import night_quotes
 import screener
 import setups
 from journal import Journal
@@ -27,6 +28,7 @@ LOCAL = ROOT / ".kantu-local"
 HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
+VERSION = 9  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -58,6 +60,7 @@ class Watch:
         self.failures = 0
         self.retry = {}
         self.last_poll = {}
+        self.nights = night_quotes.NightQuotes(folder/"night.json")
         self.warning = ""
         try:
             if (folder/"watchlist.json").exists():
@@ -124,6 +127,8 @@ class Watch:
         now = int(time.time())
         clock = market.market_clock(now)
         with self.lock:
+            selected = selected if selected in self.names else self.names[0]
+            night = self.nights.snapshot(self.names, selected, clock, now)
             quotes = []
             for symbol in self.names:
                 row = self.rows.get(symbol)
@@ -138,14 +143,16 @@ class Watch:
                     if extra:
                         q["outer"] = {k: extra[k] for k in ("phase","price","change","asOf","source")}
                         q["outer"]["late"] = now-extra["asOf"] > 120 or bool(row.get("extraError"))
+                    sample = night and night["rows"].get(symbol)
+                    if sample and (not extra or sample["asOf"] > extra["asOf"]):
+                        q["outer"] = sample
                 quotes.append(q)
-            selected = selected if selected in self.names else self.names[0]
             detail = self.rows.get(selected)
             funds = [dict(q, confirmed=not clock["open"] and q["asOf"] >= clock["close"])
                      for q in quotes if q["symbol"] in setups.FUNDS and not q.get("error")
                      and q.get("stale") is False and q["day"] == clock["day"]]
             return dict(clock=clock, now=now, due=int(self.due), busy=self.busy, quotes=quotes,
-                        boats=market.overnight.enabled(),
+                        boats=market.overnight.enabled(), night=night,
                         chips=setups.chip_context(funds), funds=funds,
                         selected=selected, detail=market.with_readings(detail, now) if detail else None,
                         warning=self.warning)
@@ -307,7 +314,7 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path)
         path = route.path
         if path == "/api/health":
-            return self.reply({"service": "kantu-watch", "version": 8})
+            return self.reply({"service": "kantu-watch", "version": VERSION})
         if path == "/api/events":
             return self.stream()
         if path == "/api/korea":
@@ -374,19 +381,34 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def running(stop=False):
+    """Version of the service on this port, or 0. With stop, ask it to end."""
     conn = http.client.HTTPConnection(HOST, PORT, timeout=2)
     try:
         conn.request("GET", "/api/health")
-        if json.loads(conn.getresponse().read()).get("service") != "kantu-watch":
-            return False
+        health = json.loads(conn.getresponse().read())
+        if health.get("service") != "kantu-watch":
+            return 0
         if stop:
             conn.request("POST", "/api/stop", headers={"X-Kantu": "watch"})
-            return conn.getresponse().status == 200
-        return True
-    except (OSError, ValueError, http.client.HTTPException, AttributeError):
-        return False
+            if conn.getresponse().status != 200:
+                return 0
+        return int(health.get("version", 1))
+    except (OSError, ValueError, TypeError, http.client.HTTPException, AttributeError):
+        return 0
     finally:
         conn.close()
+
+
+def replace_older(version):
+    """The desktop icon starts updated code even while the old service still runs."""
+    if version >= VERSION or not running(stop=True):
+        return False
+    for _ in range(40):
+        time.sleep(.25)
+        if not running():
+            time.sleep(.5)  # let the old process release both ports
+            return True
+    return False
 
 
 def main():
@@ -397,7 +419,8 @@ def main():
     if args.stop:
         running(stop=True)
         return
-    if running():
+    version = running()
+    if version and not (args.open and replace_older(version)):
         if args.open:
             webbrowser.open(URL)
         return
@@ -429,6 +452,7 @@ def main():
                 except (OSError, ValueError, AttributeError):
                     logging.exception("Tailscale listener not started")
             threading.Thread(target=server.watch.run, daemon=True).start()
+            threading.Thread(target=server.watch.nights.run, args=(server.watch,), daemon=True).start()
             threading.Thread(target=server.screen.run, daemon=True).start()
             threading.Thread(target=server.korea.run, daemon=True).start()
             if args.open:

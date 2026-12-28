@@ -124,7 +124,18 @@
     }
   }
 
+  function renderNight() {
+    const box = $('nightChips'), s = !offline && board?.night?.sector;
+    box.hidden = !s;
+    if (!s) return;
+    const moves = ['SOXX','SMH'].map(k=>k+' '+pct(s.changes[k])).join('，');
+    const against = valid(s.relative) ? `，比 QQQ ${s.relative<0?'弱':'强'} ${fmt(Math.abs(s.relative))} 个百分点` : '';
+    box.querySelector('b').textContent = '隔夜 · 半导体'+{up:'上涨',down:'下跌',mixed:'涨跌不一'}[s.state];
+    box.querySelector('span').textContent = `${moves}${against}（美东 ${et.format(s.asOf*1000)}）。只反映现在的价格，不预告开盘后的方向。`;
+  }
+
   function renderFunds(last, names) {
+    renderNight();
     const current = !offline && board?.funds?.length ? board.funds : [];
     if (current.length) renderChips(board.clock.day, board.chips, current.length===1 ? current[0].symbol+' 自选' : '自选');
     else renderChips(last?.day, data?.chips, '扫描回看 · ');
@@ -141,7 +152,10 @@
       info.append(element('b',code+label),element('strong',fmt(r?.price)+'　'+pct(r?.change),direction(r?.change)));
       const source = quote ? '自选' : '扫描回看 '+(last?.day || '');
       info.append(element('small',r ? source+' · '+(r.confirmed?'收盘':'暂估')+' · '+trend+' · 美东 '+etSeconds.format(r.asOf*1000) : '等待有效报价'));
+      const guess = !offline && board?.night?.sector?.implied[code];
       if (r?.outer) info.append(element('small',sessions[r.outer.phase]+' '+fmt(r.outer.price)+'　'+pct(r.outer.change)+' · '+etSeconds.format(r.outer.asOf*1000)+(r.outer.late?' · 滞后':'')));
+      if (r && valid(guess) && r.outer?.phase!=='night' && r.day===board.clock.day)
+        info.append(element('small','隔夜按 SOXX 推算约 '+fmt(r.price*(1+guess/100))+'　'+pct(guess)+' · 不是成交价','guess'));
       const btn = element('button',names.has(code)?'查看':'加入自选');
       btn.dataset.code = code;
       btn.disabled = !board || offline;

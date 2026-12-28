@@ -256,6 +256,8 @@ td button {color: var(--blue); padding: 3px 10px}
 .krQuote > :not(.title):nth-child(even) {text-align: right}
 #krNote {margin-top: 8px}
 #chipContext {display: grid; gap: 2px; padding: 9px 11px; border-radius: 8px; background: var(--accent); color: var(--ink)}
+#nightChips {display: grid; gap: 2px; padding: 9px 11px; margin-top: 8px; border-radius: 8px; border: 1px dashed var(--line); font-size: 12px}
+#nightChips span {color: var(--soft)}
 @media(max-width: 1150px) {
   .krQuote {display: flex; align-items: stretch; flex-direction: column}
   .krQuote > :not(.title):nth-child(even) {text-align: left}

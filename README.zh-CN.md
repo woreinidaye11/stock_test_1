@@ -12,6 +12,8 @@
 python tools/server.py --open
 ```
 
+双击桌面图标或带 `--open` 运行时，如果后台还是旧版服务，会先停掉它，再启动新版。
+
 服务只监听 `127.0.0.1:8765`。运行 `python tools/server.py --stop` 可停止服务。要取消登录启动，在 Windows 的「启动」文件夹中移除「看图五步」快捷方式。移动仓库后需更新快捷方式的目标和工作目录。
 
 ### 网页自动更新
@@ -108,7 +110,16 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 
 美东时间按[美股交易时段](https://docs.alpaca.markets/us/docs/245-trading-for-trading-api)划分。盘前为 04:00 到 09:30，正常交易日收盘后至 20:00 为盘后，前一晚 20:00 到当日 04:00 为隔夜。半日市提前收盘。隔夜行情归到第二天的交易日，周末与假日按交易日历处理。
 
-[Yahoo Finance](https://help.yahoo.com/kb/SLN26786.html) 通常提供盘前、盘后，隔夜成交可能缺失。如需补充隔夜数据，可在运行服务的 Windows 账户中将 Alpaca 行情凭据设为用户环境变量 `APCA_API_KEY_ID` 和 `APCA_API_SECRET_KEY`，在加载新环境的会话中重启服务。仅在本机配置，切勿提交凭据。程序只读 [BOATS 历史分钟线](https://docs.alpaca.markets/us/reference/stockbars)，按免费权限预留至少 15 分钟延迟，不会将指示价当作成交价。
+[Yahoo Finance](https://help.yahoo.com/kb/SLN26786.html) 的分钟线包含盘前、盘后，通常没有隔夜。隔夜时段改为读取 Yahoo 行情页显示的 BOATS 最新成交价，不需要账号：
+
+- 有页面打开时，当前查看的股票约每 20 秒读一次，SOXX、SMH、QQQ 约每 30 秒，其他自选约每 60 秒。没有页面打开时约每 5 分钟读一次。遇到限流暂停 10 分钟。
+- 图上是采样价格连成的线，没有开高低、K 线和成交量，不计算 RSI、VWAP 和分钟反转，也不写入信号追踪。相隔超过 10 分钟的采样不连线。
+- 最新成交超过两分钟会标「滞后」。很少成交的股票可能整晚没有价格。采样存在 `.kantu-local/night.json`，重启后接着用，只保留当晚。
+- Yahoo 没有显示 SOXL、SOXS 的隔夜成交价时，「半导体双向观察」按 SOXX 隔夜涨跌的 +3 倍和 −3 倍推算参考价，并注明不是成交价。推算值不进入任何信号，也不触发手机提醒。
+
+2016 年 12 月到 2026 年 12 月的 2,529 个交易日里，SMH 开盘缺口与当天开盘到收盘的涨跌相关系数为 0.03。隔夜价主要说明会从哪里开盘，不能用来判断开盘后的方向。
+
+如需隔夜分钟线，可在运行服务的 Windows 账户中将 Alpaca 行情凭据设为用户环境变量 `APCA_API_KEY_ID` 和 `APCA_API_SECRET_KEY`，在加载新环境的会话中重启服务。仅在本机配置，切勿提交凭据。程序只读 [BOATS 历史分钟线](https://docs.alpaca.markets/us/reference/stockbars)，按免费权限预留至少 15 分钟延迟，不会将指示价当作成交价。
 
 ### 手机同步
 
@@ -126,7 +137,7 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 2. 在这个会话输入 `/rc`，按 [Remote Control 手机推送说明](https://code.claude.com/docs/en/remote-control#mobile-push-notifications)检查连接和主动推送开关。输入 `/kantu-alerts test`，先确认 iPhone 能收到测试通知。只看到电脑通知时请检查 Remote Control、Push when Claude decides 和 iPhone 的专注模式。
 3. 收到测试通知后输入 `/kantu-alerts`。保留电脑、网络、看板和 Claude 会话运行，可以锁屏。输入 `/kantu-alerts stop` 停止。普通聊天窗口不会启动此命令。
 
-开始时已有的条件设为基线，不补发。每 30 秒读取本机自选股。常规盘监测次日观察触及高点或高低均触及。动量方向提醒默认关闭，需要时把 `tools/claude_alerts.py` 里的 `MOMENTUM_ALERTS` 改成 `True`。盘前、盘后、隔夜只监测相对常规收盘涨跌至少 2% 的新鲜报价，SOXL、SOXS 要至少 6%。滞后超过 120 秒的报价不触发，包括延迟隔夜源。同一轮中每只股票每个时段每类条件只报告一次，去重记录留在 `.kantu-local/`。
+开始时已有的条件设为基线，不补发。每 30 秒读取本机自选股。常规盘监测次日观察触及高点或高低均触及。动量方向提醒默认关闭，需要时把 `tools/claude_alerts.py` 里的 `MOMENTUM_ALERTS` 改成 `True`。盘前、盘后、隔夜只监测相对常规收盘涨跌至少 2% 的新鲜报价，SOXL、SOXS 要至少 6%。隔夜采样价也会触发，没有页面打开时最多晚约 5 分钟。滞后超过 120 秒的报价不触发，包括延迟隔夜源。同一轮中每只股票每个时段每类条件只报告一次，去重记录留在 `.kantu-local/`。
 
 [Monitor](https://code.claude.com/docs/en/tools-reference#monitor-tool) 每次最长运行 30 分钟。命令会请求在同一会话内分段续接，整轮上限 14 小时。续接由命令预先放行，你在这个会话里再发消息后放行失效，之后的续接可能要你同意；再输入一次 `/kantu-alerts` 可以恢复，不会重复启动。续接、手机送达和时效均无保证。额度耗尽、会话关闭或权限不足都可能中断提醒。请在 IBKR 复核行情，提醒不能代替订单管理。运行 `python tools/claude_alerts.py --check` 只检查本地数据，不发送通知。
 

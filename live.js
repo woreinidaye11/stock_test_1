@@ -15,7 +15,10 @@ const observationLabels = {next:'等待开盘', waiting:'尚未触及', hit:'已
 const levels = item => '高 '+fmt(item.high)+' · 低 '+fmt(item.low);
 const etDay = new Intl.DateTimeFormat('zh-CN',{timeZone:'America/New_York',month:'numeric',day:'numeric'});
 let phaseChoice = '', activePhase = 'regular';
-const activeData = d => d.extra?.[activePhase] || d;
+// Yahoo only shows the latest overnight trade. Its samples have no volume, open, high or low.
+const nightSample = d => !d.extra?.night && board?.selected===d.symbol && board.night?.detail || null;
+const phaseData = (d, phase) => phase==='regular' ? d : d.extra?.[phase] || (phase==='night' ? nightSample(d) : null);
+const activeData = d => phaseData(d, activePhase) || d;
 const ny = 'America/New_York';
 const clockFmt = (zone, seconds) => new Intl.DateTimeFormat('zh-CN', {
   timeZone: zone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', ...(seconds && {second:'2-digit'})
@@ -60,6 +63,52 @@ function spark(prices) {
   return `<svg viewBox="0 0 60 24" aria-hidden="true"><polyline points="${pts}" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }
 
+// Sampled prices are joined by a line and placed by time. Pauses in the feed stay open.
+function renderSamples(svg, w, h, d, q) {
+  const pts = q.points, edge = w-61, bottom = h-34;
+  const from = pts[0][0], span = Math.max(pts.at(-1)[0]-from, 600);
+  const x = t => 6+(t-from)/span*(edge-12);
+  const all = [...pts.map(p=>p[1]), q.ref];
+  const lo = Math.min(...all), hi = Math.max(...all), room = Math.max(.01,(hi-lo)*.08);
+  const y = p => 12+(hi+room-p)/(hi-lo+2*room)*(bottom-12);
+  const color = q.change>=0 ? 'var(--up)' : 'var(--down)', level = y(q.price), base = y(q.ref);
+  let body = '';
+  for (let k=0; k<=4; k++) {
+    const p = hi+room-k*(hi-lo+2*room)/4;
+    body += `<path d="M0 ${y(p)}H${edge}" stroke="var(--line)"/>`;
+    if (Math.abs(y(p)-level)>=18) body += `<text x="${w-2}" y="${y(p)+4}" fill="var(--soft)" text-anchor="end">${fmt(p)}</text>`;
+  }
+  const ticks = Math.max(2,Math.min(6,Math.floor(edge/98)));
+  for (let k=0; k<ticks; k++) {
+    const t = from+span*k/(ticks-1);
+    body += `<text x="${Math.max(21,Math.min(edge-21,x(t)))}" y="${h-4}" fill="var(--soft)" text-anchor="middle">${et.format(t*1000)}</text>`;
+  }
+  body += `<path d="M0 ${base}H${edge}" stroke="var(--soft)" stroke-dasharray="2 5"/>
+    <text x="4" y="${base+(base<30?14:-5)}" fill="var(--soft)">常规收盘 ${fmt(q.ref)}</text>`;
+  let line = '';
+  pts.forEach(([t,p],i) => { line += (i && t-pts[i-1][0]<=600 ? 'L' : 'M')+x(t)+' '+y(p); });
+  body += `<path d="${line}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round"/>`;
+  if (pts.length<40) for (const [t,p] of pts) body += `<circle cx="${x(t)}" cy="${y(p)}" r="2.4" fill="${color}"/>`;
+  body += `<rect x="${edge}" y="${level-10}" width="61" height="20" rx="4" fill="${color}"/>
+    <text x="${edge+30}" y="${level+4}" text-anchor="middle" fill="var(--card)" font-weight="bold">${fmt(q.price)}</text>
+    <path id="hair" stroke="var(--soft)" stroke-dasharray="3 3" fill="none"/>`;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.setAttribute('aria-label', `${d.symbol} 隔夜采样价格走势，没有成交量`);
+  svg.innerHTML = body;
+  $('legend').innerHTML = `<b>采样 ${pts.length} 次</b>`;
+  function read(i) {
+    const [t,p] = pts[i ?? pts.length-1];
+    text('readout', `${etSeconds.format(t*1000)} 美东　价 ${fmt(p)}　较常规收盘 ${pct(100*(p/q.ref-1))}　只有成交价，没有 K 线和成交量`);
+    $('hair').setAttribute('d', i == null ? '' : `M${x(t)} 0V${bottom} M0 ${y(p)}H${edge}`);
+  }
+  read(null);
+  svg.onpointermove = svg.onpointerdown = e => {
+    const at = e.clientX-svg.getBoundingClientRect().left;
+    read(pts.reduce((best,[t],i) => Math.abs(x(t)-at)<Math.abs(x(pts[best][0])-at) ? i : best, 0));
+  };
+  svg.onpointerleave = () => read(null);
+}
+
 function renderChart() {
   const d = board?.detail;
   if (!d || $('detail').hidden) return;
@@ -67,6 +116,7 @@ function renderChart() {
   if (!w || !h) return;
   const daily = mode === 'day';
   const current = activeData(d);
+  if (!daily && current.points) return renderSamples(svg, w, h, d, current);
   const reading = current.entries?.[mode];
   const bars = daily ? d.daily.slice(w < 500 ? -48 : -90) : groupMinutes(current.minutes, Number(mode));
   const n = bars.length, edge = w-61, gap = edge/Math.max(n, 6);
@@ -213,11 +263,11 @@ function renderSessions(d) {
   const current = board.clock.phase, panel = $('sessions');
   const auto = board.quotes.find(q=>q.symbol===d.symbol)?.outer?.phase;
   const wanted = phaseChoice || auto;
-  activePhase = d.extra?.[wanted] ? wanted : 'regular';
+  activePhase = phaseData(d, wanted) ? wanted : 'regular';
   if (activePhase !== 'regular' && mode === 'day') mode = '5';
   panel.replaceChildren();
   for (const phase of ['regular','post','night','pre']) {
-    const value = phase==='regular' ? d : d.extra?.[phase];
+    const value = phaseData(d, phase);
     const btn = document.createElement('button');
     btn.dataset.phase = phase;
     btn.disabled = !value;
@@ -233,14 +283,22 @@ function renderSessions(d) {
     panel.append(btn);
   }
   const q = activeData(d), notes = [];
-  if (q !== d) {
+  if (q.points) {
+    const [high, low] = d.regularRange || [], line = d.daily.at(-1)?.[7];
+    const place = q.price>high ? '，高于前一常规盘高点' : q.price<low ? '，低于前一常规盘低点' : valid(high) ? '，在前一常规盘高低点之间' : '';
+    notes.push(`${q.source} 最新成交价，定时采样。隔夜采样区间 ${fmt(q.low)}–${fmt(q.high)}，较常规收盘 ${fmt(q.ref)} 变动 ${pct(q.change)}${place}${
+      valid(line) ? `，较常规 EMA21 ${pct(100*(q.price/line-1))}` : ''}。`);
+    if (current==='night' && q.late) notes.push('两分钟内没有新成交。');
+  } else if (q !== d) {
     const level = q.price>q.refHigh?'高于前一常规盘高点':q.price<q.refLow?'低于前一常规盘低点':'在前一常规盘高低点之间';
     const gap = q.ema ? `，较常规 EMA21 ${pct(100*(q.price/q.ema-1))}` : '';
     notes.push(`${q.source}${q.source==='Alpaca BOATS'?'（至少延迟 15 分钟）':''} · ${sessions[activePhase]}区间 ${fmt(q.low)}–${fmt(q.high)}，较常规收盘 ${fmt(q.ref)} 变动 ${pct(q.change)}，${level}${gap}。`);
     if (q.missing) notes.push(`缺 ${q.missing} 根分钟线。`);
     if (activePhase===current && board.now-q.asOf>120) notes.push('本时段报价滞后。');
   }
-  if (!d.extra?.night) notes.push(board.boats ? '暂无隔夜成交数据。' : '暂无隔夜报价。美东 20:00–04:00 可接入 Alpaca BOATS 延迟行情。');
+  if (!phaseData(d,'night')) notes.push(current!=='night' ? '隔夜报价在美东 20:00–04:00 更新。' :
+    ({paused:'隔夜报价源限流，十分钟后自动重试。', failed:'隔夜报价读取失败，一分钟后重试。', waiting:'正在读取隔夜报价…'})[board.night?.state] ||
+    '行情源没有这只的隔夜成交价。'+(labels[d.symbol] ? '「半导体方向」里有按 SOXX 推算的参考价。' : ''));
   if (d.extraError) notes.push(d.extraError);
   $('sessionNote').hidden = !notes.length;
   text('sessionNote',notes.join(' '));
@@ -276,16 +334,16 @@ function analysis(d, provisional) {
   text('rule','1、3、6 个月涨幅任一达到 30%，EMA10 > EMA21 > EMA50。距近 21 个交易日最高收盘价 3 至 10 天，最低价不高于 EMA21 的 100.5%，现价高于 EMA21 及开盘价。另需股价至少 5 美元，近 20 日日均振幅至少 5%、日均成交额至少 5000 万美元。');
   d = activeData(d);
   text('minuteTitle',sessions[activePhase]+'分钟走势');
-  const gap = d.vwap ? 100*(d.minutes.at(-1)[4]/d.vwap-1) : null;
+  const gap = d.vwap && d.minutes ? 100*(d.minutes.at(-1)[4]/d.vwap-1) : null;
   const stats = [['近 5 分钟',pct(d.m5),d.m5], ['近 30 分钟',pct(d.m30),d.m30],
     ['RSI (14)',d.rsi?.toFixed(1) ?? '—',null], ['相对 VWAP',pct(gap),gap]];
   $('stats').innerHTML = stats.map(([label,value,v]) => `<div><small>${label}</small><b class="${direction(v)}">${value}</b></div>`).join('');
-  const last = d.minutes.at(-1)[0];
-  text('minuteStamp', et.format(last*1000)+' 美东 · 1 分钟线');
+  text('minuteStamp', d.points ? etSeconds.format(d.asOf*1000)+' 美东 · 采样价' : et.format(d.minutes.at(-1)[0]*1000)+' 美东 · 1 分钟线');
   const trend = d.m5 == null || d.m30 == null ? '分钟数据还不足以比较两个周期' :
     d.m5>0 && d.m30>0 ? '两个周期均上涨' : d.m5<0 && d.m30<0 ? '两个周期均下跌' :
     d.m5*d.m30<0 ? '近 5 分钟与 30 分钟方向相反' : '有一个周期持平';
-  text('momentum', trend+'。'+(d.vwap ? `按分钟线估算的时段 VWAP 为 ${fmt(d.vwap)}。` : '行情源未提供有效成交量，无法计算 VWAP。'));
+  text('momentum', trend+'。'+(d.points ? '隔夜只有成交价，没有成交量，不计算 RSI、VWAP 和分钟反转。' :
+    d.vwap ? `按分钟线估算的时段 VWAP 为 ${fmt(d.vwap)}。` : '行情源未提供有效成交量，无法计算 VWAP。'));
 }
 
 function renderDetail() {
@@ -341,14 +399,14 @@ function renderTurns() {
     const heading = document.createElement('strong'), tag = document.createElement('b');
     const detail = document.createElement('span'), anchors = document.createElement('small');
     heading.textContent = width+' 分钟'+(r ? ' · '+et.format(r.end*1000) : '');
-    const reason = {warmup:'等待满 30 分钟', gap:'分钟线有缺口', volume:'成交量不完整'}[r?.reason];
+    const reason = data.points ? '不判断' : {warmup:'等待满 30 分钟', gap:'分钟线有缺口', volume:'成交量不完整'}[r?.reason];
     tag.textContent = reason || (r?.side ? labels[r.side]+'反转确认' : r?.turn ? labels[r.turn]+'反转待确认' : '未见反转');
     tag.className = r?.side==='long'?'up':r?.side==='short'?'down':'';
     if (r?.low) {
       detail.textContent = '量比 '+fmt(r.ratio)+'× · 收盘 '+fmt(r.price)+(r.side ? ' · 止损参考 '+fmt(r.stop) : '');
       anchors.textContent = '低锚 '+fmt(r.low.value)+' ('+et.format(r.low.start*1000)+')　高锚 '+fmt(r.high.value)+' ('+et.format(r.high.start*1000)+')';
     } else {
-      detail.textContent = r?.turn ? '价格'+labels[r.turn]+'反转，缺少量能验证' : '数据不足，暂停确认';
+      detail.textContent = data.points ? '隔夜只有采样价格' : r?.turn ? '价格'+labels[r.turn]+'反转，缺少量能验证' : '数据不足，暂停确认';
       anchors.textContent = '需要连续且有成交量的分钟线';
     }
     item.append(heading,tag,detail,anchors);
@@ -363,8 +421,8 @@ function turnStatus(now) {
   const active = board.clock.phase===activePhase && now<board.clock.boundary;
   const stale = q?.error || now-data.asOf>120 || now<data.asOf ||
     (activePhase==='regular' ? q?.stale : board.detail.extraError);
-  text('turnState',offline?'断线 · 缓存':!active?'历史时段':stale?'报价滞后 · 仅回看':'已收线 · 仅供观察');
-  $('turnState').className = 'pill'+(active && !stale && !offline?' match':'');
+  text('turnState',offline?'断线 · 缓存':data.points?'没有成交量':!active?'历史时段':stale?'报价滞后 · 仅回看':'已收线 · 仅供观察');
+  $('turnState').className = 'pill'+(active && !stale && !offline && !data.points?' match':'');
 }
 $('turnGrid').onclick = e => {
   const period = e.target.closest('[data-period]')?.dataset.period;
@@ -437,8 +495,10 @@ function statusLine() {
   $('refresh').disabled = board.busy;
   text('refresh', board.busy ? '更新中…' : '刷新');
   const age = board.detail ? Math.max(0,Math.round(now-activeData(board.detail).asOf)) : 0;
-  const info = board.detail ? (activePhase==='regular'?'常规行情获取 ':'盘外行情获取 ')+local.format(
-    (activePhase==='regular' ? board.detail.fetched : board.detail.extraFetched || board.detail.fetched)*1000) : '';
+  const sampled = board.detail && activeData(board.detail).points;
+  const info = !board.detail ? '' : sampled ? '隔夜成交 '+local.format(activeData(board.detail).asOf*1000)+' 本地' :
+    (activePhase==='regular'?'常规行情获取 ':'盘外行情获取 ')+local.format(
+    (activePhase==='regular' ? board.detail.fetched : board.detail.extraFetched || board.detail.fetched)*1000);
   const due = board.due-now;
   const state = board.busy || due <= 0 ? '正在更新' : due <= 90 ? `${Math.ceil(due)} 秒后刷新` :
     c.phase!=='closed' ? '等待重试' : '下个交易时段自动刷新';
@@ -468,6 +528,8 @@ async function load() {
       board.clock.phase!==data.clock.phase || !board.detail || board.detail.extraError!==data.detail?.extraError ||
       board.detail.extraFetched!==data.detail?.extraFetched || board.detail.asOf!==data.detail?.asOf ||
       ['night','pre','post'].some(p=>board.detail.extra?.[p]?.asOf!==data.detail?.extra?.[p]?.asOf) ||
+      ['asOf','late'].some(k=>board.night?.detail?.[k]!==data.night?.detail?.[k]) ||
+      board.night?.state!==data.night?.state ||
       board.quotes.some((q,i)=>q.error!==data.quotes[i]?.error || q.stale!==data.quotes[i]?.stale ||
         q.outer?.late!==data.quotes[i]?.outer?.late);
     const first = !board;

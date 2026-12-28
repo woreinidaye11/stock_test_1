@@ -132,8 +132,10 @@
         <div id="semis">
           <div class="title"><h2>半导体双向观察</h2><span class="hint">每日目标</span></div>
           <div id="chipContext" class="hint"></div>
+          <div id="nightChips" hidden><b></b><span></span></div>
           <div id="funds"></div>
           <p class="note">一只即可提示方向，同时出现也不重复计数。SOXS 与指数方向相反。观察标的不代表买入、持仓或下单。</p>
+          <details><summary>隔夜价怎么看</summary><p>SOXX、SMH 和自选股的隔夜价来自 Yahoo 显示的 BOATS 最新成交，定时采样，没有成交量。Yahoo 没有显示 SOXL、SOXS 的隔夜价时，按 SOXX 的隔夜涨跌乘 3 推算，只作参考，不是成交价，也不进入信号判断。你的券商里可能有它们的夜盘报价，以券商为准。</p><p>隔夜涨跌主要告诉你会从哪里开盘。2016 年 12 月到 2026 年 12 月的 2,529 个交易日里，SMH 开盘缺口和开盘后的涨跌几乎无关，相关系数 0.03。</p></details>
           <a class="krLink" href="#korea">辅助参考 · 韩国存储股 ↓</a>
           <details><summary>日线偏空条件</summary><p>1、3、6 个月至少一个区间跌幅达 30%，EMA9 &lt; EMA21 &lt; EMA50。距近 21 日最低收盘 3–7 个交易日，反弹触及下行的 EMA9 或 EMA21 的 99.5%，收阴且收回该线下方。沿用回踩的量价门槛。收盘前均为暂估。</p></details>
         </div>
