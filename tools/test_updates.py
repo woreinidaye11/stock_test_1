@@ -39,18 +39,70 @@ class UpdatesTests(unittest.TestCase):
         self.assertEqual(market.delay(closed, 10, True), market.delay(closed, 10, False))
 
     def test_first_connection_respects_retries_and_market_closure(self):
+        now = 1798419600
+        with tempfile.TemporaryDirectory() as root, patch("time.time", return_value=now):
+            watch = server.Watch(Path(root), Mock())
+            watch.names = ["SOXS"]
+            watch.last_poll["SOXS"] = now
+            watch.due = now+30
+            with watch.updates.subscribe("SOXS", korea=False):
+                watch.connected()
+                self.assertEqual(watch.due, now+15)
+                watch.due = now+500
+                with patch("time.time", return_value=now-3600):
+                    watch.connected()
+                    self.assertEqual(watch.due, now+2)
+                watch.due = now+30
+                watch.retry["SOXS"] = now+30
+                watch.connected()
+                self.assertEqual(watch.due, now+30)
+
+    def test_focus_tracks_multiple_pages_and_does_not_speed_up_korea(self):
+        now = 1798419600+14*3600
         with tempfile.TemporaryDirectory() as root:
             watch = server.Watch(Path(root), Mock())
-            watch.started, watch.due = 100, 130
-            watch.connected()
-            self.assertEqual(watch.due, 115)
-            watch.due = 500
-            watch.connected()
-            self.assertEqual(watch.due, 500)
-            watch.due = 130
-            watch.retry["SOXS"] = 130
-            watch.connected()
-            self.assertEqual(watch.due, 130)
+            watch.names = ["NVDA","AMD","SOXL","SOXS","AAPL"]
+            watch.last_poll = dict.fromkeys(watch.names, now)
+            bus = watch.updates
+            def waits():
+                return {k:v-now for k,v in watch.schedule(market.market_clock(now), now).items()}
+            with bus.subscribe("NVDA", korea=False):
+                self.assertFalse(bus.viewing(korea=True))
+                self.assertEqual(waits(), {"NVDA":5,"AMD":15,"SOXL":5,"SOXS":5,"AAPL":15})
+                with bus.subscribe("AMD",korea=True), bus.subscribe("NVDA",korea=False):
+                    self.assertTrue(bus.viewing(korea=True))
+                    self.assertEqual(waits()["AMD"],5)
+                    watch.retry["SOXS"] = now+90
+                    self.assertEqual(waits()["SOXS"],90)
+                self.assertEqual(waits()["AMD"],15)
+                self.assertEqual(waits()["NVDA"],5)
+            self.assertEqual(waits()["NVDA"],30)
+
+    def test_focus_round_only_fetches_due_watch_symbols(self):
+        now = 1798419600+14*3600
+        with tempfile.TemporaryDirectory() as root, patch("time.time", return_value=now):
+            watch = server.Watch(Path(root), Mock())
+            watch.names = ["NVDA","SOXS","SOXL","AMD","TSLA"]
+            watch.last_poll = dict.fromkeys(watch.names,now-5)
+            watch.feed.read.return_value = {"asOf":now}
+            with watch.updates.subscribe("AMD",korea=False):
+                watch.update()
+                self.assertCountEqual([call.args[0] for call in watch.feed.read.call_args_list],
+                                      ["AMD","SOXL","SOXS"])
+                self.assertEqual(watch.due,now+5)
+
+    def test_fresh_overnight_trade_required_for_fast_interval(self):
+        now = 1798419600+600
+        clock = market.market_clock(now)
+        with tempfile.TemporaryDirectory() as root:
+            watch = server.Watch(Path(root), Mock())
+            watch.names = ["SOXL","SOXS"]
+            watch.last_poll = dict.fromkeys(watch.names, now)
+            def quote(age):
+                return dict(extra={"night":dict(day=market.phase_day(clock,"night"),asOf=now-age)})
+            watch.rows = {"SOXL":quote(10),"SOXS":quote(900)}
+            with watch.updates.subscribe("SOXL", korea=False):
+                self.assertEqual(watch.schedule(clock,now),{"SOXL":now+5,"SOXS":now+15})
 
     def test_overnight_rate_limit_reaches_watch_backoff(self):
         now = 1798419600
@@ -143,6 +195,17 @@ class StreamTests(unittest.TestCase):
         fresh = self.connect()
         fresh.readline()
         self.assertEqual(self.frame(fresh)["korea"]["state"], "closed")
+
+    def test_us_page_excludes_korea_payload(self):
+        response = self.connect(route="/api/events?symbol=SOXL&korea=0")
+        response.readline()
+        initial = self.frame(response)
+        self.assertNotIn("korea",initial["topics"])
+        self.assertNotIn("korea",initial)
+        self.assertFalse(self.httpd.updates.viewing(korea=True))
+        self.assertEqual(self.httpd.updates.focused(), {"SOXL"})
+        self.httpd.updates.publish("board","korea")
+        self.assertEqual(self.frame(response)["topics"], ["board"])
 
     def test_access_control_precedes_subscription(self):
         self.assertEqual(self.connect({"Origin":"https://elsewhere.example"}).status, 403)

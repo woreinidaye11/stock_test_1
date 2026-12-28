@@ -3,7 +3,10 @@
 (() => {
   const status = $('feedStatus');
   const channels = ['board','korea','screen','journal','progress'];
-  let source, retry, watchdog, failures = 0;
+  let source, retry, watchdog, retune, subscription, failures = 0;
+  const selection = () => new URLSearchParams({
+    symbol:selected, korea:$('korea').open?'1':'0'
+  }).toString();
   function report(state, label) {
     if (status.dataset.state === state) return;
     status.dataset.state = state;
@@ -20,6 +23,7 @@
   function close() {
     clearTimeout(retry);
     clearTimeout(watchdog);
+    clearTimeout(retune);
     source?.close();
     source = null;
     streaming = false;
@@ -43,7 +47,8 @@
     if (!window.EventSource) return report('poll','自动轮询');
     if (!failures) report('connecting','正在连接推送');
     try {
-      const conn = source = new EventSource('api/events');
+      subscription = selection();
+      const conn = source = new EventSource('api/events?'+subscription);
       watchdog = setTimeout(lost, 15000);
       conn.onerror = () => { if (conn === source) lost(); };
       conn.onmessage = event => {
@@ -62,6 +67,13 @@
     } catch { lost(); }
   }
 
+  function follow() {
+    clearTimeout(retune);
+    if (source && selection() !== subscription) retune = setTimeout(connect, 250);
+  }
+  document.addEventListener('watchchange', follow);
+  document.addEventListener('boardrender', follow);
+  $('korea').addEventListener('toggle', follow);
   window.addEventListener('offline', lost);
   window.addEventListener('online', connect);
   window.addEventListener('pagehide', close);

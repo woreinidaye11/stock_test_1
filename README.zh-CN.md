@@ -18,13 +18,14 @@ python tools/server.py --open
 
 顶部出现「推送已连接」后，后台通过 [SSE](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) 把更新发送到已打开的网页。电脑和手机共用一份行情。网络中断时页面自动重连，推送不可用时改为定时查询。手机回到前台会重新读取最新数据。关闭网页后，电脑只要保持开机、联网并且没有睡眠，后台仍会采集行情、记录信号。
 
-点顶部「韩股」可直接查看韩国存储股和半导体方向。「推送已连接」只表示网页和本机服务连通，报价仍可能延迟或缺失。请以每只股票的行情时间为准。页面连接状态和 Claude 手机提醒相互独立。
+顶部显示美股当前时段的有效报价数和最新美东报价时间，可快速切换自选中的 SOXL、SOXS，或跳到分钟反转和半导体方向。个股主报价优先使用当前时段的价格，盘外涨跌相对常规收盘计算。缺少本时段报价时，常规收盘价只供回看，不计入本时段涨跌统计。「推送已连接」只表示网页和本机服务连通，行情仍可能延迟。Claude 手机提醒独立运行。
 
 ### 自选股
 
 - 默认关注 NVDA、TSLA、AAPL、MSFT、AMD、SPY、MU、ORCL、HOOD、QQQ、SOXL 和 SOXS。后两只分别以半导体指数**单日**表现的 +3 倍和 −3 倍为目标，详情见 [Direxion 基金说明](https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs)。
 - 用「编辑自选」增删或调整顺序，最多 20 只。可以粘贴 `NASDAQ:NVDA, NYSE:ORCL`。选中股票后切换日线、5 分钟或 1 分钟，把鼠标移到图上查看对应价格和成交量。
-- 在常规、盘前、盘后和隔夜时段，有网页连接推送时约每 15 秒请求一次行情，无连接时约每 30 秒一次。遇到限流会延长间隔。日线检查涨幅、均线排列、回踩位置、回升及量价条件。盘中最后一根日线还在变化。分钟走势展示 5 分钟和 30 分钟涨跌、14 期 RSI 及用分钟线估算的 VWAP。
+- 连接推送后，当前查看的股票和自选中的 SOXL、SOXS 约每 5 秒查询一次，其他自选约每 15 秒一次。盘前、常规盘和盘后均适用。隔夜只有最近两分钟有本时段行情的重点标的才加快查询，其余约每 15 秒检查一次。没有页面连接时，交易时段约每 30 秒检查一次。遇到限流会延长间隔。
+- 日线检查涨幅、均线排列、回踩位置、回升及量价条件。盘中最后一根日线还在变化。分钟走势展示 5 分钟和 30 分钟涨跌、14 期 RSI 及用分钟线估算的 VWAP。
 - 报价和分时横轴用美东时间，开收盘提醒和获取时间用电脑本地时间。休市时保留最近交易日数据。报价超过两分钟未更新、缺少分钟线或断网都会提示。
 
 ### 批量筛选
@@ -43,11 +44,11 @@ python tools/server.py --open
 
 ### 韩股与半导体方向
 
-[打开跨市场观察](http://127.0.0.1:8765/#korea)。每只基金单独判断，SOXL 偏空或 SOXS 偏多任一出现，即显示板块偏弱，对应观察 SOXS。反向时对应观察 SOXL。方向冲突时显示分歧，不指定观察标的。两只基金追踪[同一指数的每日正反方向](https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs)，不重复计票，也不把一只的信号、参考价或止损位套用到另一只。
+[打开半导体双向观察](http://127.0.0.1:8765/#semis)。每只基金单独判断，SOXL 偏空或 SOXS 偏多任一出现，即显示板块偏弱，对应观察 SOXS。反向时对应观察 SOXL。方向冲突时显示分歧，不指定观察标的。两只基金追踪[同一指数的每日正反方向](https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs)，不重复计票，也不把一只的信号、参考价或止损位套用到另一只。
 
 SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回看」表示上次批量扫描的结果。扫描进度随每批完成而更新，筛选表和板块排名在整轮完成后更新。
 
-韩国行情独立于美股交易时钟。Naver Finance 提供 [SK 海力士](https://m.stock.naver.com/domestic/stock/000660/total)、[三星电子](https://m.stock.naver.com/domestic/stock/005930/total)和 [KOSPI](https://stock.naver.com/domestic/index/KOSPI/price)。韩股盘中有网页连接时取[股票](https://polling.finance.naver.com/api/realtime/domestic/stock/005930)与[指数](https://polling.finance.naver.com/api/realtime/domestic/index/KOSPI)接口建议间隔中较长的一个，最短等待 7 秒。无人查看时，韩国工作日日间通常每 30 秒请求一次。各卡片按首尔时间标注，分别显示较昨收、开盘缺口、开盘后涨跌和相对大盘的百分点差。盘中报价超过 120 秒、相差超过 60 秒或更新失败时暂停比较。收盘数据仅供回看。韩股强弱不改写美股筛选、信号记录或提醒。
+[韩国存储股](http://127.0.0.1:8765/#korea) 在美股筛选表下方，默认收起。Naver Finance 提供 [SK 海力士](https://m.stock.naver.com/domestic/stock/000660/total)、[三星电子](https://m.stock.naver.com/domestic/stock/005930/total)和 [KOSPI](https://stock.naver.com/domestic/index/KOSPI/price)。韩股盘中展开面板并连接推送时取[股票](https://polling.finance.naver.com/api/realtime/domestic/stock/005930)与[指数](https://polling.finance.naver.com/api/realtime/domestic/index/KOSPI)接口建议间隔中较长的一个，最短等待 7 秒。无人查看时，韩国工作日日间通常每 30 秒请求一次。各卡片按首尔时间标注，分别显示较昨收、开盘缺口、开盘后涨跌和相对大盘的百分点差。盘中报价超过 120 秒、相差超过 60 秒或更新失败时暂停比较。收盘数据仅供回看。韩股强弱不改写美股筛选、信号记录或提醒。
 
 用 `python tools/korea_study.py --fetch` 缓存 Yahoo Finance 日线，之后用 `python tools/korea_study.py` 离线复算。2022 年初至 2026-12-24，两地当日和前一交易日都匹配的 1,081 天中，267 天两只韩股均低开且开盘涨跌低于 KOSPI。当天 [SOXX](https://www.ishares.com/us/products/239705/ishares-phlx-semiconductor-etf) 从前收至开盘平均 −0.307%，开盘至收盘平均 +0.175%。SOXS 开盘至收盘平均 −0.568%，其中 150 天下跌。前收至美股开盘包含韩国开盘之前的时段。统计只描述同日关联，不代表因果或可实现收益。
 

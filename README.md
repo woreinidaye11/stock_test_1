@@ -16,7 +16,8 @@ Open [the local dashboard](http://127.0.0.1:8765/) or use the **看图五步** d
 
 Keep the dashboard open to see updates without reloading. **推送已连接** means the browser has a live connection to the local service. The PC and phone share one set of data requests. The service sends updates over [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) at `/api/events`. If the connection drops, the page polls while reconnecting and requests current data on return. Keep the PC awake and online. Closing the page leaves the background service running.
 
-- **自选看板** checks US quotes about every 15 seconds during active sessions with a connected page, or every 30 seconds in the background. Select a symbol to inspect daily, five-minute or one-minute charts, the pullback checks, RSI and an estimated VWAP. **编辑自选** accepts up to 20 symbols, including entries such as `NASDAQ:NVDA`.
+- **美股自选** checks the symbol selected in each connected tab about every 5 seconds. SOXL and SOXS share this priority while on the watchlist. Other watchlist quotes refresh about every 15 seconds. Overnight, the faster interval requires a quote from the current session within two minutes. With no connected pages, checks run about every 30 seconds during active sessions. The header shows current-session coverage and the latest valid US quote time. A previous close shown for reference never enters extended-session breadth.
+- Select a symbol to inspect daily, five-minute or one-minute charts, the pullback checks, RSI and an estimated VWAP. **编辑自选** accepts up to 20 symbols, including entries such as `NASDAQ:NVDA`.
 - **批量筛选** checks the original 261-symbol list every 15 minutes during the session and again after the close. It uses the [same rules as the daily job](tools/today.py). The table lists exclusions and keeps the previous result if coverage drops below 80%. Select **加入自选** to follow a candidate.
 - **看图练习** opens the [practice page](http://127.0.0.1:8765/practice/). Export your records before switching between browser origins.
 
@@ -38,13 +39,13 @@ Select one of eight overlapping [theme baskets](tools/setups.py) to inspect its 
 
 **分钟反转** shows completed one- and five-minute candles from the selected session. A reversal must close past the previous opposite candle's extreme, trade at least 1.5 times the preceding five candles' mean volume and close on the corresponding side of the anchored VWAP. Each line starts at the latest low or high of the last 30 complete minutes. Missing minutes or volume suspend confirmation. Select a period to see the anchors.
 
-### Korea and US semiconductor context
+### US semiconductor signals and overseas context
 
-[韩国存储股](http://127.0.0.1:8765/#korea) tracks SK hynix, Samsung Electronics and KOSPI independently of US trading hours. Naver Finance quotes show Seoul timestamps, the opening gap, change since the open and performance relative to KOSPI. During Korean trading, a connected page enables the slower of the two [stock](https://polling.finance.naver.com/api/realtime/domestic/stock/005930) and [index](https://polling.finance.naver.com/api/realtime/domestic/index/KOSPI) polling intervals, with a seven-second minimum. Background checks normally run every 30 seconds during the Korean business day. Missing, failed, stale or unsynchronized quotes suspend intraday comparisons.
-
-The SOXL and SOXS cards follow fresh watchlist quotes independently. **扫描回看** marks a snapshot from the last batch scan. The screen table and sector rankings update after a completed scan. The progress indicator updates as each group finishes.
+The [SOXL and SOXS cards](http://127.0.0.1:8765/#semis) follow fresh watchlist quotes independently. **扫描回看** marks a snapshot from the last batch scan. The screen table and sector rankings update after a completed scan. The progress indicator updates as each group finishes.
 
 Either an SOXL bearish pattern or an SOXS bullish pattern can indicate sector weakness. The opposite patterns indicate strength. Conflicting signs have no preferred observation symbol. These [opposite daily exposures](https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs) count as one sector observation. Each ETF retains its own signal and price levels. Korean data never triggers US alerts or orders.
+
+Expand [海外参考](http://127.0.0.1:8765/#korea) below the US results to compare SK hynix and Samsung Electronics with KOSPI. During Korean trading, expanding the panel on a connected page enables the slower of the two Naver Finance [stock](https://polling.finance.naver.com/api/realtime/domestic/stock/005930) and [index](https://polling.finance.naver.com/api/realtime/domestic/index/KOSPI) polling intervals, with a seven-second minimum. Background checks normally run every 30 seconds during the Korean business day. Missing, failed, stale or unsynchronized quotes suspend intraday comparisons.
 
 Run `python tools/korea_study.py --fetch` to cache Yahoo Finance daily data and compare US opening gaps and open-to-close changes after both Korean stocks gap down and underperform KOSPI at the open. Repeat without `--fetch` for offline use. It matches current and prior session dates across markets. A US opening gap includes time before the Korean open. See [the sample and limitations](README.zh-CN.md#韩股与半导体方向).
 

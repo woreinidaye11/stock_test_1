@@ -155,7 +155,12 @@ function renderList() {
   list.replaceChildren();
   let gain=0, loss=0, delayed=0;
   const phase = board.clock.phase, outside = !['regular','closed'].includes(phase);
-  text('priceLabel',outside ? sessions[phase]+'价' : '常规价');
+  const current = [];
+  text('priceLabel',outside ? sessions[phase]+' / 常规' : '常规价');
+  for (const button of document.querySelectorAll('.usShortcuts button')) {
+    button.hidden = !board.quotes.some(q=>q.symbol===button.dataset.symbol);
+    button.setAttribute('aria-pressed',button.dataset.symbol===selected);
+  }
   for (const row of board.quotes) {
     const q = row.outer ? {...row,...row.outer,stale:row.outer.late} : row;
     const btn = document.createElement('button');
@@ -167,9 +172,12 @@ function renderList() {
       q.side==='short' ? (board.clock.open?'偏空暂估':'反弹失败') :
       q.signal ? (q.signal === 'look' ? '回踩符合' : '回踩待定') :
       q.symbol === 'SOXL' ? '3× 多' : q.symbol === 'SOXS' ? '3× 空' : '';
-    if (q.error || q.stale) delayed++;
-    if (q.change>0) gain++;
-    if (q.change<0) loss++;
+    if (q.error || q.stale || !valid(q.asOf) || (outside && !row.outer)) delayed++;
+    else {
+      current.push(q.asOf);
+      if (q.change>0) gain++;
+      if (q.change<0) loss++;
+    }
     const sym = document.createElement('b');
     sym.textContent = q.symbol;
     if (hint) {
@@ -193,7 +201,12 @@ function renderList() {
   }
   list.scrollLeft = scroll;
   text('count', board.quotes.length);
-  text('breadth', `${gain} 上涨　${loss} 下跌${delayed?'　'+delayed+' 待更新':''}`);
+  const caption = phase==='closed' ? '收盘' : sessions[phase];
+  const stamp = current.length ? '最新 '+etSeconds.format(Math.max(...current)*1000)+' 美东' : '暂无新报价';
+  text('usStatus',caption+'有效 '+current.length+'/'+board.quotes.length+' · '+stamp);
+  $('usStatus').className = current.length ? '' : 'warn';
+  text('breadth',current.length ? `${gain} 上涨　${loss} 下跌${delayed?'　'+delayed+' 待更新':''}` :
+    caption+'暂无有效报价 · 暂停涨跌统计');
 }
 
 function renderSessions(d) {
@@ -286,17 +299,23 @@ function renderDetail() {
   }
   text('symbol', d.symbol);
   text('name', labels[d.symbol] || d.name);
-  text('price',fmt(d.price));
-  text('change', valid(d.change) ? `${signed(d.price-d.prev)} (${pct(d.change)})` : '—');
-  $('change').className = direction(d.change);
+  const latest = q.outer || d;
+  const ref = q.outer ? d.price : d.prev;
+  text('price',fmt(latest.price));
+  text('change', valid(latest.change) ? `${signed(latest.price-ref)} (${pct(latest.change)})` : '—');
+  $('change').className = direction(latest.change);
   $('fund').hidden = !labels[d.symbol];
   $('tv').href = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(d.symbol.replace('-','.'));
   const open = board.clock.open && board.clock.day === d.day;
-  const quoteTime = etSeconds.format(d.asOf*1000);
-  text('stamp',`${d.day} ${quoteTime} 美东 · ${open?'盘中报价':q.stale?'历史报价':'收盘行情'}`);
+  const quoteTime = etSeconds.format(latest.asOf*1000);
+  const day = q.outer ? etDay.format(latest.asOf*1000) : d.day;
+  const period = q.outer ? sessions[q.outer.phase]+' · 较常规收盘' : open ? '常规盘' : '收盘回看';
+  const late = q.error || (q.outer ? q.outer.late : q.stale);
+  text('stamp',day+' '+quoteTime+' 美东 · '+period+(late?' · 滞后':''));
+  $('stamp').className = late ? 'warn' : '';
   const notes = [];
   if (q.error) notes.push(`${q.error}，显示本机缓存。`);
-  if (q.stale) notes.push('报价滞后，以下分析仅对应标注时间。');
+  if (q.stale) notes.push('常规报价滞后，以下分析仅对应标注时间。');
   if (d.asOf-d.minutes.at(-1)[0] > 120) notes.push('分钟线落后于最新报价，请查看分钟走势时间。');
   if (d.missing) notes.push(`行情源缺少 ${d.missing} 根分钟线，走势仅使用已返回的数据。`);
   $('caution').hidden = !notes.length;
@@ -449,7 +468,8 @@ async function load() {
       board.clock.phase!==data.clock.phase || !board.detail || board.detail.extraError!==data.detail?.extraError ||
       board.detail.extraFetched!==data.detail?.extraFetched || board.detail.asOf!==data.detail?.asOf ||
       ['night','pre','post'].some(p=>board.detail.extra?.[p]?.asOf!==data.detail?.extra?.[p]?.asOf) ||
-      board.quotes.some((q,i)=>q.error!==data.quotes[i]?.error || q.stale!==data.quotes[i]?.stale);
+      board.quotes.some((q,i)=>q.error!==data.quotes[i]?.error || q.stale!==data.quotes[i]?.stale ||
+        q.outer?.late!==data.quotes[i]?.outer?.late);
     const first = !board;
     const changed = !board || offline || board.quotes.map(q=>q.symbol).join() !== data.quotes.map(q=>q.symbol).join();
     board = data;
@@ -479,6 +499,8 @@ async function load() {
     $('notice').hidden = false;
     text('notice','本机服务未连接，页面数据已停止更新。请双击桌面的“看图五步”启动，网页会自动重连。');
     text('market','连接中断');
+    text('usStatus','美股报价暂停 · 缓存回看');
+    $('usStatus').className = 'warn';
     $('market').className='';
     text('next','');
     text('sync','等待本机服务');
@@ -502,10 +524,15 @@ document.addEventListener('kantu:board', () => {
   else if (!pushTimer) pushTimer = setTimeout(load, 250);
 });
 
-$('list').onclick = e => {
+$('list').onclick = document.querySelector('.usShortcuts').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
   selected = b.dataset.symbol;
+  if (b.closest('.usShortcuts')) {
+    phaseChoice = '';
+    const item = $('list').querySelector('[data-symbol="'+selected+'"]');
+    if (item) $('list').scrollLeft += item.getBoundingClientRect().left - $('list').getBoundingClientRect().left - 10;
+  }
   remember('watch-symbol',selected);
   load();
 };

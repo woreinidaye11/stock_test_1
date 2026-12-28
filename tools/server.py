@@ -57,6 +57,7 @@ class Watch:
         self.due = self.started = self.saved = 0
         self.failures = 0
         self.retry = {}
+        self.last_poll = {}
         self.warning = ""
         try:
             if (folder/"watchlist.json").exists():
@@ -77,6 +78,7 @@ class Watch:
             self.rows = {k: v for k, v in self.rows.items() if k in names}
             self.errors = {k: v for k, v in self.errors.items() if k in names}
             self.retry.clear()
+            self.last_poll.clear()
             self.due = 0
             self.saved = 0
             self.wake.set()
@@ -85,17 +87,38 @@ class Watch:
     def request(self):
         with self.lock:
             if not self.busy:
-                self.due = max(self.started+15, time.time())
+                self.due = min(self.due, max(self.started+market.FAST_POLL, time.time()))
                 self.retry.clear()
+                self.last_poll.clear()
                 self.wake.set()
                 self.updates.publish("board")
 
     def connected(self):
-        """Shorten only an ordinary idle wait, preserving scheduled retries and closures."""
+        """Recalculate the next fetch when a page opens or switches tickers."""
         with self.lock:
-            if not self.busy and not self.retry and self.due == self.started + market.POLL:
-                self.due = self.started + market.FAST_POLL
-                self.wake.set()
+            if not self.busy and self.last_poll:
+                now = time.time()
+                earliest = min(self.schedule(market.market_clock(now), now).values())
+                if earliest < self.due:
+                    self.due = earliest
+                    self.wake.set()
+
+    def schedule(self, clock, now):
+        """One request per symbol across all pages. Don't accelerate missing overnight bars."""
+        if clock["phase"] == "closed":
+            return {name: self.retry.get(name, clock["boundary"]+2) for name in self.names}
+        selected = self.updates.focused()
+        normal = market.delay(clock, now, bool(selected))
+        focus = selected.union(setups.FUNDS) if selected else set()
+        due = {}
+        for name in self.names:
+            priority = name in focus
+            if clock["phase"] == "night":
+                night = market.current_extra(self.rows.get(name, {}), clock)
+                priority = priority and bool(night and now-night["asOf"] <= 120)
+            interval = market.FOCUS_POLL if priority else normal
+            due[name] = self.retry.get(name, self.last_poll.get(name, 0)+interval)
+        return due
 
     def snapshot(self, selected):
         now = int(time.time())
@@ -130,7 +153,13 @@ class Watch:
     def update(self):
         with self.lock:
             self.started, self.busy = time.time(), True
-            names = [name for name in self.names if self.retry.get(name, 0) <= self.started]
+            clock = market.market_clock(self.started)
+            due = self.schedule(clock, self.started)
+            priority = self.updates.focused().union(setups.FUNDS)
+            names = [name for name in self.names if self.retry.get(name, 0) <= self.started
+                     and (clock["phase"] == "closed" or due[name] <= self.started)]
+            names.sort(key=lambda name: name not in priority)
+            self.last_poll.update(dict.fromkeys(names, self.started))
             self.due = self.started + (market.FAST_POLL if self.updates.viewing() else market.POLL)
         self.updates.publish("board")
         with ThreadPoolExecutor(max_workers=3) as pool:
@@ -162,12 +191,8 @@ class Watch:
         with self.lock:
             self.busy = False
             self.failures = min(6, self.failures+1) if self.errors else 0
-            wait = market.delay(clock, now, self.updates.viewing())
             if not self.wake.is_set():
-                due = (self.started if clock["phase"] != "closed" else now) + wait
-                if self.retry:
-                    retry = min(self.retry.values())
-                    due = retry if len(self.errors) == len(self.names) else min(due, retry)
+                due = min(self.schedule(clock, now).values())
                 self.due = max(now+2, due)
             if self.rows and (now-self.saved >= 300 or clock["phase"] == "closed"):
                 try:
@@ -253,12 +278,17 @@ class Handler(BaseHTTPRequestHandler):
         updates = self.server.updates
         try:
             self.end_headers()
-            with updates.subscribe() as cursor:
+            query = parse_qs(urlsplit(self.path).query)
+            symbol = query.get("symbol", [""])[0][:10]
+            show_korea = query.get("korea", ["1"])[0] != "0"
+            with updates.subscribe(symbol, show_korea) as cursor:
                 self.server.watch.connected()
                 # A reconnect should read the latest state, never replay stale quotes.
                 topics = ["board", "korea", "screen", "journal"]
                 self.wfile.write(b"retry: 3000\n")
                 while True:
+                    if not show_korea and "korea" in topics:
+                        topics.remove("korea")
                     message = dict(now=int(time.time()), topics=topics)
                     if "korea" in topics:
                         message["korea"] = self.server.korea.snapshot()
@@ -277,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path)
         path = route.path
         if path == "/api/health":
-            return self.reply({"service": "kantu-watch", "version": 7})
+            return self.reply({"service": "kantu-watch", "version": 8})
         if path == "/api/events":
             return self.stream()
         if path == "/api/korea":

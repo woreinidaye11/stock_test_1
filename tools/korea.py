@@ -126,7 +126,7 @@ class KoreaFeed:
         elif interval == DAY_POLL and self.quotes and all(row["status"] == "OPEN" for row in self.quotes.values()):
             # A page opened during the idle wait. Respect both endpoints' polling intervals.
             start = time.monotonic()
-            if self.updates.viewing(normal):
+            if self.updates.viewing(normal, korea=True):
                 time.sleep(max(0, self.minimum - (time.monotonic()-start)))
         else:
             time.sleep(normal)

@@ -27,8 +27,6 @@
     const stateLabel={open:'盘中',closed:'收盘回看',stale:'行情滞后或不同步',missing:'暂无完整报价'};
     text('krState',[rows[0]?.day,stateLabel[state]].filter(Boolean).join(' · '));
     $('krState').className='pill'+(live?' match':'');
-    const koreaTime = live ? '首尔 '+seoul.format(Math.min(...rows.map(r=>r.asOf))*1000) : stateLabel[state];
-    text('krJump','韩股 · '+koreaTime+' ↓');
     const cards=$('krCards');
     cards.replaceChildren();
     for (const r of rows) {
@@ -47,13 +45,14 @@
     }
     const summary = {weaker:'两股均弱于 KOSPI',stronger:'两股均强于 KOSPI',mixed:'两股相对表现分化或持平'}[pair];
     text('krNote',(summary ? summary+'，平均相差 '+signed(meanRelative)+' 个百分点。' : '等待时间一致的有效报价。')+
-      'Naver Finance · 韩国日盘独立刷新，行情可能延迟。这里只比较存储股表现。');
+      'Naver Finance · 行情可能延迟。韩股强弱仅作参考，不参与美股信号判定。');
   }
 
   let krTimer, krRequest;
   async function updateKorea() {
     clearTimeout(krTimer);
     krRequest?.abort();
+    if (!$('korea').open) { krRequest = null; return; }
     const request=krRequest=new AbortController();
     const timeout=setTimeout(()=>request.abort(),6000);
     try {
@@ -73,6 +72,7 @@
   }
 
   document.addEventListener('kantu:korea', e => {
+    if (!$('korea').open) return;
     if (!e.detail?.korea) return updateKorea();
     clearTimeout(krTimer);
     krRequest?.abort();
@@ -354,6 +354,14 @@
     }
   });
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) {update();updateKorea();} });
-  updateKorea();
+  function openKorea() {
+    if (location.hash !== '#korea') return;
+    $('korea').open = true;
+    $('korea').scrollIntoView({block:'start'});
+  }
+  $('korea').addEventListener('toggle',updateKorea);
+  document.querySelector('.krLink').addEventListener('click',()=>{ $('korea').open = true; });
+  window.addEventListener('hashchange',openKorea);
+  openKorea();
   update();
 })();
