@@ -14,7 +14,9 @@ python tools/server.py --open
 
 Open [the local dashboard](http://127.0.0.1:8765/) or use the **看图五步** desktop shortcut on the configured Windows PC. The local service starts on sign-in there. Run `python tools/server.py --stop` to stop it. Remove the shortcut from the Windows Startup folder to disable automatic startup.
 
-- **自选看板** polls every 30 seconds during active sessions. Select a symbol to inspect daily, five-minute or one-minute charts, the pullback checks, RSI and an estimated VWAP. **编辑自选** accepts up to 20 symbols, including entries such as `NASDAQ:NVDA`.
+Keep the dashboard open to see updates without reloading. **推送已连接** means the browser has a live connection to the local service. The PC and phone share one set of data requests. The service sends updates over [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) at `/api/events`. If the connection drops, the page polls while reconnecting and requests current data on return. Keep the PC awake and online. Closing the page leaves the background service running.
+
+- **自选看板** checks US quotes about every 15 seconds during active sessions with a connected page, or every 30 seconds in the background. Select a symbol to inspect daily, five-minute or one-minute charts, the pullback checks, RSI and an estimated VWAP. **编辑自选** accepts up to 20 symbols, including entries such as `NASDAQ:NVDA`.
 - **批量筛选** checks the original 261-symbol list every 15 minutes during the session and again after the close. It uses the [same rules as the daily job](tools/today.py). The table lists exclusions and keeps the previous result if coverage drops below 80%. Select **加入自选** to follow a candidate.
 - **看图练习** opens the [practice page](http://127.0.0.1:8765/practice/). Export your records before switching between browser origins.
 
@@ -38,7 +40,9 @@ Select one of eight overlapping [theme baskets](tools/setups.py) to inspect its 
 
 ### Korea and US semiconductor context
 
-[韩国存储股](http://127.0.0.1:8765/#korea) tracks SK hynix, Samsung Electronics and KOSPI independently of US trading hours. Naver Finance quotes show Seoul timestamps, the opening gap, change since the open and performance relative to KOSPI. The service normally polls every 30 seconds on Korean weekdays during the day. It suppresses intraday comparisons for missing, failed, stale or unsynchronized quotes.
+[韩国存储股](http://127.0.0.1:8765/#korea) tracks SK hynix, Samsung Electronics and KOSPI independently of US trading hours. Naver Finance quotes show Seoul timestamps, the opening gap, change since the open and performance relative to KOSPI. During Korean trading, a connected page enables the slower of the two [stock](https://polling.finance.naver.com/api/realtime/domestic/stock/005930) and [index](https://polling.finance.naver.com/api/realtime/domestic/index/KOSPI) polling intervals, with a seven-second minimum. Background checks normally run every 30 seconds during the Korean business day. Missing, failed, stale or unsynchronized quotes suspend intraday comparisons.
+
+The SOXL and SOXS cards follow fresh watchlist quotes independently. **扫描回看** marks a snapshot from the last batch scan. The screen table and sector rankings update after a completed scan. The progress indicator updates as each group finishes.
 
 Either an SOXL bearish pattern or an SOXS bullish pattern can indicate sector weakness. The opposite patterns indicate strength. Conflicting signs have no preferred observation symbol. These [opposite daily exposures](https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs) count as one sector observation. Each ETF retains its own signal and price levels. Korean data never triggers US alerts or orders.
 

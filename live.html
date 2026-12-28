@@ -10,6 +10,7 @@
   <script defer src="live.js"></script>
   <script defer src="screen.js"></script>
   <script defer src="journal.js"></script>
+  <script defer src="stream.js"></script>
 </head>
 <body>
   <header>
@@ -24,7 +25,11 @@
   </header>
   <main class="wrap">
     <div id="notice" role="status" hidden></div>
-    <details id="phone" hidden><summary>手机同步</summary><p>手机用同一个账号连接 Tailscale 后，打开 <b id="address"></b>。两端共用自选列表和行情，练习记录保留在各自浏览器。</p></details>
+    <div class="feedBar">
+      <span id="feedStatus" role="status">正在连接推送</span>
+      <a href="#korea" id="krJump" title="韩股与半导体方向 · 首尔时间">韩股与半导体 ↓</a>
+      <details id="phone" hidden><summary>手机同步</summary><p>手机用同一个账号连接 Tailscale 后，打开 <b id="address"></b>。两端共用自选列表和行情，练习记录保留在各自浏览器。</p></details>
+    </div>
     <div class="layout" id="watch">
       <aside>
         <div class="toolbar"><h2>自选股 <small id="count"></small></h2>

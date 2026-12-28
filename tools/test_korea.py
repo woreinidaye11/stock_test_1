@@ -70,8 +70,10 @@ class ContextTests(unittest.TestCase):
     def test_last_good_data_survives_failed_update(self):
         feed=korea.KoreaFeed()
         with patch("time.time",return_value=NOW), patch.object(korea,"fetch",side_effect=[
-                [item("000660",-18),item("005930",-12)], [item("KOSPI",-9)], [], []]):
+                dict(datas=[item("000660",-18),item("005930",-12)], pollingInterval=7000),
+                dict(datas=[item("KOSPI",-9)], pollingInterval=8200), dict(datas=[]), dict(datas=[])]):
             feed.update()
+            self.assertEqual(feed.minimum, 9)
             with self.assertRaises(ValueError):
                 feed.update()
             self.assertEqual(len(feed.snapshot()["rows"]),3)
@@ -89,6 +91,22 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(result["matched"]["results"]["SOXX"]["session"]["mean"],1)
         series["005930.KS"]["2026-12-24"]["gap"]=0
         self.assertEqual(korea_study.compare(series)["matched"]["count"],0)
+
+    def test_viewer_accelerates_trading_only_and_keeps_backoff(self):
+        feed = korea.KoreaFeed()
+        feed.quotes = sample()
+        with patch("time.time",return_value=NOW), patch("time.sleep") as sleep, \
+                patch("time.monotonic",return_value=10), feed.updates.subscribe():
+            feed.wait(0)
+            sleep.assert_called_once_with(7)
+            feed.wait(1)
+            sleep.assert_called_with(60)
+            feed.minimum = 11
+            feed.wait(0)
+            sleep.assert_called_with(11)
+            feed.quotes["000660"]["status"] = "CLOSE"
+            feed.wait(0)
+            sleep.assert_called_with(30)
 
 
 if __name__ == "__main__":

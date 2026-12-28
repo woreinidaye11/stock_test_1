@@ -77,7 +77,7 @@
       if (pending===controller) text('journalNote','追踪服务暂不可用，正在重试。');
     } finally {
       clearTimeout(timeout);
-      if (pending===controller) refresh=setTimeout(update,30000);
+      if (pending===controller) refresh=setTimeout(update,streaming?60000:30000);
     }
   }
   function reset() {
@@ -99,6 +99,7 @@
   $('journalOutcome').onchange=$('journalPhase').onchange=reset;
   $('jBack').onclick=()=>{ page--; update(); };
   $('jNext').onclick=()=>{ page++; update(); };
+  document.addEventListener('kantu:journal',update);
   document.addEventListener('visibilitychange',()=>{ if (!document.hidden) update(); });
   update();
 })();

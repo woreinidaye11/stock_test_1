@@ -1,16 +1,21 @@
 """Read-only Korean market context, independent of the US session clock."""
 from datetime import datetime, timedelta, timezone
+import http.client
 import json
 import math
 import threading
 import time
 import urllib.request
 
+from updates import Updates
+
 
 KST = timezone(timedelta(hours=9))
 NAMES = {"000660": "SK 海力士", "005930": "三星电子", "KOSPI": "KOSPI"}
 BASE = "https://polling.finance.naver.com/api/realtime/domestic/"
 MAX_LAG = 120
+MIN_POLL = 7
+DAY_POLL = 30
 
 
 def number(raw):
@@ -46,7 +51,7 @@ def quote(item, now):
 def fetch(path):
     req = urllib.request.Request(BASE+path, headers={"Accept":"application/json", "User-Agent":"Mozilla/5.0 Kantu/1.0"})
     with urllib.request.urlopen(req, timeout=5) as r:
-        return json.loads(r.read(250_000))["datas"]
+        return json.loads(r.read(250_000))
 
 
 def evaluate(quotes, now, failed=False):
@@ -81,18 +86,25 @@ def delay(now):
     # Probe across the usual session and allow for an exceptional opening time.
     local = datetime.fromtimestamp(now, KST)
     if local.weekday() < 5 and 8 <= local.hour < 17:
-        return 30
+        return DAY_POLL
     return 600
 
 
 class KoreaFeed:
-    def __init__(self):
+    def __init__(self, updates=None):
+        self.updates = updates or Updates()
         self.lock = threading.Lock()
         self.quotes = {}
         self.failed = False
+        self.minimum = MIN_POLL
 
     def update(self):
-        raw = fetch("stock/000660,005930")+fetch("index/KOSPI")
+        stocks, index = fetch("stock/000660,005930"), fetch("index/KOSPI")
+        minimum = max(MIN_POLL, *(math.ceil(number(p.get("pollingInterval", 0))/1000)
+                                  for p in (stocks, index)))
+        if minimum > 3600:
+            raise ValueError("Unexpected Korea polling interval")
+        raw = stocks["datas"] + index["datas"]
         now = int(time.time())
         rows = {item["itemCode"]: quote(item, now) for item in raw}
         if set(rows) != set(NAMES):
@@ -100,11 +112,24 @@ class KoreaFeed:
         with self.lock:
             if any(k in self.quotes and row["asOf"] < self.quotes[k]["asOf"] for k, row in rows.items()):
                 raise ValueError("Old Korea snapshot")
-            self.quotes, self.failed = rows, False
+            self.quotes, self.failed, self.minimum = rows, False, minimum
 
     def snapshot(self):
         with self.lock:
             return evaluate(self.quotes, int(time.time()), self.failed)
+
+    def wait(self, failures):
+        interval = delay(time.time())
+        normal = max(interval, self.minimum)
+        if failures:
+            time.sleep(max(normal, DAY_POLL*2**failures))
+        elif interval == DAY_POLL and self.quotes and all(row["status"] == "OPEN" for row in self.quotes.values()):
+            # A page opened during the idle wait. Respect both endpoints' polling intervals.
+            start = time.monotonic()
+            if self.updates.viewing(normal):
+                time.sleep(max(0, self.minimum - (time.monotonic()-start)))
+        else:
+            time.sleep(normal)
 
     def run(self):
         failures = 0
@@ -112,8 +137,9 @@ class KoreaFeed:
             try:
                 self.update()
                 failures = 0
-            except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, http.client.HTTPException):
                 with self.lock:
                     self.failed = True
                 failures = min(4, failures+1)
-            time.sleep(max(delay(time.time()), 30*2**failures))
+            self.updates.publish("korea")
+            self.wait(failures)

@@ -1,5 +1,6 @@
 """Local watchlist service. Start with python tools/server.py --open."""
 import argparse
+import gzip
 import http.client
 import json
 import logging
@@ -17,7 +18,9 @@ from urllib.parse import urlsplit, parse_qs
 import market
 import korea
 import screener
+import setups
 from journal import Journal
+from updates import Updates
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".kantu-local"
@@ -41,10 +44,11 @@ def save(path, value):
 
 
 class Watch:
-    def __init__(self, folder, feed, journal=None):
+    def __init__(self, folder, feed, journal=None, updates=None):
         self.folder = folder
         self.feed = feed
         self.journal = journal
+        self.updates = updates or Updates()
         self.lock = threading.RLock()
         self.wake = threading.Event()
         self.names = market.DEFAULT.copy()
@@ -76,12 +80,21 @@ class Watch:
             self.due = 0
             self.saved = 0
             self.wake.set()
+        self.updates.publish("board")
 
     def request(self):
         with self.lock:
             if not self.busy:
                 self.due = max(self.started+15, time.time())
                 self.retry.clear()
+                self.wake.set()
+                self.updates.publish("board")
+
+    def connected(self):
+        """Shorten only an ordinary idle wait, preserving scheduled retries and closures."""
+        with self.lock:
+            if not self.busy and not self.retry and self.due == self.started + market.POLL:
+                self.due = self.started + market.FAST_POLL
                 self.wake.set()
 
     def snapshot(self, selected):
@@ -105,8 +118,12 @@ class Watch:
                 quotes.append(q)
             selected = selected if selected in self.names else self.names[0]
             detail = self.rows.get(selected)
+            funds = [dict(q, confirmed=not clock["open"] and q["asOf"] >= clock["close"])
+                     for q in quotes if q["symbol"] in setups.FUNDS and not q.get("error")
+                     and q.get("stale") is False and q["day"] == clock["day"]]
             return dict(clock=clock, now=now, due=int(self.due), busy=self.busy, quotes=quotes,
                         boats=market.overnight.enabled(),
+                        chips=setups.chip_context(funds), funds=funds,
                         selected=selected, detail=market.with_readings(detail, now) if detail else None,
                         warning=self.warning)
 
@@ -114,7 +131,8 @@ class Watch:
         with self.lock:
             self.started, self.busy = time.time(), True
             names = [name for name in self.names if self.retry.get(name, 0) <= self.started]
-            self.due = self.started + market.POLL
+            self.due = self.started + (market.FAST_POLL if self.updates.viewing() else market.POLL)
+        self.updates.publish("board")
         with ThreadPoolExecutor(max_workers=3) as pool:
             tasks = {pool.submit(self.feed.read, symbol): symbol for symbol in names}
             for task in as_completed(tasks):
@@ -129,6 +147,7 @@ class Watch:
                         self.rows[symbol] = row
                         self.errors.pop(symbol, None)
                         self.retry.pop(symbol, None)
+                    self.updates.publish("board")
                     if self.journal:
                         self.journal.safely(self.journal.watch, row, int(time.time()))
                 except Exception as exc:
@@ -143,7 +162,7 @@ class Watch:
         with self.lock:
             self.busy = False
             self.failures = min(6, self.failures+1) if self.errors else 0
-            wait = market.delay(clock, now)
+            wait = market.delay(clock, now, self.updates.viewing())
             if not self.wake.is_set():
                 due = (self.started if clock["phase"] != "closed" else now) + wait
                 if self.retry:
@@ -157,6 +176,7 @@ class Watch:
                 except OSError:
                     logging.exception("Saving local cache")
                     self.warning = "本机缓存写入失败，关闭后可能丢失本次行情。"
+        self.updates.publish("board", "journal")
 
     def run(self):
         while True:
@@ -171,6 +191,7 @@ class Watch:
                 with self.lock:
                     self.due, self.busy = time.time()+60, False
                     self.warning = "本轮更新异常，一分钟后重试。"
+                self.updates.publish("board")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -180,6 +201,12 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, data, mime="application/json", status=200):
         body = data if isinstance(data, bytes) else encode(data)
         self.send_response(status)
+        if mime == "application/json" and len(body) >= 2048:
+            self.send_header("Vary", "Accept-Encoding")
+            encodings = self.headers.get("Accept-Encoding", "").lower().split(",")
+            if any(token.strip() == "gzip" for token in encodings):
+                body = gzip.compress(body, compresslevel=2)
+                self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -214,13 +241,45 @@ class Handler(BaseHTTPRequestHandler):
                 and self.headers.get("Origin", f"http://{host}") == f"http://{host}"
                 and "X-Forwarded-For" not in self.headers and "Tailscale-User-Login" not in self.headers)
 
+    def stream(self):
+        """One stream per page. The selected symbol and filters stay in the browser."""
+        self.close_connection = True
+        self.connection.settimeout(6)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store, no-transform")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        updates = self.server.updates
+        try:
+            self.end_headers()
+            with updates.subscribe() as cursor:
+                self.server.watch.connected()
+                # A reconnect should read the latest state, never replay stale quotes.
+                topics = ["board", "korea", "screen", "journal"]
+                self.wfile.write(b"retry: 3000\n")
+                while True:
+                    message = dict(now=int(time.time()), topics=topics)
+                    if "korea" in topics:
+                        message["korea"] = self.server.korea.snapshot()
+                    if "progress" in topics:
+                        message["progress"] = self.server.screen.progress
+                    # An empty topic list is a heartbeat, not a new market tick.
+                    self.wfile.write(b"data: "+encode(message)+b"\n\n")
+                    self.wfile.flush()
+                    cursor, topics = updates.after(cursor)
+        except OSError:
+            pass  # the tab closed, the phone slept, or the connection was lost
+
     def do_GET(self):
         if not self.allowed():
             return self.reply({}, status=403)
         route = urlsplit(self.path)
         path = route.path
         if path == "/api/health":
-            return self.reply({"service": "kantu-watch", "version": 6})
+            return self.reply({"service": "kantu-watch", "version": 7})
+        if path == "/api/events":
+            return self.stream()
         if path == "/api/korea":
             return self.reply(self.server.korea.snapshot())
         if path == "/api/journal":
@@ -245,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(result)
         if path == "/":
             name = "live.html"
-        elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/icon-192.png"):
+        elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/stream.js", "/icon-192.png"):
             name = path[1:]
         elif path == "/practice/":
             name = "index.html"
@@ -319,9 +378,10 @@ def main():
         with ExitStack() as stack:
             server = stack.enter_context(ThreadingHTTPServer((HOST, PORT), Handler))
             server.journal = Journal(LOCAL/"signals.sqlite3")
-            server.korea = korea.KoreaFeed()
-            server.watch = Watch(LOCAL, market.Feed(), server.journal)
-            server.screen = screener.Screener(LOCAL/"screen.json", server.journal)
+            server.updates = Updates()
+            server.korea = korea.KoreaFeed(server.updates)
+            server.watch = Watch(LOCAL, market.Feed(), server.journal, server.updates)
+            server.screen = screener.Screener(LOCAL/"screen.json", server.journal, server.updates)
             config = LOCAL / "phone.json"
             if config.exists():
                 try:
@@ -332,6 +392,7 @@ def main():
                     private.phone, private.watch, private.screen = phone, server.watch, server.screen
                     private.journal = server.journal
                     private.korea = server.korea
+                    private.updates = server.updates
                     threading.Thread(target=private.serve_forever, daemon=True).start()
                     stack.callback(private.shutdown)
                     server.mobile_url = f'http://{phone["name"]}:{PORT}/'

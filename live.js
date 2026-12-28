@@ -25,6 +25,7 @@ const localFull = new Intl.DateTimeFormat('zh-CN', {
   month:'numeric', day:'numeric', weekday:'short', hourCycle:'h23', hour:'2-digit', minute:'2-digit'
 });
 let board, selected = '', mode = 'day', timer, controller, offline = false;
+let streaming = false, queued = false, pushTimer;
 try {
   selected = localStorage.getItem('watch-symbol') || '';
   const saved = localStorage.getItem('watch-period');
@@ -433,6 +434,9 @@ async function send(path,data) {
 
 async function load() {
   clearTimeout(timer);
+  clearTimeout(pushTimer);
+  pushTimer = null;
+  queued = false;
   controller?.abort();
   const request = controller = new AbortController();
   const timeout = setTimeout(() => request.abort(),6000);
@@ -443,7 +447,7 @@ async function load() {
     if (request !== controller) return;
     const redraw = !board || offline || board.selected!==data.selected || board.detail?.fetched!==data.detail?.fetched ||
       board.clock.phase!==data.clock.phase || !board.detail || board.detail.extraError!==data.detail?.extraError ||
-      board.detail.extraFetched!==data.detail?.extraFetched ||
+      board.detail.extraFetched!==data.detail?.extraFetched || board.detail.asOf!==data.detail?.asOf ||
       ['night','pre','post'].some(p=>board.detail.extra?.[p]?.asOf!==data.detail?.extra?.[p]?.asOf) ||
       board.quotes.some((q,i)=>q.error!==data.quotes[i]?.error || q.stale!==data.quotes[i]?.stale);
     const first = !board;
@@ -460,7 +464,13 @@ async function load() {
     renderList();
     if (redraw) renderDetail();
     if (changed) document.dispatchEvent(new Event('watchchange'));
-    if (first) $('list').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    else document.dispatchEvent(new Event('boardrender'));
+    if (first) {
+      // Reveal the selected ticker horizontally without pulling the page away from #korea.
+      const list = $('list'), current = list.querySelector('[aria-pressed=true]');
+      if (current && list.scrollWidth>list.clientWidth)
+        list.scrollLeft = current.getBoundingClientRect().left - list.getBoundingClientRect().left - 10;
+    }
   } catch (e) {
     if (request !== controller) return;
     offline = true;
@@ -478,11 +488,19 @@ async function load() {
   } finally {
     clearTimeout(timeout);
     if (request === controller) {
+      controller = null;
       const until = (board?.due || 0)*1000-Date.now();
-      timer = setTimeout(load, offline ? 5000 : board.busy ? 1100 : Math.max(1000, Math.min(until+600,10000)));
+      const poll = board?.busy ? 1100 : Math.max(1000, Math.min(until+600,10000));
+      timer = setTimeout(load, offline ? 5000 : queued ? 250 : streaming ? 60000 : poll);
     }
   }
 }
+
+// Coalesce bursts from parallel quote downloads without interrupting a symbol change.
+document.addEventListener('kantu:board', () => {
+  if (controller) queued = true;
+  else if (!pushTimer) pushTimer = setTimeout(load, 250);
+});
 
 $('list').onclick = e => {
   const b = e.target.closest('button');

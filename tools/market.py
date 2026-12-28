@@ -15,6 +15,7 @@ import setups
 DEFAULT = "NVDA TSLA AAPL MSFT AMD SPY MU ORCL HOOD QQQ SOXL SOXS".split()
 MAX_SYMBOLS = 20
 POLL = 30
+FAST_POLL = 15
 UTC = timezone.utc
 
 
@@ -80,9 +81,9 @@ def stale(row, clock, now):
     return min(now, clock["close"]) - row["asOf"] > 120
 
 
-def delay(clock, now):
+def delay(clock, now, viewing=False):
     if clock["phase"] != "closed":
-        return POLL
+        return FAST_POLL if viewing else POLL
     return max(1, clock["boundary"] - now + 2)
 
 
@@ -340,6 +341,9 @@ class Feed:
                     except overnight.Unavailable as exc:
                         return dict(row, extra=data, extraError=str(exc))
                 cached = self.ext[symbol] = (now, data)
+            except RateLimited:
+                # Let Watch schedule a backoff instead of retrying on every live refresh.
+                raise
             except (FeedError, OSError, KeyError, ValueError, TypeError):
                 return dict(row, extra=cached[1] if cached else {}, extraError="盘外行情更新失败")
         return dict(row, extra=cached[1], extraFetched=cached[0])

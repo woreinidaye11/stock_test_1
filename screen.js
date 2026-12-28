@@ -27,6 +27,8 @@
     const stateLabel={open:'盘中',closed:'收盘回看',stale:'行情滞后或不同步',missing:'暂无完整报价'};
     text('krState',[rows[0]?.day,stateLabel[state]].filter(Boolean).join(' · '));
     $('krState').className='pill'+(live?' match':'');
+    const koreaTime = live ? '首尔 '+seoul.format(Math.min(...rows.map(r=>r.asOf))*1000) : stateLabel[state];
+    text('krJump','韩股 · '+koreaTime+' ↓');
     const cards=$('krCards');
     cards.replaceChildren();
     for (const r of rows) {
@@ -66,16 +68,25 @@
       }
     } finally {
       clearTimeout(timeout);
-      if (request===krRequest) krTimer=setTimeout(updateKorea,15000);
+      if (request===krRequest) krTimer=setTimeout(updateKorea,streaming?60000:15000);
     }
   }
 
-  function renderChips(last, chips) {
+  document.addEventListener('kantu:korea', e => {
+    if (!e.detail?.korea) return updateKorea();
+    clearTimeout(krTimer);
+    krRequest?.abort();
+    krRequest = null;
+    renderKorea(e.detail.korea);
+    krTimer = setTimeout(updateKorea,60000);
+  });
+
+  function renderChips(day, chips, source) {
     const box=$('chipContext');
-    box.hidden=!chips || !last;
+    box.hidden=!chips || !day;
     if (box.hidden) return;
     const directionLabel={up:'偏强',down:'偏弱',mixed:'两只方向冲突',none:'未触发'};
-    const label='美股日线 · '+last.day+' · 半导体'+directionLabel[chips.state];
+    const label=source+'日线 · '+day+' · 半导体'+directionLabel[chips.state];
     const names=chips.signals.map(s=>s.symbol+(s.side==='long'?' 偏多':' 偏空')+(s.confirmed?'':'（暂估）'));
     const from=names.length ? names.join('、') : '未出现回踩回升或反弹失败';
     const target=chips.focus ? ' · 对应观察 '+chips.focus : '';
@@ -83,11 +94,10 @@
   }
 
   function renderMarket(last, names) {
-    renderChips(last,data?.chips);
+    renderFunds(last,names);
     text('themeDate',last ? '美东 '+last.day+' · 点击查看成分' : '等待美股扫描');
-    const panel = $('themes'), funds = $('funds');
+    const panel = $('themes');
     panel.replaceChildren();
-    funds.replaceChildren();
     const groups = last?.themes || [];
     if (!groups.length) panel.textContent = '等待完整扫描…';
     else {
@@ -112,20 +122,32 @@
         element('span',g.up+'/'+g.members.length),element('span',valid(g.turnover)?fmt(g.turnover)+'×':'—'));
       panel.append(row);
     }
+  }
+
+  function renderFunds(last, names) {
+    const current = !offline && board?.funds?.length ? board.funds : [];
+    if (current.length) renderChips(board.clock.day, board.chips, current.length===1 ? current[0].symbol+' 自选' : '自选');
+    else renderChips(last?.day, data?.chips, '扫描回看 · ');
+    const funds = $('funds');
+    const focused = funds.contains(document.activeElement) && document.activeElement.dataset.code;
+    funds.replaceChildren();
     for (const code of ['SOXL','SOXS']) {
-      const r = last?.funds?.find(s=>s.symbol===code);
+      const quote = current.find(s=>s.symbol===code);
+      const r = quote || last?.funds?.find(s=>s.symbol===code);
       const box=element('div','','fundRow');
       const info = element('div','');
       const label = code==='SOXL'?' +3×':' −3×';
       const trend = r?.side==='short'?'偏空 · 反弹失败':r?.side==='long'?'偏多 · 回踩回升':'自身无信号';
       info.append(element('b',code+label),element('strong',fmt(r?.price)+'　'+pct(r?.change),direction(r?.change)));
-      info.append(element('small',r ? (r.confirmed?'收盘':'暂估')+' · '+trend+' · 美东 '+et.format(r.asOf*1000) : '等待有效报价'));
-      if (r?.outer) info.append(element('small',sessions[r.outer.phase]+' '+fmt(r.outer.price)+'　'+pct(r.outer.change)+' · '+et.format(r.outer.asOf*1000)));
+      const source = quote ? '自选' : '扫描回看 '+(last?.day || '');
+      info.append(element('small',r ? source+' · '+(r.confirmed?'收盘':'暂估')+' · '+trend+' · 美东 '+etSeconds.format(r.asOf*1000) : '等待有效报价'));
+      if (r?.outer) info.append(element('small',sessions[r.outer.phase]+' '+fmt(r.outer.price)+'　'+pct(r.outer.change)+' · '+etSeconds.format(r.outer.asOf*1000)+(r.outer.late?' · 滞后':'')));
       const btn = element('button',names.has(code)?'查看':'加入自选');
       btn.dataset.code = code;
       btn.disabled = !board || offline;
       box.append(info,btn);
       funds.append(box);
+      if (focused===code) btn.focus({preventScroll:true});
     }
   }
 
@@ -237,6 +259,18 @@
     text('missing',missing.map(([k,v])=>k+' · '+v).join('，'));
   }
 
+  function scanStatus() {
+    const last = data.latest;
+    const outside = last && last.phase!=='regular' ? ` · ${sessions[last.phase==='closed'?'post':last.phase]}报价 ${last.rows.filter(r=>r.outer).length} 只` : '';
+    const summary = last ? `${last.day} ${last.provisional?'盘中暂估':'常规收盘'}${outside} · 本机 ${localFull.format(last.finished*1000)} 完成` : '';
+    const state = data.busy ? `正在扫描 ${data.progress} / ${data.scanTotal || data.total}` :
+      data.due ? '下次扫描 '+localFull.format(data.due*1000) : '准备扫描';
+    text('scanStatus',[summary,state,'交易时段每 15 分钟扫描一次'].filter(Boolean).join('　·　'));
+    $('progress').hidden = !data.busy;
+    $('progress').max = data.scanTotal || data.total;
+    $('progress').value = data.progress;
+  }
+
   async function update() {
     clearTimeout(timer);
     pending?.abort();
@@ -251,14 +285,7 @@
       data = result;
       const last = data.latest;
       text('coverage',last ? `${last.rows.length} / ${data.total} 只股票 · ${last.funds?.length || 0} 只 ETF` : `${data.total} 只`);
-      const outside = last && last.phase!=='regular' ? ` · ${sessions[last.phase==='closed'?'post':last.phase]}报价 ${last.rows.filter(r=>r.outer).length} 只` : '';
-      const summary = last ? `${last.day} ${last.provisional?'盘中暂估':'常规收盘'}${outside} · 本机 ${localFull.format(last.finished*1000)} 完成` : '';
-      const state = data.busy ? `正在扫描 ${data.progress} / ${data.scanTotal || data.total}` :
-        data.due ? '下次扫描 '+localFull.format(data.due*1000) : '准备扫描';
-      text('scanStatus',[summary,state,'交易时段每 15 分钟扫描一次'].filter(Boolean).join('　·　'));
-      $('progress').hidden = !data.busy;
-      $('progress').max = data.scanTotal || data.total;
-      $('progress').value = data.progress;
+      scanStatus();
       $('scan').disabled = data.busy || Date.now()/1000<data.retry;
       $('scan').title = $('scan').disabled ? '两次扫描至少间隔 3 分钟' : '';
       const msg = data.warning ? data.warning+(last?'，以下为上次结果。':'。') : '';
@@ -273,7 +300,7 @@
       $('scan').disabled=true;
     } finally {
       clearTimeout(timeout);
-      if (request === pending) timer=setTimeout(update,data?.busy?2500:15000);
+      if (request === pending) timer=setTimeout(update,streaming?60000:data?.busy?2500:15000);
     }
   }
 
@@ -318,6 +345,14 @@
     finally { e.target.disabled=false; }
   };
   document.addEventListener('watchchange',render);
+  document.addEventListener('boardrender',()=>renderFunds(data?.latest,new Set(board.quotes.map(q=>q.symbol))));
+  document.addEventListener('kantu:screen',update);
+  document.addEventListener('kantu:progress',e=>{
+    if (data?.busy && valid(e.detail?.progress)) {
+      data.progress=e.detail.progress;
+      scanStatus();
+    }
+  });
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) {update();updateKorea();} });
   updateKorea();
   update();

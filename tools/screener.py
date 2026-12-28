@@ -9,6 +9,7 @@ import market
 import setups
 import strategy
 import today
+from updates import Updates
 
 
 def summarize(symbol, bars, stamp):
@@ -29,9 +30,10 @@ def summarize(symbol, bars, stamp):
 
 class Screener:
     """Re-evaluate regular rules and report other sessions in separate columns."""
-    def __init__(self, path, journal=None):
+    def __init__(self, path, journal=None, updates=None):
         self.path = path
         self.journal = journal
+        self.updates = updates or Updates()
         self.lock = threading.Lock()
         self.wake = threading.Event()
         self.history = {}
@@ -140,6 +142,7 @@ class Screener:
         with self.lock:
             self.busy, self.started, self.progress = True, int(time.time()), 0
             self.warning = ""
+        self.updates.publish("screen")
         clock = market.market_clock(self.started)
         day = clock["day"]
         rows, funds, missed = [], [], {}
@@ -164,6 +167,7 @@ class Screener:
                         if consecutive >= 12:
                             raise market.FeedError("连续读取失败，暂停扫描") from exc
                 self.progress = i + len(chunk)
+                self.updates.publish("progress")
         if len(rows) < .8 * len(today.NAMES):
             raise market.FeedError(f"仅 {len(rows)} 只有效，未达到 80% 覆盖率")
         rows.sort(key=lambda r: ({"look": 0, "soon": 1, None: 2}[r["signal"]], -r["gain"]))
@@ -212,3 +216,4 @@ class Screener:
             finally:
                 with self.lock:
                     self.busy = False
+                self.updates.publish("screen", "board", "journal")
