@@ -81,6 +81,8 @@ After caching the daily snapshot below, run `python tools/replay_signals.py` for
 
 [日内观察](http://127.0.0.1:8765/#intraday) looks for a VWAP pullback or an opening-range breakout on the US watchlist. It needs a complete scan with no next-session candidates, both dip rules waiting, and no conflicting round or recorded position. Keep QQQ in the watchlist. The server records at most one setup per session even with the browser closed. The PC and phone share up to 90 records in `.kantu-local/daytrade.json`. The feature sends no orders or trade alerts.
 
+The same panel shows for every listed name whether the last closed 1-minute and 5-minute candles point the same way, with the low that would serve as a stop. It is a reading of the moment and not an entry. Over ten years, buying a 3x Nasdaq fund at the first agreement of each day gave 2,396 trades, 44% of them profitable, with a mean of −0.04% after costs.
+
 In a [60-session study](docs/daytrade.md), the combined rule produced 14 modeled entries on 26 estimated quiet days. Six were profitable and mean return after costs was −0.01%. This is an observation tool. There is no demonstrated trading advantage.
 
 ### Buying sharp falls

@@ -35,7 +35,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 23  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 24  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -289,6 +289,10 @@ class Watch:
                     self.due, self.busy = time.time()+60, False
                     self.warning = "本轮更新异常，一分钟后重试。"
                 self.updates.publish("board")
+
+
+class Server(ThreadingHTTPServer):
+    request_queue_size = 64     # a page opens with a dozen requests at once, and Windows refuses what does not fit
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -565,7 +569,7 @@ def main():
         logging.handlers.RotatingFileHandler(LOCAL/"service.log", maxBytes=200000, backupCount=1, encoding="utf8")])
     try:
         with ExitStack() as stack:
-            server = stack.enter_context(ThreadingHTTPServer((HOST, PORT), Handler))
+            server = stack.enter_context(Server((HOST, PORT), Handler))
             server.journal = Journal(LOCAL/"signals.sqlite3")
             server.updates = Updates()
             server.korea = korea.KoreaFeed(server.updates)
@@ -583,7 +587,7 @@ def main():
                     phone = json.loads(config.read_text(encoding="utf-8-sig"))
                     if not all(isinstance(phone.get(k), str) and phone[k] for k in ("name","ip","login")):
                         raise ValueError("Missing Tailscale identity")
-                    private = stack.enter_context(ThreadingHTTPServer((HOST, PHONE_PORT), Handler))
+                    private = stack.enter_context(Server((HOST, PHONE_PORT), Handler))
                     private.phone, private.watch, private.screen = phone, server.watch, server.screen
                     private.journal = server.journal
                     private.plan = server.plan

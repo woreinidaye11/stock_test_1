@@ -60,12 +60,19 @@
         <p class="hint" id="dayWhy"></p><p class="hint" id="dayTime"></p>
       </div>
       <p id="dayStudy" class="hint">仅作观察 · 尚未证明有稳定优势。</p>
+      <div id="pairs" hidden>
+        <div class="title"><b>1 分钟和 5 分钟现在的方向</b><button id="pairAll" aria-expanded="false"></button></div>
+        <p id="pairNote"></p>
+        <div class="tableWrap" id="pairTable"><table class="odds"><thead><tr><th>代码</th><th>现价</th><th>离均价</th><th>5 分钟</th><th>1 分钟</th><th>止损参考</th></tr></thead><tbody id="pairRows"></tbody></table></div>
+        <p class="hint"><b>方向一致不等于买点。</b>每天第一次出现就买、跌破参考价就卖，扣费后没有赚到钱：3 倍纳指 ETF 从 2015 到 2025 年共 2,396 次，44% 赚钱，平均 −0.04%；SOXL 从 2025 年 1 月到 2026 年 3 月共 236 次，39% 赚钱，平均 −0.13%。</p>
+      </div>
       <details><summary>日内规则和跟踪记录</summary>
         <p id="dayResults"></p><div id="dayHistory"></div>
         <p>只在回踩候选为空、两只急跌反弹都等待、已记录的本轮计划没有冲突时扫描。只看自选常规盘，需保留 QQQ。已持有的 QQQ 或其他账户资金可能已被占用，请在 IBKR 核对。看板不下单。</p>
         <p>普通交易日美东 10:00 至 14:30，半日市提前结束。只用完整的 5 分钟线，观察回踩 VWAP 后放量回升，或首次收盘突破开盘半小时高点。QQQ 需高于均价，观察 SOXS 时需低于均价。同一时刻优先量比高的，每天最多一只。</p>
         <p>先等 5 分钟，再用 5 分钟观察能否回踩参考价。等待期先到目标或失效价则取消。按最近两根线的最低价判断失效，目标距离为风险距离的 1.5 倍。触价窗口开始后最多跟踪 30 分钟，同根线先算失效。只按收线统计，实际成交可能不同。</p>
         <p id="dayCoverage" hidden></p>
+        <p><b>方向表怎么算</b>　5 分钟“向上”是最新收完的那根收在前一根最高价之上，“向下”是收在前一根最低价之下。1 分钟和这根 5 分钟线比。两个都向上，价格高于当天均价，QQQ 也高于自己的均价，才算方向一致。反向 ETF 要 QQQ 低于均价。止损参考是最近两根 5 分钟线到现在的最低价。没收完的线不算。</p>
         <p>原始示例采用 2026 年 10 月 1 日至 12 月 24 日的 12 只默认自选。估计 26 个空档日中，14 次触价，6 次盈利，扣费后平均 −0.01%。历史对照买卖各计 0.05%，按现有名单估算空档日。历史成分、成交价和实时行情均可能不同。</p>
       </details>
     </section>

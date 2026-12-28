@@ -460,6 +460,59 @@ function regularPulse(d, clock, now, error) {
   return [tag, note, rising?'up':falling?'down':''];
 }
 
+let pairsOpen = false, pairsDrawn = '';
+function renderPairs(d, late) {
+  const rows = d.pairs?.rows || [], key = JSON.stringify([d.pairs, late, pairsOpen]);
+  if (key === pairsDrawn) return;         // the page is redrawn every second, a click must not lose its row
+  pairsDrawn = key;
+  $('pairs').hidden = !rows.length;
+  if (!rows.length) return;
+  const up = rows.filter(r => r.up), down = rows.filter(r => r.five===-1 && r.one===-1);
+  const names = list => list.length ? `${list.length} 只（${list.map(r=>r.symbol).join('、')}）` : '没有';
+  const side = d.pairs.index;
+  text('pairNote', (late ? '报价没有更新，这是之前的方向。' : '')+`美东 ${et.format(Math.max(...rows.map(r=>r.end))*1000)} 收线。`+
+    `向上一致：${names(up)}。都向下：${names(down)}。`+(valid(side) ? `QQQ ${side ? `在当天均价${side>0?'上':'下'}方` : '正好在当天均价'}。` : '缺少 QQQ，不判断向上一致。'));
+  text('pairAll', pairsOpen ? '只看方向一致的' : `看全部 ${rows.length} 只`);
+  $('pairAll').setAttribute('aria-expanded', pairsOpen);
+  const shown = pairsOpen ? rows : [...up, ...down];
+  $('pairTable').hidden = !shown.length;
+  $('pairRows').replaceChildren(...shown.map(r => {
+    const tr = document.createElement('tr'), th = document.createElement('th'), b = document.createElement('button');
+    b.textContent = r.symbol;
+    b.dataset.symbol = r.symbol;
+    b.title = '看 5 分钟图';
+    th.append(b);
+    tr.append(th);
+    const word = v => v>0 ? '向上' : v<0 ? '向下' : '—';
+    for (const [value, cls] of [[fmt(r.price)], [pct(r.gap), direction(r.gap)], [word(r.five), direction(r.five)], [word(r.one), direction(r.one)],
+      [r.up ? fmt(r.low) : '—']]) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      if (cls) td.className = cls;
+      tr.append(td);
+    }
+    if (r.up) {
+      const risk = document.createElement('small');
+      risk.textContent = pct(100*(r.low/r.price-1));
+      tr.lastChild.append(risk);
+    }
+    return tr;
+  }));
+}
+
+function showChart(name) {
+  if (!name || offline) return;
+  selected=name;
+  phaseChoice='regular';
+  mode='5';
+  remember('watch-symbol',name);
+  remember('watch-period',mode);
+  load();
+  $('watch').scrollIntoView({block:'start'});
+}
+$('pairAll').onclick = () => { pairsOpen = !pairsOpen; renderDayWatch(); };
+$('pairRows').onclick = e => showChart(e.target.closest('button')?.dataset.symbol);
+
 function renderDayWatch() {
   const d=board?.intraday;
   $('intraday').hidden=!d;
@@ -475,6 +528,7 @@ function renderDayWatch() {
     const counts=Object.values(study.sessions_by_symbol);
     text('dayCoverage', `当前自选对照从 ${study.first} 至 ${study.last}。各标的有 ${Math.min(...counts)}–${Math.max(...counts)} 个交易日的行情。估计空档日中有 ${sample.incomplete} 天存在部分分钟数据缺口。单边成本升至 0.10% 时平均 ${pct(sample.high_cost_mean*100)}。本机记录另列。`);
   }
+  renderPairs(d, offline || now-board.now>90);
   const late=offline || now-board.now>90 || (s && valid(d.asOf) && now-d.asOf>90) ||
     (d.state==='prepare' && now>=s.fromTime) || (d.state==='retest' && now>=s.until) ||
     (d.state==='tracking' && now>=s.exitBy);
@@ -523,17 +577,7 @@ function renderDayWatch() {
   }));
 }
 
-$('dayChart').onclick=()=>{
-  const name=board?.intraday?.signal?.symbol;
-  if (!name || offline) return;
-  selected=name;
-  phaseChoice='regular';
-  mode='5';
-  remember('watch-symbol',name);
-  remember('watch-period',mode);
-  load();
-  $('watch').scrollIntoView({block:'start'});
-};
+$('dayChart').onclick=()=>showChart(board?.intraday?.signal?.symbol);
 
 function renderMonitor(now) {
   if (!board?.detail) return;

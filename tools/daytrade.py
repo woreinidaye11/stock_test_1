@@ -148,6 +148,32 @@ def follow(signal, bars, through, fee=FEE):
     raise AssertionError("missing exit")
 
 
+def agree(before, candle, close):
+    """The last closed 5-minute candle against the one before it, and a later minute's close against that candle. 1 up, -1 down.
+
+    tools/confirm_study.py replays what buying on two agreeing answers would have earned: nothing after costs.
+    """
+    return (candle[4] > before[2])-(candle[4] < before[3]), (close > candle[2])-(close < candle[3])
+
+
+def rising(five, one, gap, index, inverse=False):
+    """Both candles up, the price over its average, and the index on the side that helps."""
+    return five == one == 1 and gap > 0 and index == (-1 if inverse else 1)
+
+
+def both(row, start):
+    """Reading of one symbol after its last closed minute, or None without a whole session of candles."""
+    end = row["asOf"]//60*60                                    # that minute closed here
+    split = (end-60)//STEP*STEP                                 # and the 5-minute candle it is compared with here
+    bars = aggregate(row["minutes"], start, split)
+    after = [m for m in row["minutes"] if split <= m[0] < end]
+    if len(bars) < 6 or not after or after[-1][0] != end-60 or not after[-1][6]:
+        return None
+    close, line = after[-1][4], after[-1][6]
+    five, one = agree(*bars[-2:], close)
+    return dict(end=end, gap=100*(close/line-1), five=five, one=one, low=min(b[3] for b in [*bars[-2:], *after]))
+
+
 FINAL = {"invalid", "expired", "target", "stopped", "time"}
 
 
@@ -166,6 +192,7 @@ class Observer:
         self.path, self.screen, self.plan = path, screen, plan
         self.lock = threading.Lock()
         self.history = {}
+        self.readings = {}
         self.failed = False
         if path.exists():
             try:
@@ -236,6 +263,24 @@ class Observer:
             if signal:
                 self.save(day, dict(signal, seen=now, coverage=sum(bool(b) for b in series.values()), total=len(names)))
 
+    def compare(self, watch, now, day):
+        """Both candles of every listed name, also while the main plan or a finished observation keeps new ones away."""
+        with watch.lock:
+            rows = {n: watch.rows[n] for n in watch.names if n not in watch.errors and n in watch.rows
+                    and watch.rows[n]["day"] == day and 0 <= now-watch.rows[n]["asOf"] <= LAG}
+        found = {}
+        for name, row in rows.items():
+            if self.readings.get(name, (None,))[0] is not row:      # several pages may ask between two quotes
+                self.readings[name] = row, both(row, hours(day)[0]-6*STEP)
+            if self.readings[name][1]:
+                found[name] = dict(self.readings[name][1], symbol=name, price=row["price"])
+        index = found.get("QQQ")
+        side = (index["gap"] > 0)-(index["gap"] < 0) if index else None
+        for name, x in found.items():
+            x["up"] = rising(x["five"], x["one"], x["gap"], side, (rows[name].get("leveraged") or {}).get("inverse"))
+            x["gap"] = round(x["gap"], 2)                   # only now: a hair above the average is above it
+        return dict(index=side, rows=sorted(found.values(), key=lambda x: (not x["up"], -x["five"]-x["one"], x["symbol"])))
+
     def view(self, watch, now):
         now = int(now)
         clock = market.market_clock(now)
@@ -249,6 +294,8 @@ class Observer:
                       won=sum(x > 0 for x in done), mean=round(sum(done)/len(done), 6) if done else None,
                       recent=[dict(day=s["day"], symbol=s["symbol"], state=s.get("state", "missing"), net=s.get("net"))
                               for s in reversed(history) if s["day"] != day][:5])
+        if clock["open"] and now >= first:
+            result["pairs"] = self.compare(watch, now, day)
         if self.failed:
             return dict(result, state="storage")
         names, rows = inputs(watch, now, day)
@@ -260,9 +307,7 @@ class Observer:
             row = rows.get(saved["symbol"])
             if not row:
                 return dict(result, state="missing")
-            through = min(now//STEP*STEP, row["asOf"]//STEP*STEP, saved["exitBy"])
-            if through < now//STEP*STEP and through < saved["exitBy"]:
-                return dict(result, state="missing")
+            through = min(row["asOf"]//STEP*STEP, saved["exitBy"])
             bars = aggregate(row["minutes"], saved["end"], through)
             status = follow(saved, bars, through)
             if status["state"] in FINAL:
@@ -276,7 +321,8 @@ class Observer:
             return dict(result, state="waiting")
         if now > last+LAG:
             return dict(result, state="finished")
-        end = now//STEP*STEP
+        # A new candle takes a few seconds to arrive. Until then the last whole one counts.
+        end = rows["QQQ"]["asOf"]//STEP*STEP if "QQQ" in rows else now//STEP*STEP
         valid = [n for n, r in rows.items() if r["asOf"] >= end and aggregate(r["minutes"], first-6*STEP, end)]
         return dict(result, state="watch" if "QQQ" in valid else "missing",
                     coverage=len(valid), total=len(names), asOf=end)

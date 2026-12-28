@@ -374,6 +374,11 @@ td button {color: var(--blue); padding: 3px 10px}
 .dayLevels {display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:8px; color:var(--soft); font-size:12px}
 .dayLevels b {display:block; font-size:17px; color:var(--ink)}
 #dayHistory p {border-bottom:1px solid var(--line); padding-bottom:5px}
+#pairs {margin-top:12px; padding-top:12px; border-top:1px solid var(--line)}
+#pairs button {color:var(--blue)}
+#pairs .hint b {color:var(--ink)}
+#pairTable {max-width:640px}
+#pairRows button {padding:0; border:0; background:none; font:inherit; font-weight:600; cursor:pointer}
 #round.lost #roundHeld,#round.lost #roundOrders,#round.lost #roundTrack {opacity: .5}
 #roundLead,#bounceLead {font-size: 14px}
 .dipControls {display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; margin:8px 0 12px; color:var(--soft); font-size:13px}
@@ -431,6 +436,7 @@ td button {color: var(--blue); padding: 3px 10px}
   #round,#bounce,#intraday {padding: 14px}
   .dayLevels {grid-template-columns:repeat(2,1fr)}
   #dayWindow {display:block}
+  #pairTable td,#pairTable th {padding-right:9px}
   .planRow {grid-template-columns: repeat(2,minmax(0,1fr))}
   .fields {grid-template-columns: repeat(2,minmax(0,1fr))}
   dialog {padding: 18px}

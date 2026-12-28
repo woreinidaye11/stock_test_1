@@ -5,7 +5,9 @@ import tempfile
 import threading
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
+import confirm_study
 import daytrade as dt
 import daytrade_study as study
 import market
@@ -29,6 +31,11 @@ def candles(inverse=False):
 
 def minutes(bars):
     return [(t+i*60, o, h, l, c, v//5) for t,o,h,l,c,v in bars for i in range(5)]
+
+
+def quoted(bars):
+    """Minutes as the quotes carry them, with the average of the session so far."""
+    return [[*b, w] for b, w in zip(bars, confirm_study.averages(bars))]
 
 
 def primary():
@@ -147,17 +154,19 @@ class ObservationTests(unittest.TestCase):
         self.plan=SimpleNamespace(lock=threading.Lock(), data=None, warning="")
         self.screen=SimpleNamespace(lock=threading.Lock(), latest={"strategy":primary()}, bounce=dips(), warning="")
         self.watch=SimpleNamespace(lock=threading.Lock(), names=["QQQ","AMD"], errors={},
-            rows={n:dict(day=DAY, minutes=minutes(candles()), asOf=END+30, price=100.5) for n in ["AMD","QQQ"]})
+            rows={n:dict(day=DAY, minutes=quoted(minutes(candles())), asOf=END+30, price=100.5) for n in ["AMD","QQQ"]})
         self.obs=dt.Observer(self.path,self.screen,self.plan)
 
     def test_no_replay_from_late_stale_or_future_quotes(self):
         self.assertEqual(self.obs.view(self.watch, START-10)["state"],"waiting")
         self.obs.update(self.watch, END+29)
         self.obs.update(self.watch, END+91)
-        for epoch in [END-1, END+31]:
+        for epoch, state in [(END-61,"missing"), (END+31,"missing"), (END-1,"watch")]:
             self.watch.rows["QQQ"]["asOf"]=epoch
             self.obs.update(self.watch,END+30)
-            self.assertEqual(self.obs.view(self.watch,END+30)["state"],"missing")
+            view=self.obs.view(self.watch,END+30)
+            self.assertEqual(view["state"],state)
+        self.assertEqual(view["asOf"],FIRST)         # the newest candle is still on its way, so the last whole one counts
         self.assertFalse(self.path.exists())
 
     def test_first_observation_survives_other_pages_and_restart(self):
@@ -171,12 +180,57 @@ class ObservationTests(unittest.TestCase):
         self.watch.names.append("AMD")
         self.screen.warning="offline"
         self.assertEqual(restarted.view(self.watch,END+50)["state"], "blocked")
-        self.watch.rows["AMD"]["minutes"]+=minutes([(END,100.6,101,99,100.7,10000)])
-        self.watch.rows["AMD"]["asOf"]=END+STEP+40
+        later=minutes([*candles(),(END,100.6,101,99,100.7,10000)])
+        self.watch.rows["AMD"]=dict(self.watch.rows["AMD"], minutes=quoted(later), asOf=END+STEP+40)
         restarted.update(self.watch, END+STEP+40)
         self.assertEqual(restarted.view(self.watch,END+STEP+40)["state"],"invalid")
         self.assertEqual(len(json.loads(self.path.read_bytes())),1)
         self.assertEqual(restarted.view(self.watch,market.market_clock(END)["close"]+10)["recent"][0]["state"],"invalid")
+
+    def pairs(self, now):
+        found=self.obs.view(self.watch,now).get("pairs")
+        return found and {r["symbol"]:(r["five"],r["one"],r["up"]) for r in found["rows"]}
+
+    def test_both_candles_of_every_listed_name(self):
+        def feed(last, inverse=False, stamp=END+60, **more):
+            bars=minutes(candles(inverse))+[(END, last, last, last, last, 10000)]
+            return dict(day=DAY, minutes=quoted(bars), asOf=stamp, price=last, **more)
+        self.watch.names=["QQQ","AMD","NVDA","MU","SOXS","TSLA","AAPL"]
+        self.watch.rows=dict(QQQ=feed(100.7), AMD=feed(100.7), NVDA=feed(100.5), MU=feed(98, True),
+                             SOXS=feed(100.7, leveraged=dict(inverse=True)), TSLA=feed(100.7, stamp=END-60), AAPL=feed(100.7))
+        self.watch.errors=dict(AAPL="offline")
+        self.screen.warning="offline"                                # the main plan does not matter for a reading
+        now=END+70
+        self.assertEqual(self.pairs(now), dict(QQQ=(1,1,True), AMD=(1,1,True), NVDA=(1,0,False), MU=(-1,-1,False), SOXS=(1,1,False)))
+        view=self.obs.view(self.watch,now)
+        self.assertEqual((view["state"], view["pairs"]["index"]), ("scan",1))
+        self.assertEqual([r["symbol"] for r in view["pairs"]["rows"]], ["AMD","QQQ","SOXS","NVDA","MU"])
+        self.assertEqual((view["pairs"]["rows"][0]["low"], view["pairs"]["rows"][0]["end"]), (99.9, END+60))
+        # Below its average the index turns the two funds round, and without it nothing is called up.
+        self.watch.rows["QQQ"]=feed(98, True)
+        self.assertEqual({k:v[2] for k,v in self.pairs(now).items()}, dict(QQQ=False, AMD=False, NVDA=False, MU=False, SOXS=True))
+        for gap, index, up in ((.001,1,True), (0,0,False), (-.001,-1,False)):       # never rounded before it is compared
+            with patch.object(dt, "both", return_value=dict(end=END, gap=gap, five=1, one=1, low=99)):
+                self.obs.readings.clear()
+                found=self.obs.compare(self.watch,now,DAY)
+            self.assertEqual((found["index"], found["rows"][0]["up"], found["rows"][0]["gap"]), (index, up, 0))
+        self.obs.readings.clear()
+        self.watch.names.remove("QQQ")
+        self.assertIsNone(self.obs.compare(self.watch,now,DAY)["index"])
+        self.assertFalse(any(v[2] for v in self.pairs(now).values()))
+        # Nothing before the half hour is over, after the close, or from an old quote.
+        self.assertIsNone(self.pairs(FIRST-10))
+        self.assertIsNone(self.pairs(market.market_clock(END)["close"]+10))
+        self.assertEqual(self.pairs(now+200), {})
+
+    def test_the_minute_is_later_than_its_five_minute_candle(self):
+        bars=minutes(candles())
+        row=lambda n: dict(minutes=[[*b,100] for b in bars[:n]], asOf=START+60*n)
+        self.assertEqual(dt.both(row(35),START)["five"], 0)         # the breakout itself has just closed: compared with the quiet candle before
+        self.assertEqual((dt.both(row(35),START)["end"], dt.both(row(35),START)["one"]), (END, 1))
+        self.assertIsNone(dt.both(row(30),START))                    # five candles are too few
+        self.assertIsNone(dt.both(dict(row(35), asOf=END+60),START))  # the last minute is missing
+        self.assertIsNone(dt.both(dict(row(35), minutes=[[*b,None] for b in bars]),START))
 
     def test_broken_file_blocks_new_signals(self):
         self.path.write_text("{")
