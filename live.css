@@ -216,3 +216,79 @@ td button {color: var(--blue); padding: 3px 10px}
   .brand svg {width: 25px}
   nav {gap: 10px; font-size: 12px}
 }
+#turns,#journal {margin-top: 16px; padding: 16px 20px; scroll-margin-top: 12px}
+.hint,#turnSession,#journalNote,.fundRow small,.themeRow small {font-size: 12px; color: var(--soft); font-weight: 400}
+#turnGrid,.marketGrid {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px}
+#turnGrid button {display: flex; justify-content: space-between; align-items: center; text-align: left; flex-wrap: wrap; gap: 4px; padding: 12px 14px}
+#turnGrid button[aria-pressed=true],.themeRow[aria-pressed=true] {background: var(--accent); border-color: var(--blue)}
+#turnGrid span,#turnGrid small {font-size: 12px; width: 100%; color: var(--soft); font-weight: 400}
+#turnGrid span {color: var(--ink); margin-top: 3px}
+.marketGrid {grid-template-columns: minmax(0,1.65fr) minmax(270px,1fr); margin-top: 18px; gap: 26px}
+.marketGrid h2 {font-size: 15px}
+.marketGrid .title {margin-bottom: 7px}
+.themeRow {display: grid; grid-template-columns: 1.65fr 1.1fr 1fr .86fr .85fr; align-items: center; gap: 6px; width: 100%; text-align: right; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0}
+.themeRow > span:first-child {display: flex; align-items: center; gap: 8px; flex-wrap: wrap; text-align: left}
+.themeRow > span:nth-child(2) {position: relative}
+.themeRow i {position: absolute; height: 3px; background: currentColor; opacity: .55; right: 0; bottom: -2px; border-radius: 3px}
+.themeRow.hint {background: var(--bg)}
+.fundRow {display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 12px 0; gap: 8px}
+.fundRow > div {display: flex; flex-wrap: wrap; gap: 4px 16px}
+.fundRow small {flex-basis: 100%}
+.fundRow button,#themeReset {color: var(--blue); flex-shrink: 0}
+#themeReset {margin: 0 0 8px; background: var(--accent); border-color: transparent}
+#journalStats {display: grid; grid-template-columns: repeat(5,1fr); gap: 10px; margin: 14px 0 9px}
+#journalStats div {display: grid; gap: 3px; padding: 11px 14px; background: var(--bg); border-radius: 8px}
+#journalStats small {color: var(--soft); font-size: 12px}
+#journalStats b {font-size: 18px}
+.journalOptions {display: flex; gap: 8px; flex-wrap: wrap}
+.journalOptions select,.journalOptions input {font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px}
+#journalNote {margin-bottom: 10px}
+#journal td,#screen td {font-size: 13px}
+#journal td.up small,#journal td.down small {color: inherit}
+#screen .tableWrap tr > :first-child,#journal .tableWrap tr > :first-child {position: sticky; left: 0; background: var(--card); box-shadow: 1px 0 var(--line)}
+#screen .tableWrap th:first-child,#journal .tableWrap th:first-child {background: var(--bg)}
+@media(max-width: 1060px) {
+  #turnGrid {grid-template-columns: 1fr}
+  .marketGrid {gap: 14px}
+  .themeRow small {display: none}
+  .bar,nav {gap: 16px}
+}
+@media(max-width: 820px) {
+  #turns,#journal {padding: 14px}
+  .marketGrid {grid-template-columns: 1fr}
+  .themeRow {font-size: 12px; padding: 9px 4px; grid-template-columns: 1.45fr 1fr 1fr .78fr .83fr; gap: 3px}
+  .themeRow.hint {font-size: 11px}
+  .marketGrid .title {gap: 3px}
+  .bar {gap: 0}
+  nav {gap: 10px}
+  #journalStats {grid-template-columns: repeat(6,1fr); gap: 6px}
+  #journalStats div {padding: 8px; grid-column: span 2}
+  #journalStats div:nth-child(n+4) {grid-column: span 3}
+  #journalStats b {font-size: 16px}
+  #journalStats small {font-size: 11px}
+  .journalOptions {display: grid; grid-template-columns: 1fr auto}
+  .journalOptions input {grid-column: span 2}
+  .journalOptions select,.journalOptions input,#search {font-size: 16px; width: 100%}
+  #filters {width: 100%}
+  #filters button {flex: 1 0 auto; padding: 8px 6px}
+}
+@media(max-width: 540px) {
+  .brand {order: 0}
+  .session {order: 1; display: grid; flex-basis: auto; justify-items: end; gap: 0}
+  nav {order: 2; flex-basis: 100%; justify-content: space-between; font-size: 13px}
+  .bar {padding-top: 3px}
+  .themeRow > span:first-child {display: grid; gap: 0}
+  .themeRow small {display: block; font-size: 10px}
+  #journal .tableWrap {overflow: visible}
+  #journal table,#journal tbody {display: block; white-space: normal}
+  #journal thead {position: absolute; clip-path: inset(100%); width: 1px; height: 1px; overflow: hidden}
+  #journal tr {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px 5px;
+    padding: 13px 4px; border-top: 1px solid var(--line); align-items: start}
+  #journal td {display: block; padding: 0; text-align: left; border: 0; font-weight: 600}
+  #journal .tableWrap tr > td:first-child {position: static; box-shadow: none; font-size: 16px}
+  #journal td small {font-weight: 400; font-size: 10px}
+  #journal td:nth-child(2) {grid-column: span 2; text-align: right}
+  #journal td:nth-child(n+3)::before {content: attr(data-label); display: block; font-size: 11px; font-weight: 400; color: var(--soft)}
+  #journal td:nth-child(10) {grid-column: span 2; text-align: right}
+  #journal td:nth-child(10)::before {display: none}
+}

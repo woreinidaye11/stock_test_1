@@ -16,6 +16,7 @@ from urllib.parse import urlsplit, parse_qs
 
 import market
 import screener
+from journal import Journal
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".kantu-local"
@@ -39,9 +40,10 @@ def save(path, value):
 
 
 class Watch:
-    def __init__(self, folder, feed):
+    def __init__(self, folder, feed, journal=None):
         self.folder = folder
         self.feed = feed
+        self.journal = journal
         self.lock = threading.RLock()
         self.wake = threading.Event()
         self.names = market.DEFAULT.copy()
@@ -91,6 +93,7 @@ class Watch:
                 q = dict(symbol=symbol, error=self.errors.get(symbol))
                 if row:
                     q.update({k: row[k] for k in ("price", "change", "day", "asOf", "signal", "fetched")})
+                    q["side"] = row.get("side")
                     points = row["minutes"]
                     q["spark"] = [x[4] for x in points[::max(1, len(points)//36)]] + [row["price"]]
                     q["stale"] = market.stale(row, clock, now)
@@ -100,9 +103,11 @@ class Watch:
                         q["outer"]["late"] = now-extra["asOf"] > 120 or bool(row.get("extraError"))
                 quotes.append(q)
             selected = selected if selected in self.names else self.names[0]
+            detail = self.rows.get(selected)
             return dict(clock=clock, now=now, due=int(self.due), busy=self.busy, quotes=quotes,
                         boats=market.overnight.enabled(),
-                        selected=selected, detail=self.rows.get(selected), warning=self.warning)
+                        selected=selected, detail=market.with_readings(detail, now) if detail else None,
+                        warning=self.warning)
 
     def update(self):
         with self.lock:
@@ -123,6 +128,8 @@ class Watch:
                         self.rows[symbol] = row
                         self.errors.pop(symbol, None)
                         self.retry.pop(symbol, None)
+                    if self.journal:
+                        self.journal.safely(self.journal.watch, row, int(time.time()))
                 except Exception as exc:
                     msg = str(exc) if isinstance(exc, market.FeedError) else "行情数据暂时无法解析"
                     logging.warning("%s: %s", symbol, exc, exc_info=not isinstance(exc, market.FeedError))
@@ -212,7 +219,18 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path)
         path = route.path
         if path == "/api/health":
-            return self.reply({"service": "kantu-watch", "version": 4})
+            return self.reply({"service": "kantu-watch", "version": 5})
+        if path == "/api/journal":
+            query = parse_qs(route.query)
+            try:
+                report = self.server.journal.report(
+                    origin=query.get("origin", ["live"])[0], frame=query.get("frame", [""])[0],
+                    side=query.get("side", [""])[0], symbol=query.get("symbol", [""])[0].upper(),
+                    outcome=query.get("outcome", [""])[0], phase=query.get("phase", [""])[0],
+                    page=int(query.get("page", ["0"])[0]))
+            except ValueError:
+                return self.reply({}, status=400)
+            return self.reply(report)
         if path == "/api/screen":
             return self.reply(self.server.screen.snapshot())
         if path == "/api/board":
@@ -224,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(result)
         if path == "/":
             name = "live.html"
-        elif path in ("/live.js", "/live.css", "/screen.js", "/icon-192.png"):
+        elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/icon-192.png"):
             name = path[1:]
         elif path == "/practice/":
             name = "index.html"
@@ -297,8 +315,9 @@ def main():
     try:
         with ExitStack() as stack:
             server = stack.enter_context(ThreadingHTTPServer((HOST, PORT), Handler))
-            server.watch = Watch(LOCAL, market.Feed())
-            server.screen = screener.Screener(LOCAL/"screen.json")
+            server.journal = Journal(LOCAL/"signals.sqlite3")
+            server.watch = Watch(LOCAL, market.Feed(), server.journal)
+            server.screen = screener.Screener(LOCAL/"screen.json", server.journal)
             config = LOCAL / "phone.json"
             if config.exists():
                 try:
@@ -307,6 +326,7 @@ def main():
                         raise ValueError("Missing Tailscale identity")
                     private = stack.enter_context(ThreadingHTTPServer((HOST, PHONE_PORT), Handler))
                     private.phone, private.watch, private.screen = phone, server.watch, server.screen
+                    private.journal = server.journal
                     threading.Thread(target=private.serve_forever, daemon=True).start()
                     stack.callback(private.shutdown)
                     server.mobile_url = f'http://{phone["name"]}:{PORT}/'

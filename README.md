@@ -2,7 +2,7 @@
 
 [中文说明](README.zh-CN.md)
 
-Follow a U.S. stock watchlist, inspect daily and intraday charts, and screen 261 stocks for pullbacks. The dashboard runs locally. The original practice exercises also work as a static site.
+Follow a U.S. stock watchlist, compare bullish and bearish setups across 261 stocks plus SOXL and SOXS, and review subsequent price moves in a local signal journal. The original practice exercises also work as a static site.
 
 ## Run the local dashboard
 
@@ -27,6 +27,22 @@ The server binds to loopback. Ticker symbols are sent to the data provider. The 
 With [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) configured, sign in with the same account on your phone and use the private address under **手机同步**. The phone shares the watchlist and screen with the PC, while practice records and AI settings stay in each browser. The separate loopback listener on port 8766 checks the Tailscale identity and rejects remote shutdown. See the [phone setup instructions](README.zh-CN.md#手机同步).
 
 Run `python -m unittest discover -s tools -v` for offline checks.
+
+### Scanning both directions
+
+Open [批量筛选](http://127.0.0.1:8765/#screen). The original pullback and next-session count are unchanged. **反弹失败** identifies a weak stock rejecting a falling EMA9 or EMA21 after a 3–7 session bounce. **多空信号** includes both directions. ETF signals follow each fund's own price. SOXL and SOXS stay outside the original breadth count and sector benchmark.
+
+Select one of eight overlapping [theme baskets](tools/setups.py) to inspect its stocks. Each theme ranks by equal-weight daily return less the equal-weight return of all valid stocks. Five-day relative returns are also in percentage points. The turnover ratio compares estimated dollar volume against the prior 20 sessions. Partial days and short sessions affect this proxy. It cannot identify net fund flows.
+
+**分钟反转** shows completed one- and five-minute candles from the selected session. A reversal must close past the previous opposite candle's extreme, trade at least 1.5 times the preceding five candles' mean volume and close on the corresponding side of the anchored VWAP. Each line starts at the latest low or high of the last 30 complete minutes. Missing minutes or volume suspend confirmation. Select a period to see the anchors.
+
+### Signal history
+
+[信号追踪](http://127.0.0.1:8765/#journal) reads the local `.kantu-local/signals.sqlite3` database. **上线后记录** captures confirmed daily patterns and fresh watchlist reversals while the service is running. **历史回放** holds historical observations, including delayed BOATS data when configured. Use the filters for symbol, direction, timeframe, session and stop or loss outcomes. These records do not send notifications or orders.
+
+Daily observations start at the signal close and cover the next five trading days. Minute observations cover the next 30 minutes or the rest of that session, whichever is shorter. The journal records direction-adjusted price moves, maximum favorable and adverse excursions and the first observed stop touch. It continues measuring after a stop. Incomplete windows remain visible and are excluded from summary rates. Observations can overlap. No fills, spreads, borrowing costs or dividends are modeled.
+
+After caching the daily snapshot below, run `python tools/replay_signals.py` for 2026 daily signals and recent Yahoo Finance minute data for the watchlist. Missing ETF files use Yahoo daily history. Use `--minutes-only --symbols SOXL SOXS` for just those minute series. With local Alpaca credentials, `--minutes-only --sip-date 2026-12-24 --symbols NVDA` requests one [completed SIP session](https://docs.alpaca.markets/us/reference/stockbars) at least 15 minutes old. Use `--db PATH` for independent source comparisons. Repeated runs preserve existing signal identities.
 
 ### Using market signals with manual IBKR orders
 

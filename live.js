@@ -35,7 +35,7 @@ function remember(key, value) {
 }
 
 function groupMinutes(bars, width) {
-  if (width === 1) return bars;
+  if (width === 1) return bars.slice();
   const out = [];
   for (const [time, o, h, l, c, v, avg] of bars) {
     const bucket = Math.floor(time / (width*60)) * width*60;
@@ -65,11 +65,21 @@ function renderChart() {
   const svg = $('plot'), w = svg.clientWidth, h = svg.clientHeight;
   if (!w || !h) return;
   const daily = mode === 'day';
-  const bars = daily ? d.daily.slice(w < 500 ? -48 : -90) : groupMinutes(activeData(d).minutes, Number(mode));
+  const current = activeData(d);
+  const reading = current.entries?.[mode];
+  const bars = daily ? d.daily.slice(w < 500 ? -48 : -90) : groupMinutes(current.minutes, Number(mode));
   const n = bars.length, edge = w-61, gap = edge/Math.max(n, 6);
   const x = i => (i+.5)*gap;
   const from = 12, bottom = h-79, baseline = h-24;
   const lines = daily ? [['EMA10','e10'],['EMA21','e21'],['EMA50','e50']] : [['VWAP 估算','e10']];
+  if (!daily && reading?.low) {
+    for (const [anchor, label, color] of [[reading.low,'低锚','e21'], [reading.high,'高锚','e50']]) {
+      const points = new Map(anchor.path.map(([t, value]) => [Math.floor(t/(mode*60))*mode*60, value]));
+      // Keep the cached minute data independent of the selected overlays.
+      for (let j=0; j<bars.length; j++) bars[j] = [...bars[j], points.get(bars[j][0])];
+      lines.push([label,color]);
+    }
+  }
   const values = bars.flatMap(b => [b[2],b[3],...b.slice(6)]).filter(valid);
   const min = Math.min(...values), max = Math.max(...values);
   const margin = Math.max(.01,(max-min)*.045), low = min-margin, high = max+margin;
@@ -108,7 +118,14 @@ function renderChart() {
     return `<polyline class="${color}" points="${pts}" fill="none" stroke="currentColor" stroke-width="${weight}" stroke-linejoin="round"/>`;
   };
   if (thin) body += curve(4, 'ink', 1.6);
-  lines.forEach(([,color],j) => { body += curve(6+j,color,1.55); });
+  lines.forEach(([,color],j) => {
+    body += curve(6+j,color,1.55);
+    if (!daily && j>0) {
+      // A new extreme may only occupy one 5-minute bucket so far.
+      const i=bars.findIndex(b=>valid(b[6+j]));
+      if (i>=0) body += `<circle class="${color}" cx="${x(i)}" cy="${y(bars[i][6+j])}" r="3.2" fill="currentColor"/>`;
+    }
+  });
   const stroke = last[4] >= last[1] ? 'var(--up)' : 'var(--down)';
   body += `<path d="M0 ${level}H${edge}" stroke="${stroke}" stroke-dasharray="4 4" opacity=".65"/>
     <rect x="${edge}" y="${level-10}" width="61" height="20" rx="4" fill="${stroke}"/>
@@ -146,6 +163,7 @@ function renderList() {
     btn.setAttribute('aria-pressed', q.symbol === selected);
     const hint = q.error ? (q.price ? '缓存' : '异常') : outside && !q.outer ? '常规价' : q.stale ? '滞后' :
       q.outer ? sessions[phase] :
+      q.side==='short' ? (board.clock.open?'偏空暂估':'反弹失败') :
       q.signal ? (q.signal === 'look' ? '回踩符合' : '回踩待定') :
       q.symbol === 'SOXL' ? '3× 多' : q.symbol === 'SOXS' ? '3× 空' : '';
     if (q.error || q.stale) delayed++;
@@ -216,9 +234,12 @@ function renderSessions(d) {
 
 function analysis(d, provisional) {
   const p = d.check, b = d.daily.at(-1);
-  const flag = !p ? '日线不足' : d.signal === 'look' ? '符合回踩' : d.signal === 'soon' ? '反弹待确认' : '未满足';
-  text('signal', (provisional ? '盘中暂估 · ' : '') + flag);
-  $('signal').className = 'pill' + (d.signal ? ' match' : '');
+  const flag = !p ? '日线不足' : d.side==='short' ? '偏空 · 反弹失败' :
+    d.signal === 'look' ? '偏多 · 回踩回升' : d.signal === 'soon' ? '反弹待确认' : '未满足';
+  text('signal', (provisional ? '暂估 · ' : '') + flag);
+  $('signal').className = 'pill' + (d.side || d.signal ? ' match' : '');
+  const m = d.levels;
+  text('bearCheck',valid(m?.ema9) ? `偏空 · ${m.bearTrend?'空头排列':'未呈空头排列'}，EMA9 ${fmt(m.ema9)}，距低点 ${m.troughAge} 天，1 / 3 / 6 月最低涨幅 ${pct(m.worst)}。` : '');
   const checks = $('checks');
   checks.replaceChildren();
   if (p) {
@@ -281,9 +302,54 @@ function renderDetail() {
   text('caution',notes.join(' '));
   renderSessions(d);
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed',b.dataset.mode === mode));
-  analysis(d, open || q.stale);
+  analysis(d, open || q.stale || !!q.error || d.asOf<board.clock.close);
+  renderTurns();
   renderChart();
 }
+
+function renderTurns() {
+  const data = activeData(board.detail);
+  const labels = {long:'向上',short:'向下'};
+  text('turnSession',sessions[activePhase]+' · 美东');
+  const grid = $('turnGrid');
+  grid.replaceChildren();
+  for (const width of [1,5]) {
+    const r = data.entries?.[width];
+    const item = document.createElement('button');
+    item.dataset.period = width;
+    item.setAttribute('aria-pressed', mode===String(width));
+    const heading = document.createElement('strong'), tag = document.createElement('b');
+    const detail = document.createElement('span'), anchors = document.createElement('small');
+    heading.textContent = width+' 分钟'+(r ? ' · '+et.format(r.end*1000) : '');
+    const reason = {warmup:'等待满 30 分钟', gap:'分钟线有缺口', volume:'成交量不完整'}[r?.reason];
+    tag.textContent = reason || (r?.side ? labels[r.side]+'反转确认' : r?.turn ? labels[r.turn]+'反转待确认' : '未见反转');
+    tag.className = r?.side==='long'?'up':r?.side==='short'?'down':'';
+    if (r?.low) {
+      detail.textContent = '量比 '+fmt(r.ratio)+'× · 收盘 '+fmt(r.price)+(r.side ? ' · 止损参考 '+fmt(r.stop) : '');
+      anchors.textContent = '低锚 '+fmt(r.low.value)+' ('+et.format(r.low.start*1000)+')　高锚 '+fmt(r.high.value)+' ('+et.format(r.high.start*1000)+')';
+    } else {
+      detail.textContent = r?.turn ? '价格'+labels[r.turn]+'反转，缺少量能验证' : '数据不足，暂停确认';
+      anchors.textContent = '需要连续且有成交量的分钟线';
+    }
+    item.append(heading,tag,detail,anchors);
+    grid.append(item);
+  }
+  turnStatus(Date.now()/1000);
+}
+
+function turnStatus(now) {
+  const data = activeData(board.detail);
+  const q = board.quotes.find(q=>q.symbol===board.selected);
+  const active = board.clock.phase===activePhase && now<board.clock.boundary;
+  const stale = q?.error || now-data.asOf>120 || now<data.asOf ||
+    (activePhase==='regular' ? q?.stale : board.detail.extraError);
+  text('turnState',offline?'断线 · 缓存':!active?'历史时段':stale?'报价滞后 · 仅回看':'已收线 · 仅供观察');
+  $('turnState').className = 'pill'+(active && !stale && !offline?' match':'');
+}
+$('turnGrid').onclick = e => {
+  const period = e.target.closest('[data-period]')?.dataset.period;
+  if (period) document.querySelector('[data-mode="'+period+'"]').click();
+};
 
 // Descriptive intraday readings are separate from the daily signal replay.
 function regularPulse(d, clock, now, error) {
@@ -306,6 +372,7 @@ function regularPulse(d, clock, now, error) {
 
 function renderMonitor(now) {
   if (!board?.detail) return;
+  turnStatus(now);
   const row = board.quotes.find(q=>q.symbol===board.selected);
   const [label,note,cls] = regularPulse(board.detail,board.clock,now,offline || row?.error || row?.stale);
   text('pulse',label);

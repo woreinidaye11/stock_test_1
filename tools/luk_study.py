@@ -10,6 +10,7 @@ from pathlib import Path
 import statistics
 
 import backtest
+from setups import weak_bounce
 import strategy
 import today
 
@@ -23,19 +24,6 @@ def first_touch(bars, ema, peak, i):
     """Rising average, first test since the latest 21-session closing high."""
     return (ema[i] > ema[i-1] and bars[i][3] <= ema[i]*1.005 and bars[i][4] > ema[i]
             and all(bars[j][3] > ema[j]*1.005 for j in range(peak+1, i)))
-
-
-def weak_bounce(bars, closes, nine, twenty_one, fifty, i):
-    """A bearish observation for a forward price study, not a short order."""
-    if not nine[i] < twenty_one[i] < fifty[i]:
-        return False
-    _, o, h, _, c, _ = bars[i]
-    if c >= o or min(c/closes[i-k] for k in (21, 63, 126)) > .7:
-        return False
-    bottom = min(range(i-20, i+1), key=lambda j: (closes[j], -j))
-    return 3 <= i-bottom <= 7 and any(
-        ema[i] < ema[i-1] and h >= .995*ema[i] and c < ema[i]
-        for ema in (nine, twenty_one))
 
 
 class Study:

@@ -2,10 +2,64 @@
 
 (() => {
   const size = 15;
-  let data, filter = 'hits', page = 0, timer, pending;
+  let data, filter = 'hits', theme = '', page = 0, timer, pending;
   function matches(row, key) {
     if (key==='plan') return !!data?.latest?.strategy?.plan.candidates[row.symbol];
+    if (key==='short') return row.side==='short';
+    if (key==='both') return !!row.side;
     return key==='all' || (key==='hits' ? !!row.signal : row.signal===key);
+  }
+
+  function element(tag,value,cls='') {
+    const el = document.createElement(tag);
+    el.textContent = value;
+    el.className = cls;
+    return el;
+  }
+
+  function renderMarket(last, names) {
+    const panel = $('themes'), funds = $('funds');
+    panel.replaceChildren();
+    funds.replaceChildren();
+    const groups = last?.themes || [];
+    if (!groups.length) panel.textContent = '等待完整扫描…';
+    else {
+      const header = element('div','','themeRow hint');
+      for (const title of ['主题 / 领涨','今日相对','5 日相对','上涨','额比'])
+        header.append(element('span',title));
+      panel.append(header);
+    }
+    const scale = Math.max(...groups.map(g=>Math.abs(g.relative)),0.01);
+    for (const g of groups) {
+      const row = element('button','','themeRow');
+      row.dataset.theme = g.name;
+      row.setAttribute('aria-pressed',g.name===theme);
+      row.title = '当日均涨跌 '+pct(g.change)+' · 覆盖 '+g.members.length+'/'+g.total+' · '+g.members.join(', ');
+      const name = element('span',g.name);
+      name.append(element('small',g.members[0]));
+      const relative = element('span',signed(g.relative),direction(g.relative));
+      const bar = element('i','');
+      bar.style.width = (100*Math.abs(g.relative)/scale)+'%';
+      relative.append(bar);
+      row.append(name,relative,element('span',signed(g.weekly),direction(g.weekly)),
+        element('span',g.up+'/'+g.members.length),element('span',valid(g.turnover)?fmt(g.turnover)+'×':'—'));
+      panel.append(row);
+    }
+    for (const code of ['SOXL','SOXS']) {
+      const r = last?.funds?.find(s=>s.symbol===code);
+      const box=element('div','','fundRow');
+      const info = element('div','');
+      const label = code==='SOXL'?' +3×':' −3×';
+      const trend = r?.side==='short'?'反弹失败':r?.side==='long'?'回踩回升':r?.bearTrend?'空头排列':r?.trend?'多头排列':'均线分歧';
+      info.append(element('b',code+label),element('strong',fmt(r?.price)+'　'+pct(r?.change),direction(r?.change)));
+      info.append(element('small',r ? (r.confirmed?'收盘':'暂估')+' · '+trend+' · 美东 '+et.format(r.asOf*1000) : '等待有效报价'));
+      if (r?.outer) info.append(element('small',sessions[r.outer.phase]+' '+fmt(r.outer.price)+'　'+pct(r.outer.change)+' · '+et.format(r.outer.asOf*1000)));
+      const btn = element('button',names.has(code)?'查看':'加入自选');
+      btn.dataset.code = code;
+      btn.disabled = !board || offline;
+      box.append(info,btn);
+      funds.append(box);
+    }
   }
 
   function showPlan(last) {
@@ -33,9 +87,16 @@
   function render() {
     const last = data?.latest;
     showPlan(last);
-    const all = last?.rows || [];
+    const names = new Set(board?.quotes.map(q=>q.symbol));
+    renderMarket(last,names);
+    const group = last?.themes?.find(g=>g.name===theme);
+    if (!group) theme='';
+    const pool = [...(last?.rows || []), ...(last?.funds || [])];
+    const all = group ? pool.filter(r=>group.members.includes(r.symbol)).sort((a,b)=>b.change-a.change) : pool;
+    $('themeReset').hidden=!group;
+    text('themeReset',theme+' · 清除板块筛选 ×');
     const kind = last?.phase==='closed' ? 'post' : last?.phase;
-    text('resultLabel',filter==='plan' ? '常规盘观察' : '回踩');
+    text('resultLabel',filter==='plan' ? '常规盘观察' : '日线形态');
     const outerName = kind && kind!=='regular' ? sessions[kind] : '盘外';
     text('outerPrice',outerName+'价');
     text('outerGap',outerName+'涨跌');
@@ -44,7 +105,7 @@
     document.querySelectorAll('[data-filter]').forEach(b => {
       const key = b.dataset.filter;
       b.setAttribute('aria-pressed',key===filter);
-      b.textContent = {hits:'回踩候选',plan:'次日观察',look:'已回升',soon:'待回升',all:'全部'}[key] +
+      b.textContent = {hits:'回踩候选',short:'反弹失败',both:'多空信号',plan:'次日观察',look:'已回升',soon:'待回升',all:'全部'}[key] +
         (last ? ' '+all.filter(r=>matches(r,key)).length : '');
     });
     $('results').replaceChildren();
@@ -56,7 +117,6 @@
     $('before').disabled = page===0;
     $('after').disabled = page+1>=pages;
     text('page',`${page+1} / ${pages}`);
-    const names = new Set(board?.quotes.map(q=>q.symbol));
     for (const row of rows.slice(page*size,(page+1)*size)) {
       const tr = $('results').insertRow();
       function cell(value,cls='') {
@@ -67,8 +127,9 @@
       }
       cell(row.symbol);
       const item = last.strategy?.plan.candidates[row.symbol];
-      const label = row.signal==='look'?'已回升':row.signal==='soon'?'待回升':'未满足';
-      const status = cell(filter==='plan' ? observationLabels[item.state] : label, row.signal || item ? 'e10':'');
+      const label = row.side==='short'?'偏空 · 反弹失败':row.signal==='look'?'偏多 · 已回升':row.signal==='soon'?'待回升':'未满足';
+      const status = cell(filter==='plan' ? observationLabels[item.state] : label+(row.side&&!row.confirmed?' · 暂估':''),
+        row.side==='short'?'down':row.side==='long'?'up':row.signal || item ? 'e10':'');
       if (item) {
         const note = document.createElement('small');
         note.className = 'levels';
@@ -77,7 +138,7 @@
       }
       const tests = {strong:'强度',trend:'均线',liquid:'量价',touch:'回踩',rebound:'回升'};
       const failed = Object.keys(tests).filter(k=>!row[k]).map(k=>tests[k]);
-      status.title = failed.length ? '未满足 '+failed.join('、') : '满足全部条件';
+      status.title = row.side==='short' ? '弱势股反弹至下行均线后收阴' : failed.length ? '多头未满足 '+failed.join('、') : '满足全部条件';
       cell(fmt(row.price));
       cell(pct(row.change),direction(row.change));
       const quote = row.outer;
@@ -91,6 +152,9 @@
       cell(pct(quote?.change),direction(quote?.change));
       cell(pct(row.gain));
       cell(row.ago+' 天');
+      cell(pct(row.worst));
+      cell(valid(row.troughAge)?row.troughAge+' 天':'—');
+      cell(fmt(row.ema9));
       cell(fmt(row.ema));
       cell(pct(row.gap));
       cell(et.format(row.asOf*1000));
@@ -119,14 +183,14 @@
       const changed = !data || result.latest?.finished !== data.latest?.finished;
       data = result;
       const last = data.latest;
-      text('coverage',last ? `${last.rows.length} / ${data.total} 只有效` : `${data.total} 只`);
+      text('coverage',last ? `${last.rows.length} / ${data.total} 只股票 · ${last.funds?.length || 0} 只 ETF` : `${data.total} 只`);
       const outside = last && last.phase!=='regular' ? ` · ${sessions[last.phase==='closed'?'post':last.phase]}报价 ${last.rows.filter(r=>r.outer).length} 只` : '';
       const summary = last ? `${last.day} ${last.provisional?'盘中暂估':'常规收盘'}${outside} · 本机 ${localFull.format(last.finished*1000)} 完成` : '';
-      const state = data.busy ? `正在扫描 ${data.progress} / ${data.total}` :
+      const state = data.busy ? `正在扫描 ${data.progress} / ${data.scanTotal || data.total}` :
         data.due ? '下次扫描 '+localFull.format(data.due*1000) : '准备扫描';
       text('scanStatus',[summary,state,'交易时段每 15 分钟扫描一次'].filter(Boolean).join('　·　'));
       $('progress').hidden = !data.busy;
-      $('progress').max = data.total;
+      $('progress').max = data.scanTotal || data.total;
       $('progress').value = data.progress;
       $('scan').disabled = data.busy || Date.now()/1000<data.retry;
       $('scan').title = $('scan').disabled ? '两次扫描至少间隔 3 分钟' : '';
@@ -160,7 +224,18 @@
   };
   $('before').onclick = () => { page--; render(); };
   $('after').onclick = () => { page++; render(); };
-  $('results').onclick = async e => {
+  $('themes').onclick = e => {
+    const name = e.target.closest('[data-theme]')?.dataset.theme;
+    if (!name) return;
+    theme = name===theme ? '' : name;
+    filter = 'all';
+    $('search').value='';
+    page=0;
+    render();
+    if (theme) $('filters').scrollIntoView({block:'start'});
+  };
+  $('themeReset').onclick = () => { theme=''; page=0; render(); };
+  $('results').onclick = $('funds').onclick = async e => {
     const symbol = e.target.dataset.code;
     if (!symbol || !board) return;
     const names = board.quotes.map(q=>q.symbol);

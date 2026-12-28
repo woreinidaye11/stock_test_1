@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import today
 import overnight
+import setups
 
 
 DEFAULT = "NVDA TSLA AAPL MSFT AMD SPY MU ORCL HOOD QQQ SOXL SOXS".split()
@@ -194,7 +195,7 @@ def analyze(symbol, minute, history):
     day = str(day_of(stamp))
     bars = intraday(minute, stamp)
     last = bars[-1]
-    if stamp-last[0] <= 90:
+    if stamp-last[0] < 60 or last[0]+60 == session(day_of(stamp))[1]:
         last[2], last[3], last[4] = max(last[2], price), min(last[3], price), price
     minute_info = minute_study(bars)
     past = {str(day_of(t)): (str(day_of(t)), *values) for t, *values in history if str(day_of(t)) <= day}
@@ -210,12 +211,14 @@ def analyze(symbol, minute, history):
     study = today.study(daily)
     test = today.pullback(study, len(daily)-1)
     match = today.fit(study, len(daily)-1)
+    levels = setups.metrics(study, len(daily)-1) if test else {}
     chart = [[bar[0], *(round(v, 4) for v in bar[1:]), *(round(s[i], 4) if i+1 >= n else None
               for s, n in zip(study[2:], (10, 21, 50)))] for i, bar in enumerate(daily)]
     return dict(symbol=symbol, day=day, asOf=int(stamp), price=round(price, 4), prev=yesterday,
                 name=str(m.get("shortName") or m.get("longName") or symbol)[:70],
                 change=round(100*(price/yesterday-1), 3) if positive(yesterday) else None,
                 check=test, signal=match["k"] if match else None, daily=chart[-100:], regularRange=[high, low],
+                side=levels.get("side"), levels=levels,
                 fetched=int(time.time()), **minute_info)
 
 
@@ -340,3 +343,15 @@ class Feed:
             except (FeedError, OSError, KeyError, ValueError, TypeError):
                 return dict(row, extra=cached[1] if cached else {}, extraError="盘外行情更新失败")
         return dict(row, extra=cached[1], extraFetched=cached[0])
+
+
+def with_readings(row, now):
+    """Keep partial candles visible on the chart, excluded from both confirmations."""
+    def add(data):
+        end = min(now, data["asOf"])
+        if data.get("source") == "Alpaca BOATS":
+            end = min(now-900, data["asOf"]+60)
+        elif "phase" not in data:
+            end = min(end, session(date.fromisoformat(data["day"]))[1])
+        return dict(data, entries=setups.readings(data["minutes"], end))
+    return dict(add(row), extra={k: add(v) for k, v in row.get("extra", {}).items()})

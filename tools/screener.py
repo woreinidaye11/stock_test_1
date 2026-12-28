@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import market
+import setups
 import strategy
 import today
 
@@ -23,13 +24,14 @@ def summarize(symbol, bars, stamp):
                 signal=signal["k"] if signal else None, ema=round(s[3][-1], 3),
                 strong=p["strong"], trend=p["trend"], liquid=p["liquid"],
                 touch=p["touch"], rebound=p["rebound"], ago=p["ago"],
-                gain=round(max(p["g"]), 2), gap=round(p["gap"], 2))
+                gain=round(max(p["g"]), 2), gap=round(p["gap"], 2), **setups.metrics(s, i))
 
 
 class Screener:
     """Re-evaluate regular rules and report other sessions in separate columns."""
-    def __init__(self, path):
+    def __init__(self, path, journal=None):
         self.path = path
+        self.journal = journal
         self.lock = threading.Lock()
         self.wake = threading.Event()
         self.history = {}
@@ -41,7 +43,7 @@ class Screener:
             try:
                 self.latest = json.loads(path.read_bytes())
                 clock = market.market_clock(time.time())
-                if ("strategy" in self.latest and not self.latest["strategy"]["incomplete"]
+                if ("themes" in self.latest and not self.latest["strategy"]["incomplete"]
                         and clock["phase"] == self.latest.get("phase") == "closed"
                         and self.latest["day"] == clock["day"]):
                     self.due = clock["boundary"] + 60
@@ -110,7 +112,8 @@ class Screener:
 
     def snapshot(self):
         with self.lock:
-            return dict(total=len(today.NAMES), busy=self.busy, progress=self.progress, latest=self.latest,
+            return dict(total=len(today.NAMES), scanTotal=len(today.NAMES)+len(setups.FUNDS),
+                        busy=self.busy, progress=self.progress, latest=self.latest,
                         due=int(self.due), retry=int(self.started+180), warning=self.warning)
 
     def focus(self, detail, clock, now):
@@ -138,18 +141,19 @@ class Screener:
             self.warning = ""
         clock = market.market_clock(self.started)
         day = clock["day"]
-        rows, missed = [], {}
+        rows, funds, missed = [], [], {}
+        universe = [*today.NAMES, *setups.FUNDS]
         consecutive = 0
         # Only three concurrent downloads. Do not queue the whole list after a rate-limit response.
         with ThreadPoolExecutor(3) as pool:
-            for i in range(0, len(today.NAMES), 3):
+            for i in range(0, len(universe), 3):
                 if i:
                     time.sleep(.65)
-                chunk = today.NAMES[i:i+3]
+                chunk = universe[i:i+3]
                 tasks = {n: pool.submit(self.read, n, clock) for n in chunk}
                 for name, future in tasks.items():
                     try:
-                        rows.append(future.result())
+                        (funds if name in setups.FUNDS else rows).append(future.result())
                         consecutive = 0
                     except market.RateLimited:
                         raise
@@ -169,8 +173,19 @@ class Screener:
                 self.due = end + 2
             return
         observation = strategy.evaluate(rows, clock)
+        for fund in funds:
+            fund.pop("_recent", None)
+        for row in rows + funds:
+            confirmed = not clock["open"] and row["asOf"] >= clock["close"]
+            row["confirmed"] = confirmed
+            if confirmed and self.journal:
+                name = row["symbol"]
+                history = self.history[name][1]
+                self.journal.safely(self.journal.days, name, [history[d] for d in sorted(history)[-8:]],
+                                    {day: row["side"]})
         result = dict(day=day, started=self.started, finished=end, rows=rows, phase=clock["phase"],
-                      missing=missed, provisional=clock["open"], strategy=observation)
+                      missing=missed, provisional=clock["open"], strategy=observation,
+                      funds=funds, themes=setups.ranking(rows))
         with self.lock:
             self.latest = result
             self.due = clock["boundary"]+60
