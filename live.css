@@ -376,6 +376,7 @@ td button {color: var(--blue); padding: 3px 10px}
 #accountForm > .fields {margin-top: 14px}
 @media(max-width: 1050px) {
   .planRow {grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px 12px}
+  .planRow > .say {grid-column: 1 / -1}
   .planRow > .rowActions {grid-column: 1 / -1; justify-content: flex-start}
 }
 @media(max-width: 540px) {

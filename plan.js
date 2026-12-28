@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-  let data, shown = '', request, timer, last = 0, begin = false, revision;
+  let data, shown = '', request, timer, last = 0, begin = false, revision, answered = [], saving = false;
   const money = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
   const states = {setup:'未开始', open:'可以开新仓', pause:'暂停开新仓', goal:'已翻倍 · 全部卖出', over:'本轮到期', quit:'到此为止'};
   const kinds = {1:'正股', 2:'2 倍 ETF', 3:'3 倍 ETF'};
@@ -18,35 +18,43 @@
   function lead(p) {
     const r = p.rules, held = p.positions.length;
     if (p.state==='setup') return `填上账户净值就能开始。每轮 ${r.sessions} 个交易日（约一个季度），最多同时拿 ${r.slots} 只，目标翻倍，亏 ${percent(r.pause)} 暂停开新仓。`;
-    const basis = `本轮从 ${money.format(p.start)} 开始，按 ${day(p.closed)} 收盘算约 ${money.format(p.closing)}（${pct(p.change)}）。`;
-    const live = p.ready && Math.abs(p.live-p.closing)>=1 ? `最新报价估算 ${money.format(p.live)}。` : '';
+    const start = `本轮从 ${money.format(p.start)} 开始，`;
+    if (!p.ready && p.state!=='goal') return start+`上次填的净值是 ${money.format(p.entered)}，${day(p.closed)} 收盘的涨跌还没算进去。先别下新单，看下面每只的说明。`;
+    const basis = start+(p.typed ? `按你盘中填的净值算 ${money.format(p.closing)}（${pct(p.change)}）。` : `按 ${day(p.closed)} 收盘算约 ${money.format(p.closing)}（${pct(p.change)}）。`);
+    const live = Math.abs(p.live-p.closing)>=1 ? `最新报价估算 ${money.format(p.live)}。` : '';
+    const now = p.reached && p.open && p.reached===p.closed ? '今天开盘就该全部卖出，还没卖就现在卖。' :
+      p.reached && p.reached<p.closed ? '本该在下一个开盘全部卖出。已经卖了就点「已卖出」，还没卖就在下一个开盘卖。' : '下一个开盘全部卖出。';
     const lines = {
       open: p.pending ? '先把下面的成交或卖出记好，再看新单。' : held>=r.slots ? `已经拿满 ${r.slots} 只。` : `还能再买 ${r.slots-held} 只。`,
       pause: `收盘净值在 ${money.format(p.pauseAt)} 或以下，不开新仓，回到上面再恢复。手上的按各自的卖出规则走。`,
-      goal: held ? `${day(p.reached || p.closed)} 收盘已经翻倍，下一个开盘全部卖出。` : '这一轮完成了。可以把赚到的转出来，再决定要不要开始新一轮。',
+      goal: `${p.reached ? day(p.reached)+' ' : ''}收盘已经翻倍。`+(held ? now : '这一轮完成了。可以把赚到的转出来，再决定要不要开始新一轮。')+
+        (p.closing<p.goalAt ? '如果只是之前的净值填错了，点「更新净值和持仓」，勾选“其实没有翻倍”。' : ''),
       over: '63 个交易日到了。更新净值，开始下一轮。没到卖出条件的持仓可以带过去。',
       quit: (p.reason==='rounds' ? `已经交易满 ${r.rounds} 轮没有翻倍。` : `比第一轮起点少了 ${percent(r.ruin)} 以上。`)+
         '按规则到此为止，不再买新的，也别加钱。'+(held ? '手上的按各自的卖出规则卖完。' : '')
     };
-    const near = p.state!=='goal' && p.ready && p.live>=p.goalAt ? `最新报价已到翻倍线。收盘还在 ${money.format(p.goalAt)} 以上，才在下一个开盘全部卖出。` : '';
+    const near = p.state!=='goal' && p.live>=p.goalAt ? `最新报价已到翻倍线。收盘还在 ${money.format(p.goalAt)} 以上，才在下一个开盘全部卖出。` : '';
     return basis+live+lines[p.state]+near;
   }
 
+  const cancel = '先撤掉它的止损单再卖。';
   function advice(p, item) {
     const stock = item.stock===item.symbol ? '' : item.stock+'（正股）', say = [];
     let cls = '';
     const line = valid(item.line) ? `EMA10（${fmt(item.line)}）` : 'EMA10';
     if (item.problem==='split') return ['股价被重新折算过，可能拆股了。先更新股数、买入价和止损价。','warn'];
-    if (item.action==='stop') { say.push(`${stock}碰到过止损价。去 IBKR 确认 ${item.symbol} 已经卖出。`); cls = 'down'; }
-    else if (p.state==='goal') { say.push(p.open ? '已经翻倍，今天开盘就该卖出。' : '已经翻倍，下一个开盘卖出。'); cls = 'up'; }
-    else if (item.action==='sell') {
-      const when = p.open && item.due===p.closed ? '今天开盘就该卖' : item.due < p.closed ? '本该在次日开盘卖，还没卖就在下一个开盘卖' : '下一个开盘卖出';
-      say.push(`${stock}${day(item.lineDay)} 收盘低于 ${line}，${when}${stock?'，卖的是 '+item.symbol:''}。`);
+    if (item.problem==='kind') return [item.kind+'。','warn'];
+    if (item.action==='stop') { say.push(`${stock}碰到过止损价。去 IBKR 看 ${item.symbol} 卖掉没有。没卖掉就现在卖，休市时挂到下一个开盘。卖掉后点「已卖出」。`); cls = 'down'; }
+    else if (p.state==='goal') {
+      say.push((p.open && p.reached===p.closed ? '已经翻倍，今天开盘就该卖。' : p.reached<p.closed ? '已经翻倍，本该卖了。已经卖了就点「已卖出」，还没卖就在下一个开盘卖。' : '已经翻倍，下一个开盘卖出。')+cancel);
+      cls = 'up';
+    } else if (item.action==='sell') {
+      const late = item.due<p.closed;
+      say.push(`${stock}${day(item.lineDay)} 收盘低于 ${line}，${late ? '本该在次日开盘卖。已经卖了就点「已卖出」，还没卖就在下一个开盘卖' : p.open ? '今天开盘就该卖' : '下一个开盘卖出'}${stock?'，卖的是 '+item.symbol:''}。${cancel}`);
       cls = 'down';
-      if (item.due < p.closed) say.push('已经卖了就点「已卖出」。');
     } else if (item.action==='hold') say.push(`继续拿。${stock}收盘低于 ${line}，就在次日开盘卖。`);
-    if (item.touched && item.action!=='stop') { say.push('买入当天的最低价碰过止损价，先在 IBKR 确认还有没有持仓。'); cls ||= 'warn'; }
-    if (!item.action) { say.push(`没有 ${item.stock} 的行情。把它留在自选里才能判断。`); cls = 'warn'; }
+    if (item.touched && item.action!=='stop') { say.push('买入以来的最低价碰过止损价，先在 IBKR 确认还有没有持仓。'); cls ||= 'warn'; }
+    if (item.problem==='quote') { say.push(`没有 ${item.symbol}${stock?' 或 '+item.stock:''} 的行情。把它留在自选里才能判断。`); cls ||= 'warn'; }
     else if (item.problem==='mark') { say.push(`净值还没算上 ${item.symbol} 的涨跌，请更新一次净值。`); cls ||= 'warn'; }
     else if (item.problem) { say.push('还在等最新收盘价。'); cls ||= 'warn'; }
     if (item.late) say.push('行情没有更新，价格以 IBKR 为准。');
@@ -62,8 +70,8 @@
     const name = element('div','');
     name.append(element('b',title), element('small',note,cls));
     box.append(name);
-    for (const [label, value, extra, tone] of cells) {
-      const cell = element('div','');
+    for (const [label, value, extra, tone, wide] of cells) {
+      const cell = element('div','',wide||'');
       cell.append(element('small',label), element('span',value,tone||''));
       if (extra) cell.append(element('small',extra));
       box.append(cell);
@@ -84,8 +92,9 @@
     const full = p.state==='open' && p.positions.length>=p.rules.slots;
     text('roundSpan', p.state==='setup' ? '' : `第 ${p.round} 轮 · 第 ${Math.max(1,Math.min(p.session,p.rules.sessions))} / ${p.rules.sessions} 个交易日，到 ${day(p.ends)}`);
     const ask = p.state==='open' && p.pending;
-    text('roundState', ask ? '先更新净值' : full ? '已拿满' : states[p.state]);
-    $('roundState').className = 'pill'+(ask ? ' warn' : {open:' match',goal:' up',pause:' warn',quit:' warn',over:' warn'}[p.state]||'');
+    const wait = !p.ready && !['setup','goal'].includes(p.state);
+    text('roundState', ask ? '先确认成交' : wait ? '等收盘价' : full ? '已拿满' : states[p.state]);
+    $('roundState').className = 'pill'+(ask || wait ? ' warn' : {open:' match',goal:' up',pause:' warn',quit:' warn',over:' warn'}[p.state]||'');
     text('roundLead', (p.warning ? p.warning+' ' : '')+lead(p));
     $('roundTrack').hidden = p.state==='setup';
     if (p.state!=='setup') {
@@ -105,31 +114,31 @@
         ['买入', fmt(item.entry), `${item.shares} 股 · ${day(item.day)}`],
         ['现价', fmt(item.price), pct(item.gain), direction(item.gain)],
         [item.stock===item.symbol ? '止损' : `止损（${item.stock} 的价格）`, fmt(item.stop)],
-        ['现在该做', say, '', cls]
+        ['现在该做', say, '', cls, 'say']
       ], [['已卖出','sold',i]]));
     });
     if (p.filled?.length) {
-      orders.append(element('h3',`美东 ${day(p.filled[0].day)} 触发过的单`));
-      orders.append(element('p','买到了就记下来。没买到，或者买入后已经止损卖出，点「更新净值和持仓」填现在的净值。','hint'));
-      p.filled.forEach((o,i) => orders.append(row(o.symbol, o.state==='both' ? '也碰过止损价' : '以 IBKR 成交为准', [
-        ['触发价',fmt(o.trigger)], ['止损',fmt(o.floor)],
-        ['先确认', o.state==='both' ? '可能买入后又止损卖出了。看 IBKR 还有没有持仓。' : '看 IBKR 的实际成交价和股数。', '', o.state==='both'?'warn':'']
-      ], [['买了正股','filled',i+':1'],['买了 2 倍 ETF','filled',i+':2']], o.state==='both'?'warn':'')));
+      orders.append(element('h3','之前给过的单，逐笔确认'));
+      orders.append(element('p','以 IBKR 的成交记录为准。全部答完才会出新单。','hint'));
+      const notes = {hit:['碰到过触发价',''], both:['触发价和止损价都碰过','warn'], unknown:['还没拿到那天的行情','warn']};
+      p.filled.forEach((o,i) => orders.append(row(o.symbol, `美东 ${day(o.day)}`, [
+        ['触发价',fmt(o.trigger)], ['止损',fmt(o.floor)], ['那天的行情', ...[notes[o.state][0],'',notes[o.state][1]]]
+      ], [['买了正股','filled',i+':1'],['买了 2 倍 ETF','filled',i+':2'],['没买到','missed',i],['买了又卖了','closed',i]])));
     }
     if (p.state==='open' && (p.orders.length || !full)) {
       orders.append(element('h3',`美东 ${day(p.target)} 常规盘的单`));
-      if (!p.orders.length) orders.append(element('p', p.pending ? '先记下成交或卖出，更新净值，再算新单。' :
-        !p.ready ? '等持仓的收盘价和净值确认后再算。' : !p.scan ? '等最近一次收盘扫描完成。' :
-        p.scan.count<p.scan.minimum ? `没有。近三日回升 ${p.scan.count} 次，不到 ${p.scan.minimum} 次，规则是不买。` :
-        '没有能挂的单。','hint'));
+      if (!p.listed) orders.append(element('p', p.open ? '盘中不出新单，收盘后再算下一场的。' : p.pending ? '先确认上面的成交和卖出，再算新单。' :
+        !p.ready ? '等持仓的收盘价确认后再算。' : !p.scan ? '等最近一次收盘扫描完成。' : `还有 ${p.scan.incomplete} 只的收盘价没确认，等下一轮扫描。`,'hint'));
+      else if (!p.orders.length) orders.append(element('p', p.scan && p.scan.count<p.scan.minimum ?
+        `没有。近三日回升 ${p.scan.count} 次，不到 ${p.scan.minimum} 次，规则是不买。` : '没有能挂的单。','hint'));
       p.orders.forEach((o,i) => {
-        const [note, cls] = p.open ? status[o.status] || ['开盘前已定好',''] : ['开盘前挂好，当天有效',''];
+        const [note, cls] = p.open ? status[o.status] || ['收盘后已定好',''] : ['开盘前挂好，当天有效',''];
         orders.append(row(o.symbol, note, [
           ['触发 / 限价', fmt(o.trigger)+' / '+fmt(o.limit)],
           ['止损', fmt(o.floor), `按触发价买入，碰到约亏 ${money.format(o.loss)}（${o.lossShare}%）`],
           ['融资买正股', o.shares+' 股', '约 '+money.format(o.cost)],
           ['或买 2 倍 ETF', '约 '+money.format(o.fund.cost), `碰到止损约跌 ${o.fund.loss}%`]
-        ], o.status==='recorded' ? [] : [['买了正股','bought',i+':1'],['买了 2 倍 ETF','bought',i+':2']], cls));
+        ], !p.open || o.status==='recorded' ? [] : [['买了正股','bought',i+':1'],['买了 2 倍 ETF','bought',i+':2']], cls));
       });
       const groups = {};
       for (const [symbol, why] of Object.entries(p.skipped || {})) (groups[why] ||= []).push(symbol);
@@ -188,7 +197,9 @@
     box.querySelector('.stopLabel').textContent = fund ? '止损价（填正股的价格）' : '止损价';
   }
 
-  function open(positions, fresh) {
+  function open(positions, fresh, answers=[], sold=false) {
+    if (positions.length>boxes.length) return notify(`已经记了 ${boxes.length} 只。先点「已卖出」清掉一只，再记这一只。`);
+    answered = answers;
     begin = fresh || data.state==='setup';
     revision = data.revision;      // of what the form shows. The page behind it keeps updating.
     const running = begin && data.state!=='setup' && data.state!=='goal' && data.state!=='over' && data.state!=='quit';
@@ -199,7 +210,8 @@
     $('startEquity').value = data.start ?? '';
     $('startEquity').disabled = $('startEquity').parentElement.hidden = begin;
     $('leverage').value = data.leverage ?? data.rules.leverage;
-    $('closedTrade').checked = $('undoGoal').checked = false;
+    $('closedTrade').checked = sold;
+    $('undoGoal').checked = false;
     $('undoGoal').parentElement.hidden = begin || !data.reached;
     boxes.forEach((box,i) => {
       const p = positions[i];
@@ -224,7 +236,7 @@
       const multiple = Number(field(box,'multiple').value);
       held.push({symbol, ...numbers, day:field(box,'day').value, multiple, stock:multiple>1 ? field(box,'stock').value.trim() : ''});
     });
-    const result = {equity:$('equity').valueAsNumber, leverage:$('leverage').valueAsNumber, positions:held, revision,
+    const result = {equity:$('equity').valueAsNumber, leverage:$('leverage').valueAsNumber, positions:held, revision, answered,
       closed:$('closedTrade').checked, undo:$('undoGoal').checked};
     if (begin) result.begin = true;
     else if (valid($('startEquity').valueAsNumber)) result.start = $('startEquity').valueAsNumber;
@@ -234,29 +246,56 @@
   // A fund is bought at its own price and share count, so only the stock and its stop can be filled in.
   function record(o, multiple, bought) {
     open([...data.positions, multiple==='1' ? {symbol:o.symbol, stock:o.symbol, shares:o.shares, entry:o.trigger, stop:o.floor, day:bought, multiple:1} :
-      {stock:o.symbol, stop:o.floor, day:bought, multiple:2}], false);
+      {stock:o.symbol, stop:o.floor, day:bought, multiple:2}], false, [{symbol:o.symbol, day:bought}]);
+  }
+
+  function notify(message) {
+    text('roundNote',message);
+    $('roundNote').hidden = !message;
+  }
+
+  async function missed(o) {
+    try { await send('plan',{dismiss:true, answered:[{symbol:o.symbol, day:o.day}]}); await load(); }
+    catch (err) { notify(err.message); }
   }
 
   $('roundEdit').onclick = () => open(data.positions,false);
   $('roundBegin').onclick = () => open(data.positions,true);
   $('round').addEventListener('click', e => {
-    const {sold, bought, filled} = e.target.dataset;
+    const {sold, bought, filled, missed:none, closed} = e.target.dataset;
+    if (e.target.closest('button')) notify('');
     if (sold!==undefined) open(data.positions.filter((_,i)=>i!==Number(sold)),false);
     if (bought!==undefined) { const [i,m] = bought.split(':'); record(data.orders[i],m,data.target); }
     if (filled!==undefined) { const [i,m] = filled.split(':'); record(data.filled[i],m,data.filled[i].day); }
+    if (none!==undefined) missed(data.filled[none]);
+    if (closed!==undefined) { const o = data.filled[closed]; open(data.positions,false,[{symbol:o.symbol, day:o.day}],true); }
   });
   for (const box of boxes) field(box,'multiple').onchange = () => kind(box);
+  function busy(on) {
+    saving = on;
+    $('accountSave').disabled = $('accountCancel').disabled = on;
+  }
   $('accountCancel').onclick = () => $('account').close();
+  $('account').addEventListener('cancel', e => { if (saving) e.preventDefault(); });
   $('accountForm').onsubmit = async e => {
     e.preventDefault();
-    $('accountSave').disabled = true;
+    if (saving) return;
+    let body;
+    try { body = read(); } catch (err) { return text('accountError',err.message); }
+    busy(true);
     text('accountError','正在保存并核对代码…');
     try {
-      await send('plan',read(),20000);
+      await send('plan',body,30000);
       $('account').close();
       await load();
-    } catch (err) { text('accountError',err.message); }
-    finally { $('accountSave').disabled = false; }
+    } catch (err) {
+      // No answer: it may have been saved all the same. Look before asking for another try.
+      if (err.unanswered) {
+        await load();
+        if ((data.revision ?? 0)>(body.revision ?? 0) && data.entered===body.equity) $('account').close();
+        else text('accountError','没有收到回应，页面上也没看到这次的内容。请稍等再保存一次。');
+      } else text('accountError',err.message);
+    } finally { busy(false); }
   };
   document.addEventListener('kantu:plan',load);
   document.addEventListener('kantu:screen',load);

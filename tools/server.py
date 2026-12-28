@@ -29,7 +29,7 @@ LOCAL = ROOT / ".kantu-local"
 HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
-VERSION = 10  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 11  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -170,7 +170,7 @@ class Watch:
         final = row["day"] != clock["day"] or (not clock["open"] and row["asOf"] >= clock["close"])
         late = market.stale(row, clock, now) if clock["open"] else row["day"] < clock["day"] or not final
         return dict(price=extra["price"] if newer else row["price"], regular=row["price"], day=row["day"],
-                    final=final, late=late, leveraged=row.get("leveraged", False),
+                    final=final, late=late, leveraged=row.get("leveraged", False), range=row.get("regularRange"),
                     bars=[(b[0], b[3], b[4], b[6]) for b in row["daily"]])
 
     def ensure(self, names):
@@ -368,7 +368,7 @@ class Handler(BaseHTTPRequestHandler):
             now = time.time()
             clock = market.market_clock(now)
             return self.reply(self.server.plan.view(lambda s: self.server.watch.quote(s, clock, now),
-                                                    self.server.screen.strategy(), clock, now))
+                                                    self.server.screen.outcome, self.server.screen.strategy(), clock, now))
         if path == "/api/board":
             selected = parse_qs(route.query).get("symbol", [""])[0]
             result = self.server.watch.snapshot(selected)
@@ -425,7 +425,10 @@ class Handler(BaseHTTPRequestHandler):
         """Positions are followed through the watchlist. A fund also needs the stock its rules look at."""
         watch, now = self.server.watch, time.time()
         clock = market.market_clock(now)
-        held = plan.positions(payload.get("positions", []) if isinstance(payload, dict) else None, plan.upcoming(clock))
+        if isinstance(payload, dict) and payload.get("dismiss") is True:
+            self.server.plan.dismiss(payload)
+            return self.server.updates.publish("plan")
+        held = plan.positions(payload.get("positions", []) if isinstance(payload, dict) else None, clock["day"])
         watch.ensure([p["symbol"] for p in held])
         for p in held:
             plan.identify(p, watch.quote(p["symbol"], clock, now))
@@ -435,9 +438,9 @@ class Handler(BaseHTTPRequestHandler):
         if len(watch.names)+len(new) > market.MAX_SYMBOLS:
             raise ValueError(f"自选最多 {market.MAX_SYMBOLS} 只。请先移除 {len(watch.names)+len(new)-market.MAX_SYMBOLS} 只，"
                              f"再记录 {'、'.join(new)}")
-        self.server.plan.update(payload, lambda s: watch.quote(s, clock, now), clock, now)
-        if new:
+        if new:             # first, because a symbol too many does no harm if the save then fails
             watch.edit([*watch.names, *new])
+        self.server.plan.update(payload, lambda s: watch.quote(s, clock, now), clock, now)
         self.server.updates.publish("plan")
 
 

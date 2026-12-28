@@ -1,4 +1,5 @@
 """Batched daily pullback screen, independent of the faster intraday watchlist."""
+from datetime import date
 import json
 import logging
 import threading
@@ -118,6 +119,18 @@ class Screener:
                         busy=self.busy, progress=self.progress, latest=self.latest,
                         chips=setups.chip_context((self.latest or {}).get("funds", [])),
                         due=int(self.due), retry=int(self.started+180), warning=self.warning)
+
+    def outcome(self, symbol, day, trigger, floor):
+        """What an order met in one finished session, or None until a scan has the confirmed close.
+
+        The prices of an order are rounded to cents, so a miss by less than a cent does not count as one.
+        """
+        newest, bars, _, stamp = self.history.get(symbol) or (day, {}, 0, 0)
+        if day in bars and (day < newest or stamp >= market.session(date.fromisoformat(day))[1]):
+            return strategy.outcome(bars[day][2]+.01, bars[day][3]-.01, trigger, floor, True)
+        review = (self.strategy() or {}).get("review") or {}        # after a restart only the saved result is left
+        state = review.get("target") == day and review["candidates"].get(symbol, {}).get("state")
+        return state if state in ("expired", "hit", "both") else None
 
     def strategy(self):
         with self.lock:

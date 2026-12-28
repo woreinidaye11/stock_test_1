@@ -201,12 +201,15 @@ def leveraged(meta):
     name = meta.get("longName") or ""
     if meta.get("instrumentType") != "ETF":
         return None
+    words = re.findall(r"[A-Za-z]+", re.sub(r"S&P ?\d*|U\.S\.", " ", name))
     found = re.search(r"\b([1-4](?:\.\d+)?)x\b", name, re.I)
     multiple = float(found[1]) if found else 3. if re.search(r"\bUltraPro\b", name) else 2. if re.search(r"\bUltra", name) else None
     if not multiple:
         return None
-    stock = next((w.upper() for w in re.findall(r"[A-Za-z]+", name) if w.upper() in today.NAMES
-                  and (len(w) > 2 or w.isupper())), None) if found else None
+    # Short tickers are also ordinary letters, so they only count between the words that surround a ticker.
+    stock = next((w.upper() for before, w, after in zip(["", *words], words, [*words[1:], ""]) if w.upper() in today.NAMES
+                  and (len(w) > 2 or w.isupper() and before.lower() in ("long", "daily") and after.lower() in ("bull", "daily"))),
+                 None) if found else None
     return dict(multiple=multiple, inverse=bool(re.search(r"\b(bear|short|inverse)\b|UltraShort", name, re.I)), stock=stock)
 
 

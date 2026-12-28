@@ -525,7 +525,10 @@ async function send(path,data,limit=5000) {
   try {
     r = await fetch('api/'+path,{method:'POST',headers:{'X-Kantu':'watch','Content-Type':'application/json'},
       body:JSON.stringify(data ?? {}), signal:AbortSignal.timeout(limit)});
-  } catch { throw new Error('没有保存。连不上本机服务，请重试。'); }
+  } catch (e) {
+    // Without an answer the change may have been saved all the same, so callers check before saying no.
+    throw Object.assign(new Error('没有收到本机服务的回应，请重试。'), {unanswered:true});
+  }
   if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || '操作失败，请重试。');
 }
 
