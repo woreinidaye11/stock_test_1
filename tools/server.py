@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 import market
+import market_news
 import korea
 import night_quotes
 import plan
@@ -30,7 +31,7 @@ LOCAL = ROOT / ".kantu-local"
 HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
-VERSION = 14  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 17  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -63,6 +64,7 @@ class Watch:
         self.retry = {}
         self.last_poll = {}
         self.nights = night_quotes.NightQuotes(folder/"night.json")
+        self.news = market_news.News(folder/"market-news.sqlite3")
         self.warning = ""
         try:
             if (folder/"watchlist.json").exists():
@@ -352,6 +354,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.stream()
         if path == "/api/korea":
             return self.reply(self.server.korea.snapshot())
+        if path == "/api/news":
+            return self.reply(self.server.watch.news.snapshot(self.server.watch, self.server.screen))
         if path == "/api/journal":
             query = parse_qs(route.query)
             try:
@@ -381,7 +385,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(result)
         if path == "/":
             name = "live.html"
-        elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/icon-192.png"):
+        elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/icon-192.png"):
             name = path[1:]
         elif path == "/practice/":
             name = "index.html"
@@ -523,6 +527,7 @@ def main():
                     logging.exception("Tailscale listener not started")
             threading.Thread(target=server.watch.run, daemon=True).start()
             threading.Thread(target=server.watch.nights.run, args=(server.watch,), daemon=True).start()
+            threading.Thread(target=server.watch.news.run, args=(server.watch, server.screen), daemon=True).start()
             threading.Thread(target=server.screen.run, daemon=True).start()
             threading.Thread(target=server.screen.universe.run, daemon=True).start()
             threading.Thread(target=server.korea.run, daemon=True).start()

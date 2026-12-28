@@ -12,6 +12,7 @@
   <script defer src="journal.js"></script>
   <script defer src="plan.js"></script>
   <script defer src="stream.js"></script>
+  <script defer src="news.js"></script>
 </head>
 <body>
   <header>
@@ -37,6 +38,15 @@
       <a href="#turns">分钟反转</a>
       <a href="#semis">半导体方向</a>
     </div>
+    <details id="marketNews">
+      <summary><b>新闻与策略</b> <span id="newsTopics"></span> <span class="pill" id="newsStatus">读取中</span></summary>
+      <div class="newsView">
+        <p id="newsPrices"></p>
+        <p id="newsRule"></p>
+      </div>
+      <div id="newsItems"></div>
+      <p class="hint">美东时间 · 每 3 分钟查询 Google 新闻和 CNBC，按标题关键词分组。每组列出近 48 小时最新一篇。报道可能延迟或更新，首次记录从本机抓到标题时算起。只作背景参考，新闻不触发交易或提醒。</p>
+    </details>
     <section id="round" hidden>
       <div class="title"><h2>本轮计划 <small class="hint" id="roundSpan"></small></h2><span class="pill" id="roundState" role="status"></span></div>
       <p id="roundLead"></p>

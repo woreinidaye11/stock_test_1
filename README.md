@@ -31,6 +31,14 @@ With [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) conf
 
 Run `python -m unittest discover -s tools -v` for offline checks.
 
+### News and strategy
+
+Expand **新闻与策略** to compare chip and macro headlines with market moves and confirmed daily signals. When the scanner supplies a rebound model, the panel also shows its closing conditions. The comparison against QQQ requires quotes at most two minutes old and no more than a minute apart. Only direct quotes are shown for SOXL and SOXS. News does not change orders, strategy rules or alerts.
+
+Every three minutes the server checks two fixed Google News RSS searches and CNBC without submitting holdings or the watchlist. It groups selected publishers' English headlines by keyword, showing the newest matching story per topic from the last 48 hours. The two timestamps are publication and first local observation in US Eastern time. Coverage can lag, change or miss events. Coincident price moves do not establish causality.
+
+The local archive at `.kantu-local/market-news.sqlite3` keeps 90 days of headlines, links and available quote and signal snapshots. Use `seen` as the earliest time the information was available on this PC. Missing prices stay missing. The panel tracks changes within the same session only. Existing backtests exclude news.
+
 ### Scanning both directions
 
 Open [批量筛选](http://127.0.0.1:8765/#screen). The original pullback and next-session count are unchanged. **反弹失败** identifies a weak stock rejecting a falling EMA9 or EMA21 after a 3–7 session bounce. **多空信号** includes both directions. ETF signals follow each fund's own price. SOXL and SOXS stay outside the original breadth count and sector benchmark.
