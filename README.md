@@ -73,6 +73,12 @@ After caching the daily snapshot below, run `python tools/replay_signals.py` for
 
 **次日观察** is an additional filter on the automatic list described below. It counts confirmed rebounds over the last three completed trading sessions, including separate dates for the same ticker. At least three occurrences qualify the final day's rebounds for observation. Only the following regular session can touch the signal high. The watchlist tracks qualifying names between scans. Extended quotes never trigger it. Expand the rules to review the latest completed session. Touching both levels does not reveal their order in daily data.
 
+### Intraday watch on quiet days
+
+[日内观察](http://127.0.0.1:8765/#intraday) looks for a VWAP pullback or an opening-range breakout on the US watchlist. It needs a complete scan with no next-session candidates, both dip rules waiting, and no conflicting round or recorded position. Keep QQQ in the watchlist. The server records at most one setup per session even with the browser closed. The PC and phone share up to 90 records in `.kantu-local/daytrade.json`. The feature sends no orders or trade alerts.
+
+In a [60-session study](docs/daytrade.md), the combined rule produced 14 modeled entries on 26 estimated quiet days. Six were profitable and mean return after costs was −0.01%. This is an observation tool. There is no demonstrated trading advantage.
+
 ### Buying sharp falls
 
 **急跌反弹** tracks two independent signals. If QQQ or SMH closes at or below its 5-day average with 2-day RSI below 5, the model buys TQQQ or SOXL respectively at the next regular open. It exits at the open after a close above the 5-day average or after 10 sessions. Other money is in QQQ above its 200-day average and in cash below it. The panel says what the rule holds and whether the next open changes that, without knowing the account. Choose 50%, 33% or 25% of the money for each fund, and enter a total to see amounts. The browser saves only the percentage. The budget stays on the page.

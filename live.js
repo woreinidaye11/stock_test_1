@@ -460,6 +460,72 @@ function regularPulse(d, clock, now, error) {
   return [tag, note, rising?'up':falling?'down':''];
 }
 
+function renderDayWatch() {
+  const d=board?.intraday;
+  $('intraday').hidden=!d;
+  if (!d) return;
+  const stamp = t=>et.format(t*1000);
+  const s=d.signal, now=Date.now()/1000;
+  const late=offline || now-board.now>90 || (s && valid(d.asOf) && now-d.asOf>90) ||
+    (d.state==='prepare' && now>=s.fromTime) || (d.state==='retest' && now>=s.until) ||
+    (d.state==='tracking' && now>=s.exitBy);
+  const key = late ? 'offline' : d.state;
+  const labels={waiting:'等待开盘后收线', primary:'主策略优先', dip:'急跌反弹优先', account:'本轮计划优先',
+    risk:'本轮限制中', scan:'等待完整扫描', benchmark:'缺少 QQQ', watch:'扫描自选中', missing:'等待完整行情',
+    prepare:'等待确认', retest:'观察回踩', tracking:'已触价跟踪', invalid:'已失效', expired:'未触价或跳空',
+    stopped:'触及失效价', target:'触及目标', time:'跟踪到期', finished:'观察结束', blocked:'暂停观察',
+    storage:'记录暂停', offline:'等待更新'};
+  const reasons={
+    waiting:`主策略暂无候选。美东 ${stamp(d.first)} 首次判断，按本地时间是 ${localFull.format(d.first*1000)}。`,
+    primary:'当天已有回踩候选，日内观察暂停。', dip:'急跌反弹有买入、持有或退出安排，优先处理原计划。',
+    account:'已有持仓、挂单或待核对的计划，暂停新增观察。', risk:'冲刺、停手或风险限制期间不追加日内机会。',
+    scan:'等待当前交易日的回踩筛选和两只指数基金的完整收盘数据。',
+    benchmark:'需要 QQQ 的同步分钟线才能判断方向。可在自选列表加入 QQQ。',
+    watch:`截至美东 ${d.asOf ? stamp(d.asOf):'—'}，${d.coverage} / ${d.total} 只可分析。尚未记录符合条件的形态。`,
+    missing:'报价延迟、分钟线不全或尚未同步，暂停判断。', storage:'日内记录不可用，暂停新增观察。',
+    prepare:'出现形态。先等待一根完整 5 分钟线，触及失效价或目标即取消。',
+    retest:'当前只观察回踩。窗口结束后按收线确认是否触价。', tracking:'行情曾触及参考价，跟踪到目标、失效或时间上限。',
+    finished:'今天没有记录到日内机会。', blocked:'主策略状态已变化，仅保留此前的观察记录。',
+    offline:'数据未更新，暂不显示日内参考价。'
+  };
+  text('dayWindow',`美东 ${d.day.slice(5)} · ${stamp(d.first)}–${stamp(d.last)}`);
+  text('dayState',labels[key] || '等待数据');
+  $('dayState').className='pill'+(['missing','storage','offline','blocked'].includes(key)?' warn':'');
+  const net=valid(s?.net) ? `，模型扣费后 ${pct(s.net*100)}` : '';
+  text('dayReason', reasons[key] || `本次观察已结束${net}。今天不再新增。`);
+  const visible=s && !['missing','blocked','offline','storage'].includes(key);
+  $('daySetup').hidden=!visible;
+  if (visible) {
+    text('dayName',s.symbol+' · '+({pullback:'均价回踩',breakout:'开盘区间突破',both:'突破与回踩'}[s.style]));
+    text('dayEntry',fmt(s.entry));
+    text('dayStop',fmt(s.stop));
+    text('dayTarget',fmt(s.target));
+    text('dayEnd',stamp(s.exitBy));
+    text('dayWhy',`美东 ${stamp(s.end)} 收线 · VWAP ${fmt(s.vwap)} · 成交量为前 5 根均量的 ${fmt(s.volume)} 倍 · QQQ ${s.symbol==='SOXS'?'低于':'高于'}均价`);
+    text('dayTime',`回踩窗口 ${stamp(s.fromTime)}–${stamp(s.until)} · ${s.at ? '结束于 '+stamp(s.at) : '最近价 '+fmt(d.price)+'（美东 '+etSeconds.format(d.asOf*1000)+'）'} · 仅记录行情，不代表成交`);
+    $('dayChart').hidden=!board.quotes.some(q=>q.symbol===s.symbol);
+  }
+  text('dayResults', d.records ? `本机保留 ${d.records} 条观察，${d.completed} 条已有结果，${d.won} 条盈利`+
+    (valid(d.mean) ? `，平均 ${pct(d.mean*100)}。` : '。') : '本机还没有日内观察记录。');
+  $('dayHistory').replaceChildren(...d.recent.map(r=>{
+    const p=document.createElement('p');
+    p.textContent=[r.day,r.symbol,r.state==='missing' ? '缺少结果' : labels[r.state],valid(r.net)?pct(r.net*100):''].filter(Boolean).join(' · ');
+    return p;
+  }));
+}
+
+$('dayChart').onclick=()=>{
+  const name=board?.intraday?.signal?.symbol;
+  if (!name || offline) return;
+  selected=name;
+  phaseChoice='regular';
+  mode='5';
+  remember('watch-symbol',name);
+  remember('watch-period',mode);
+  load();
+  $('watch').scrollIntoView({block:'start'});
+};
+
 function renderMonitor(now) {
   if (!board?.detail) return;
   turnStatus(now);
@@ -503,6 +569,7 @@ renderStress();
 function statusLine() {
   if (!board || offline) return;
   const c = board.clock, now = Date.now()/1000;
+  renderDayWatch();
   renderMonitor(now);
   text('market', '美股'+sessions[c.phase]+(c.open?'盘':''));
   $('market').className = c.phase!=='closed' ? 'open' : '';
@@ -577,6 +644,7 @@ async function load() {
   } catch (e) {
     if (request !== controller) return;
     offline = true;
+    renderDayWatch();
     renderMonitor(Date.now()/1000);
     document.dispatchEvent(new Event('watchchange'));
     $('notice').hidden = false;

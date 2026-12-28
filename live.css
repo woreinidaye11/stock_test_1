@@ -350,7 +350,14 @@ td button {color: var(--blue); padding: 3px 10px}
 }
 .pill.warn {background: var(--wash); color: var(--warn)}
 .pill.up {background: var(--accent); color: var(--up)}
-#round,#bounce {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
+#round,#bounce,#intraday {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
+#intraday p {margin-top: 6px; max-width: 88ch}
+#intraday details {margin-top: 9px}
+#daySetup {background:var(--accent); padding:12px; margin:12px 0; border-radius:10px}
+#daySetup button {background:var(--card); color:var(--blue)}
+.dayLevels {display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:8px; color:var(--soft); font-size:12px}
+.dayLevels b {display:block; font-size:17px; color:var(--ink)}
+#dayHistory p {border-bottom:1px solid var(--line); padding-bottom:5px}
 #round.lost #roundHeld,#round.lost #roundOrders,#round.lost #roundTrack {opacity: .5}
 #roundLead,#bounceLead {font-size: 14px}
 .dipControls {display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; margin:8px 0 12px; color:var(--soft); font-size:13px}
@@ -405,7 +412,9 @@ td button {color: var(--blue); padding: 3px 10px}
   .planRow > .rowActions {grid-column: 1 / -1; justify-content: flex-start}
 }
 @media(max-width: 540px) {
-  #round,#bounce {padding: 14px}
+  #round,#bounce,#intraday {padding: 14px}
+  .dayLevels {grid-template-columns:repeat(2,1fr)}
+  #dayWindow {display:block}
   .planRow {grid-template-columns: repeat(2,minmax(0,1fr))}
   .fields {grid-template-columns: repeat(2,minmax(0,1fr))}
   dialog {padding: 18px}

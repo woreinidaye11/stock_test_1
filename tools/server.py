@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
+import daytrade
 import market
 import market_news
 import korea
@@ -33,7 +34,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 19  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 20  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -55,6 +56,7 @@ class Watch:
         self.folder = folder
         self.feed = feed
         self.journal = journal
+        self.intraday = None
         self.updates = updates or Updates()
         self.lock = threading.RLock()
         self.wake = threading.Event()
@@ -256,6 +258,12 @@ class Watch:
                 except OSError:
                     logging.exception("Saving local cache")
                     self.warning = "本机缓存写入失败，关闭后可能丢失本次行情。"
+        if self.intraday:
+            try:
+                self.intraday.update(self, now)
+            except Exception:
+                self.intraday.failed = True
+                logging.exception("Intraday observation suspended")
         self.updates.publish("board", "journal")
 
     def run(self):
@@ -391,6 +399,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/board":
             selected = parse_qs(route.query).get("symbol", [""])[0]
             result = self.server.watch.snapshot(selected)
+            if self.server.watch.intraday:
+                try:
+                    result["intraday"] = self.server.watch.intraday.view(self.server.watch, result["now"])
+                except Exception:
+                    logging.exception("Intraday observation unavailable")
+                    result["intraday"] = None
             result["observation"] = self.server.screen.focus(result["detail"], result["clock"], result["now"])
             result["behind"] = self.server.screen.behind(result["detail"])
             if getattr(self.server, "mobile_url", None):
@@ -531,6 +545,7 @@ def main():
             server.watch = Watch(LOCAL, market.Feed(), server.journal, server.updates)
             server.screen = screener.Screener(LOCAL/"screen.json", server.journal, server.updates, Universe(LOCAL/"names.json"))
             server.plan = plan.Plan(LOCAL/"plan.json")
+            server.watch.intraday = daytrade.Observer(LOCAL/"daytrade.json", server.screen, server.plan)
             config = LOCAL / "phone.json"
             if config.exists():
                 try:

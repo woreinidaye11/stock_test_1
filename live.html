@@ -36,6 +36,7 @@
       <button data-symbol="SOXL" hidden>SOXL <small>+3×</small></button>
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
       <a href="#turns">分钟反转</a>
+      <a href="#intraday">日内观察</a>
       <a href="#semis">半导体方向</a>
     </div>
     <details id="marketNews">
@@ -47,6 +48,26 @@
       <div id="newsItems"></div>
       <p class="hint">美东时间 · 每 3 分钟查询 Google 新闻和 CNBC，按标题关键词分组。每组列出近 48 小时最新一篇。报道可能延迟或更新，首次记录从本机抓到标题时算起。只作背景参考，新闻不触发交易或提醒。</p>
     </details>
+    <section id="intraday" hidden>
+      <div class="title"><h2>日内观察 <small class="hint" id="dayWindow"></small></h2><span class="pill" id="dayState" role="status"></span></div>
+      <p id="dayReason"></p>
+      <div id="daySetup" hidden>
+        <div class="title"><b id="dayName"></b><button id="dayChart">看 5 分钟图</button></div>
+        <div class="dayLevels">
+          <div>回踩参考<b id="dayEntry"></b></div><div>失效价<b id="dayStop"></b></div>
+          <div>目标参考<b id="dayTarget"></b></div><div>最晚结束<b id="dayEnd"></b></div>
+        </div>
+        <p class="hint" id="dayWhy"></p><p class="hint" id="dayTime"></p>
+      </div>
+      <p class="hint">仅作观察 · 近期空档日回测 14 次触价，6 次盈利，扣费后平均 −0.01%。尚未证明有稳定优势。</p>
+      <details><summary>日内规则和跟踪记录</summary>
+        <p id="dayResults"></p><div id="dayHistory"></div>
+        <p>只在回踩候选为空、两只急跌反弹都等待、已记录的本轮计划没有冲突时扫描。只看自选常规盘，需保留 QQQ。已持有的 QQQ 或其他账户资金可能已被占用，请在 IBKR 核对。看板不下单。</p>
+        <p>普通交易日美东 10:00 至 14:30，半日市提前结束。只用完整的 5 分钟线，观察回踩 VWAP 后放量回升，或首次收盘突破开盘半小时高点。QQQ 需高于均价，观察 SOXS 时需低于均价。同一时刻优先量比高的，每天最多一只。</p>
+        <p>先等 5 分钟，再用 5 分钟观察能否回踩参考价。等待期先到目标或失效价则取消。按最近两根线的最低价判断失效，目标距离为风险距离的 1.5 倍。触价窗口开始后最多跟踪 30 分钟，同根线先算失效。只按收线统计，实际成交可能不同。</p>
+        <p>历史对照采用 2026 年 10 月 1 日至 12 月 24 日的 12 只默认自选。用当前名单估算的 26 个空档日中，17 次出现形态，3 次未触价或取消。买卖各计 0.05%，各计 0.10% 时平均 −0.11%。历史名单、成交价和实时行情均可能不同。</p>
+      </details>
+    </section>
     <section id="bounce" hidden>
       <div class="title"><h2>急跌反弹 <small class="hint" id="bounceDay"></small></h2><span class="pill" id="bounceState" role="status"></span></div>
       <p id="bounceLead"></p>
