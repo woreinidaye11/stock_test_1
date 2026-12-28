@@ -42,12 +42,14 @@ h2 {font-size: 17px; letter-spacing: .02em}
 .down {color: var(--down)}
 .warn {color: var(--warn)}
 .wrap {width: min(1490px, 95%); margin-inline: auto}
-header {background: #10283c; color: white}
+html {scroll-padding-top: var(--pinned,96px)}
+header {background: #10283c; color: white; position: sticky; top: calc(-1*var(--tuck,0px)); z-index: 20}
 .bar,.brand,nav,.session,.toolbar,.asideFoot,.headline,.ticker,.meta,.options,.title,footer,.actions,#legend {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
-.bar {min-height: 66px; gap: clamp(18px, 4vw, 60px)}
-.brand {font-size: 20px; font-weight: 700; letter-spacing: .08em; white-space: nowrap}
+.bar {min-height: 56px; gap: clamp(18px, 4vw, 60px)}
+.brand {font-size: 20px; font-weight: 700; letter-spacing: .08em; white-space: nowrap; color: inherit}
+.brand:hover {text-decoration: none}
 .brand svg {width: 32px}
 nav {gap: 28px; align-self: stretch}
 nav a {color: #c5d5e5}
@@ -94,7 +96,10 @@ h1 {font-size: 26px}
 #feedStatus[data-state=live] {color: var(--up)}
 #feedStatus[data-state=retry],#feedStatus[data-state=offline] {color: var(--warn)}
 #usStatus {font-size: 12px}
-.usShortcuts {display: flex; gap: 14px; align-items: center; margin: 0 0 12px; font-size: 13px; flex-wrap: wrap}
+.usShortcuts {display: flex; gap: 14px; align-items: center; margin: 0 0 8px; padding: 6px 0; font-size: 13px;
+  position: sticky; top: var(--bar,56px); z-index: 19; background: var(--bg); box-shadow: 0 1px var(--line)}
+.usShortcuts > * {flex: none; white-space: nowrap}
+#toTop {margin-left: auto}
 .usShortcuts button {padding: 5px 12px; color: var(--ink); font-weight: 700}
 .usShortcuts button[aria-pressed=true] {background: var(--accent); color: var(--blue); border-color: var(--blue)}
 .usShortcuts small {color: var(--soft); font-weight: 500}
@@ -114,11 +119,10 @@ h1 {font-size: 26px}
 #korea > summary {font-weight: 600; padding-block: 6px}
 #korea .title {margin-top: 10px}
 @media(max-width: 540px) {
-  .usShortcuts {gap: 6px; justify-content: space-between; font-size: 12px}
-  .usShortcuts button {padding: 5px 7px}
-}
-@media(max-width: 360px) {
-  .usShortcuts small {display: none}
+  .usShortcuts {gap: 8px; font-size: 12px; overflow-x: auto; scrollbar-width: none}
+  .usShortcuts button {padding: 5px 6px; font-size: 12px}
+  .usShortcuts small,#toTop span {display: none}
+  #toTop {position: sticky; right: 0; padding: 5px 4px 5px 8px; font-size: 15px; background: var(--bg)}
 }
 #phone {overflow-wrap: anywhere}
 #phone p {padding-block: 3px}
@@ -216,10 +220,10 @@ td button {color: var(--blue); padding: 3px 10px}
 }
 @media(max-width: 820px) {
   main {padding-top: 12px}
-  .bar {flex-wrap: wrap; gap: 0; padding-top: 12px}
+  .bar {flex-wrap: wrap; gap: 0; padding-top: 3px}
   .brand {font-size: 17px; gap: 8px}
-  nav {height: 38px; font-size: 13px; gap: 14px}
-  .session {display: flex; flex-basis: 100%; padding: 8px 0}
+  nav {height: 38px; font-size: 13px; gap: 14px; order: 2; flex-basis: 100%}
+  .session {display: grid; order: 1; justify-items: end; gap: 0; padding: 4px 0}
   .layout {grid-template-columns: 1fr}
   .columns,.stock svg {display: none}
   .toolbar {padding: 7px 14px}
@@ -345,10 +349,7 @@ td button {color: var(--blue); padding: 3px 10px}
   #filters button {flex: 1 0 auto; padding: 8px 6px}
 }
 @media(max-width: 540px) {
-  .brand {order: 0}
-  .session {order: 1; display: grid; flex-basis: auto; justify-items: end; gap: 0}
-  nav {order: 2; flex-basis: 100%; justify-content: space-between; font-size: 13px}
-  .bar {padding-top: 3px}
+  nav {font-size: 13px}
   .themeRow > span:first-child {display: grid; gap: 0}
   .themeRow small {display: block; font-size: 10px}
   #journal .tableWrap {overflow: visible}

@@ -500,6 +500,37 @@ function renderPairs(d, late) {
   }));
 }
 
+// The links stay on screen. Where they have a row of their own only that row does, the name above it scrolls away.
+const header = document.querySelector('header'), shortcuts = document.querySelector('.usShortcuts');
+function pinLinks() {
+  const row = header.querySelector('nav').getBoundingClientRect().top-header.getBoundingClientRect().top;
+  const tuck = row>20 ? Math.floor(row) : 0, bar = header.offsetHeight-tuck;
+  for (const [name, size] of [['tuck',tuck],['bar',bar],['pinned',bar+shortcuts.offsetHeight]])
+    document.documentElement.style.setProperty('--'+name, size+'px');
+}
+const pins = new ResizeObserver(pinLinks);
+pins.observe(header);
+pins.observe(shortcuts);
+
+// The link of the part that is being read. Above the first of them it is the board itself.
+let looking;
+function markPlace() {
+  looking = null;
+  const root = document.documentElement, line = parseFloat(root.style.getPropertyValue('--pinned') || 96)+60;
+  const links = [...document.querySelectorAll('nav a[href^="#"]')], parts = links.map(a => document.querySelector(a.hash));
+  const end = root.scrollTop+root.clientHeight>=root.scrollHeight-2;
+  let here = links[0], top = -Infinity;
+  parts.forEach((part, i) => {
+    const y = part.hidden ? Infinity : part.getBoundingClientRect().top;
+    if (y>top && (y<=line || end && y<root.clientHeight)) { here = links[i]; top = y; }
+  });
+  for (const a of links) {
+    a.classList.toggle('active', a===here);
+    if (a===here) a.setAttribute('aria-current','location'); else a.removeAttribute('aria-current');
+  }
+}
+addEventListener('scroll', () => { looking ||= requestAnimationFrame(markPlace); }, {passive:true});
+
 function showChart(name) {
   if (!name || offline) return;
   selected=name;
@@ -739,6 +770,7 @@ $('list').onclick = document.querySelector('.usShortcuts').onclick = e => {
   }
   remember('watch-symbol',selected);
   load();
+  if (b.closest('.usShortcuts')) $('watch').scrollIntoView({block:'start'});       // the row is also there far away from the chart
 };
 $('sessions').onclick = e => {
   const btn = e.target.closest('button');

@@ -17,10 +17,10 @@
 <body>
   <header>
     <div class="wrap bar">
-      <div class="brand">
+      <a class="brand" href="#top" title="回到顶部">
         <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5be0bb"/><path d="M8 24l7-9 6 5 7-10M21 10h7v7" fill="none" stroke="#10293b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         看图五步
-      </div>
+      </a>
       <nav><a class="active" href="#watch">自选看板</a><a href="#round" id="roundLink" hidden>本轮计划</a><a href="#screen">批量筛选</a><a href="#journal">信号追踪</a><a href="practice/">看图练习 ↗</a></nav>
       <div class="session"><span id="market">正在连接</span><span id="next"></span></div>
     </div>
@@ -35,9 +35,11 @@
     <div class="usShortcuts">
       <button data-symbol="SOXL" hidden>SOXL <small>+3×</small></button>
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
-      <a href="#turns">分钟反转</a>
       <a href="#intraday">日内观察</a>
+      <a href="#bounce">急跌反弹</a>
+      <a href="#turns">分钟反转</a>
       <a href="#semis">半导体方向</a>
+      <a href="#top" id="toTop" title="回到顶部" aria-label="回到顶部">↑<span> 顶部</span></a>
     </div>
     <details id="marketNews">
       <summary><b>新闻与策略</b> <span id="newsTopics"></span> <span class="pill" id="newsStatus">读取中</span></summary>
