@@ -51,7 +51,7 @@ class RoundTests(unittest.TestCase):
         path = {n: (.2, (100, 105), 110, 121, 133.1) for n in "ABCD"}
         doubled, value, last, moves, floor = board(**path).round(FIRST)
         # Up 10% at the second close. At the next open the shares double at 121, so the last 10% counts twice.
-        self.assertEqual((doubled, floor, last), (False, False, FIRST+sprint.SESSIONS))
+        self.assertEqual((doubled, floor, last), (False, False, FIRST+sprint.SESSIONS+1))
         self.assertAlmostEqual(value, 1.21+2*(1.331-1.21))
         self.assertEqual(len(moves), 4*(sprint.SESSIONS-1))
         self.assertAlmostEqual(board(**path).round(FIRST, leverage=1.)[1], 1.331)
@@ -62,6 +62,24 @@ class RoundTests(unittest.TestCase):
         doubled, value, last, _, floor = board(**path).round(FIRST)
         self.assertEqual((doubled, floor, last), (True, False, FIRST+5))
         self.assertAlmostEqual(value, 3*180/150-1.5)
+
+    def test_expiry_includes_the_last_overnight_gap(self):
+        path = {n: (.2, *([100]*63), (90, 140)) for n in "ABCD"}
+        self.assertAlmostEqual(board(**path).round(FIRST)[1], .9)
+
+    def test_missing_open_does_not_change_previous_close_ranking(self):
+        market = board(**{n: (.8-i*.1,100) for i,n in enumerate("ABCDE")})
+        del market.prices["B"][FIRST+1]
+        self.assertEqual(market.ranked(FIRST)[:4], list("ABCD"))
+        self.assertAlmostEqual(market.round(FIRST)[1], 1.)
+
+    def test_raised_line_only_after_an_addition_and_exit_can_gap(self):
+        market = board(**{n: (.2, 100, 110, (110, 104), (100, 150)) for n in "ABCD"})
+        hit, end, j, _, floor = market.round(FIRST, protect=True)
+        self.assertEqual((hit, j, floor), (False, FIRST+4, True))
+        self.assertAlmostEqual(end, .9)
+        self.assertFalse(market.round(FIRST)[4])
+        self.assertFalse(market.round(FIRST, protect=True, leverage=1)[4])
 
     def test_the_floor_sells_everything_at_the_next_open(self):
         path = {n: (.2, 100, (100, 85), (80, 300)) for n in "ABCD"}
@@ -87,7 +105,8 @@ class RoundTests(unittest.TestCase):
         path = {n: (.2, 100, *(100*1.01**k for k in range(1, 63))) for n in "ABCD"}
         market = board(**path)
         self.assertGreater(market.round(FIRST)[1], 1.9)
-        self.assertAlmostEqual(market.round(FIRST, drift=1-1/1.01)[1], 1-.7*(1-1/1.01), places=6)     # only the flat first day costs
+        drift = 1-1/1.01
+        self.assertAlmostEqual(market.round(FIRST, drift=drift)[1], (1-.7*drift)*(1-.3*drift), places=6)
 
     def test_an_attempt_ends_with_a_double_or_too_little_money(self):
         up = board(**{n: (.2, 100, 150, 150, 210) for n in "ABCD"})

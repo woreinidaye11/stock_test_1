@@ -55,7 +55,7 @@ class ArchiveTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.watch = server.Watch(Path(temp.name), Mock())
-        self.screen = Mock(lock=threading.Lock(), latest=None)
+        self.screen = Mock(lock=threading.Lock(), latest=None, bounce=None)
         self.store = self.watch.news
         self.clock = market.market_clock(NOW)
         self.assertEqual(self.clock["phase"], "night")
@@ -73,7 +73,7 @@ class ArchiveTests(unittest.TestCase):
         self.sample("QQQ", 121, 670)
         self.sample("SMH", -1, 433)
         self.watch.rows["SOXL"] = dict(day=self.clock["day"], asOf=self.clock["close"], side="short")
-        self.screen.latest = {"bounce":{"rows":[{"day":"2026-12-23"}, {"day":"2026-12-24"}]}}
+        self.screen.bounce = {"rows":[{"day":"2026-12-23"}, {"day":"2026-12-24"}]}
         view = self.view()
         self.assertEqual(list(view["prices"]), ["SOXX"])
         self.assertEqual(view["chips"]["focus"], "SOXS")
@@ -95,6 +95,13 @@ class ArchiveTests(unittest.TestCase):
         self.watch.errors["AMD"] = "offline"
         self.assertEqual(list(self.view(opening+10)["prices"]), ["NVDA"])
         self.assertFalse(self.view(opening+125)["prices"])
+
+    def test_regular_news_keeps_only_prior_close_decisions_due_today(self):
+        opening = self.clock["nextOpen"]
+        today = market.market_clock(opening)["day"]
+        due = dict(index="SMH", fund="SOXL", day=self.clock["day"], next=today, action="wait")
+        self.screen.bounce = {"rows": [due, dict(due, next=self.clock["day"]), dict(day=today)]}
+        self.assertEqual(self.view(opening+10)["bounce"], [due])
 
     def test_first_observation_immutable_through_restarts_and_outages(self):
         self.sample("SOXX", 35, 137)

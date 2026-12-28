@@ -10,6 +10,7 @@ import threading
 import time
 import webbrowser
 from contextlib import ExitStack
+from datetime import date
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -31,7 +32,8 @@ LOCAL = ROOT / ".kantu-local"
 HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
-VERSION = 17  # raise it with every change to the service, so that --open replaces an older one
+PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
+VERSION = 18  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -68,7 +70,7 @@ class Watch:
         self.warning = ""
         try:
             if (folder/"watchlist.json").exists():
-                self.names = market.symbols(json.loads((folder/"watchlist.json").read_bytes()))
+                self.names = market.symbols(json.loads((folder/"watchlist.json").read_bytes()), market.MAX_SYMBOLS+PLAN_SYMBOLS)
             if (folder/"cache.json").exists():
                 cache = json.loads((folder/"cache.json").read_bytes())
                 self.rows = {key: cache[key] for key in self.names if key in cache and cache[key].get("minutes")}
@@ -77,8 +79,8 @@ class Watch:
             logging.exception("Could not load local data")
             self.warning = "本机记录读取失败，已重新拉取行情。"
 
-    def edit(self, names):
-        names = market.symbols(names)
+    def edit(self, names, most=market.MAX_SYMBOLS):
+        names = market.symbols(names, most)
         with self.lock:
             save(self.folder/"watchlist.json", names)
             self.names = names
@@ -146,6 +148,7 @@ class Watch:
                     extra = market.current_extra(row, clock)
                     if extra:
                         q["outer"] = {k: extra[k] for k in ("phase","price","change","asOf","source")}
+                        q["outer"]["ref"] = extra.get("ref", row["price"])
                         q["outer"]["late"] = now-extra["asOf"] > 120 or bool(row.get("extraError"))
                     sample = night and night["rows"].get(symbol)
                     if sample and (not extra or sample["asOf"] > extra["asOf"]):
@@ -167,12 +170,22 @@ class Watch:
             row = self.rows.get(symbol)
         if not row or not row.get("daily"):
             return None
-        extra = market.current_extra(row, clock)
+        # The broker's value contains the last trade of any session, also hours after it.
+        extra = None
+        if not clock["open"]:
+            extra = max([*row.get("extra", {}).values(), *filter(None, [self.nights.last(symbol, clock)])], key=lambda x: x["asOf"], default=None)
         newer = extra and extra["asOf"] > row["asOf"]
-        # The last bar is final unless its own session is still running or its close is unconfirmed.
-        final = row["day"] != clock["day"] or (not clock["open"] and row["asOf"] >= clock["close"])
+        # The last bar is final once its own session is over. Thin funds have no trade at the bell, so a reading of
+        # one twenty minutes later counts as well, but only while other symbols show that the source did not hang.
+        end = market.session(date.fromisoformat(row["day"]))[1]
+        final = row["asOf"] >= end
+        if not final and row.get("leveraged") and row.get("fetched", 0) >= end+1200:
+            with self.lock:
+                final = any(r["day"] == row["day"] and r["asOf"] >= end for r in self.rows.values())
         late = market.stale(row, clock, now) if clock["open"] else row["day"] < clock["day"] or not final
         return dict(price=extra["price"] if newer else row["price"], regular=row["price"], day=row["day"],
+                    pricedAt=extra["asOf"] if newer else row["asOf"],
+                    basis=extra.get("phase", "extra") if newer else "regular",
                     final=final, late=late, leveraged=row.get("leveraged", False), range=row.get("regularRange"),
                     bars=[(b[0], b[3], b[4], b[6]) for b in row["daily"]])
 
@@ -407,7 +420,15 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 <= size <= 2048:
                 return self.reply({}, status=413)
             if self.path == "/api/watchlist":
-                self.server.watch.edit(json.loads(self.rfile.read(size)))
+                names = market.symbols(json.loads(self.rfile.read(size)), market.MAX_SYMBOLS+PLAN_SYMBOLS)
+                followed = self.server.plan.symbols() if hasattr(self.server, "plan") else set()
+                # The plan's own do not count. What it left behind may stay, but a longer list only grows with them.
+                own = lambda values: [n for n in values if n not in followed]
+                market.symbols(own(names) or names, max(market.MAX_SYMBOLS, len(own(self.server.watch.names))))
+                lost = sorted(followed.difference(names))
+                if lost:
+                    raise ValueError(f"{'、'.join(lost)} 是持仓或它的正股，要保留在自选中。已经卖出的话，先在「本轮计划」里点「已卖出」。")
+                self.server.watch.edit(names, market.MAX_SYMBOLS+PLAN_SYMBOLS)
             elif self.path == "/api/plan":
                 self.save_plan(json.loads(self.rfile.read(size)))
             elif self.path == "/api/refresh":
@@ -443,11 +464,13 @@ class Handler(BaseHTTPRequestHandler):
         watch.ensure([p["stock"] for p in held])
         needed = dict.fromkeys(s for p in held for s in (p["symbol"], p["stock"]))
         new = [s for s in needed if s not in watch.names]
-        if len(watch.names)+len(new) > market.MAX_SYMBOLS:
-            raise ValueError(f"自选最多 {market.MAX_SYMBOLS} 只。请先移除 {len(watch.names)+len(new)-market.MAX_SYMBOLS} 只，"
-                             f"再记录 {'、'.join(new)}")
+        most = market.MAX_SYMBOLS+PLAN_SYMBOLS
+        if len(watch.names)+len(new) > most:
+            spare = [n for n in watch.names if n not in needed]
+            raise ValueError(f"自选放不下了。请先移除 {len(watch.names)+len(new)-most} 只，再记录 {'、'.join(new)}。"
+                             f"可以移除的有：{'、'.join(spare)}")
         if new:             # first, because a symbol too many does no harm if the save then fails
-            watch.edit([*watch.names, *new])
+            watch.edit([*watch.names, *new], most)
         self.server.plan.update(payload, lambda s: watch.quote(s, clock, now), clock, now)
         self.server.updates.publish("plan")
 

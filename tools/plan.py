@@ -157,11 +157,39 @@ def rescaled(quote, seen):
 ORDER = ("symbol", "trigger", "limit", "floor", "shares", "cost", "loss", "lossShare", "fund")
 
 
+def upgrade(data):
+    """Bring a file of an earlier version up to date, so that an update never ends a running round."""
+    data.setdefault("way", "tight")
+    data.setdefault("left", [])
+    data.setdefault("protect", False)
+    data.setdefault("raised", None)
+    data.setdefault("lift", None)
+    if "ended" not in data:
+        reached = data.pop("reached")
+        data["ended"] = [reached, "goal"] if reached else None
+    for o in [*((data["orders"] or {}).get("items", [])), *((data["offered"] or {}).get("items", {}).values()), *data["open"]]:
+        o.setdefault("add", False)
+        o["fund"].setdefault("symbol", None)
+    return data
+
+
 def restore(data):
     """Everything view() relies on, so that a damaged file is refused at start-up and not on every page."""
     for key in ("first", "start", "equity"):
         number(data[key], key, .01, 1e9)
     number(data["leverage"], "leverage", 1, sprint.LEVERAGE)
+    if not isinstance(data["protect"], bool) or data["protect"] and data["way"] != "strong":
+        raise ValueError("protect")
+    if data["raised"] is not None:
+        if not data["protect"] or str(date.fromisoformat(data["raised"])) < data["began"]:
+            raise ValueError("raised")
+    if data["lift"] is not None:
+        date.fromisoformat(data["lift"]["day"])
+        for symbol, cost in data["lift"]["cost"].items():
+            market.symbols([symbol])
+            number(cost, "lift", 0, 1e12)
+            if "shares" in data["lift"]:
+                number(data["lift"]["shares"][symbol], "lift", 0, 1e12)
     for key in ("rounds", "revision", "updated"):
         if isinstance(data[key], bool) or not isinstance(data[key], int):
             raise ValueError(key)
@@ -201,9 +229,10 @@ def restore(data):
     if offered:
         date.fromisoformat(offered["target"])
         orders(offered["items"].values())
+        [market.symbols([symbol]) for symbol in offered.get("left", [])]
     for o in orders(data["open"]):
         date.fromisoformat(o["day"])
-    left = market.symbols(data["left"]) if data["left"] else []
+    left = market.symbols(data["left"], len(data["left"])) if data["left"] else []
     return dict(data, positions=checked, traded=bool(data["traded"]), log=list(data["log"]), left=left)
 
 
@@ -214,7 +243,7 @@ class Plan:
         self.data, self.warning = None, ""
         if path.exists():
             try:
-                self.data = restore(json.loads(path.read_bytes()))
+                self.data = restore(upgrade(json.loads(path.read_bytes())))
             except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
                 logging.exception("Could not read the local plan")
                 self.warning = "本轮计划读取失败，请重新填写。原文件已改名保留。"
@@ -222,6 +251,10 @@ class Plan:
                     path.replace(path.with_suffix(".bad.json"))
                 except OSError:
                     logging.exception("Could not keep the damaged plan")
+
+    def symbols(self):
+        """What the watchlist has to keep for the open positions."""
+        return {s for p in (self.data or {}).get("positions", []) for s in (p["symbol"], p["stock"])}
 
     def write(self, data):
         temp = self.path.with_suffix(".tmp")
@@ -246,7 +279,8 @@ class Plan:
             return data["ended"]
         for day in sessions(data["since"], finished(clock)):
             value = self.equity_on(data, quote, day)
-            state = value is not None and sprint.state(data["start"], value, first=data["first"], way=data["way"])
+            raised = data["raised"] and day >= data["raised"]
+            state = value is not None and sprint.state(data["start"], value, first=data["first"], way=data["way"], raised=raised)
             if state in ("goal", "floor"):
                 return [day, state]
         return None
@@ -271,6 +305,10 @@ class Plan:
             if old and payload.get("revision") != old["revision"]:
                 raise Conflict("另一个窗口刚改过。请关闭这个窗口，重新打开再填。")
             before = {(p["symbol"], p["day"]): p for p in old["positions"]} if old else {}
+            if old and way != old["way"] and any((p["symbol"], p["day"]) in before for p in held):
+                raise ValueError("换打法之前，先把手上的卖掉，并撤掉它们的止损单")
+            if old and payload.get("begin") and way == "strong" and any((p["symbol"], p["day"]) in before for p in held):
+                raise ValueError("冲刺每轮都要全部卖掉。先把手上的卖掉并点「已卖出」，再开始新一轮")
             for p in held:
                 q, same = quote(p["symbol"]), before.get((p["symbol"], p["day"]))
                 identify(p, q)
@@ -280,16 +318,20 @@ class Plan:
                 if same and same["stop"] != p["stop"]:       # a moved stop only counts from the next session
                     p["since"] = str(today.after(date.fromisoformat(clock["day"])))
                 note(p, quote)
-            larger = {p["symbol"] for p in held if (p["symbol"], p["day"]) in before and p["shares"] > before[p["symbol"], p["day"]]["shares"]}
+            count = {p["symbol"]: p["shares"] for p in before.values()}
+            larger = {p["symbol"] for p in held if p["shares"] > count.get(p["symbol"], p["shares"])}
             added = any((p["symbol"], p["day"]) not in before for p in held)
             closed = payload.get("closed") is True      # bought and sold again since the last save: part of the old round
             data = copy.deepcopy(old) if old else dict(rounds=1, revision=0, traded=False, ended=None, log=[], left=[],
                                                        orders=None, offered=None, open=[])
             if old:
                 # A double stays a double. Only the close this save refers to is judged again, unless something was sold.
+                # A sale recorded on a later day is the one that was due, whatever prices have done since.
                 ended = None if payload.get("undo") is True else self.ending(old, quote, clock)
                 sold = set(before)-{(p["symbol"], p["day"]) for p in held}
-                data["ended"] = ended if ended and (ended[0] < clock["day"] or sold) else None
+                wrong = (ended and ended[1] == "floor" and ended[0] == clock["day"] and sold and held
+                         and equity > sprint.bottom(old["start"], old["way"], old["raised"]))
+                data["ended"] = ended if ended and not wrong and (ended[0] < clock["day"] or sold) else None
             if not old or payload.get("begin"):
                 target = str(today.after(date.fromisoformat(clock["day"])))      # the next session that can still get orders
                 if old:
@@ -303,7 +345,8 @@ class Plan:
                         data["rounds"] += bool(old["traded"] or closed)
                 if not old:
                     data["first"] = equity
-                data.update(start=equity, began=target, traded=False, ended=None, way=way, left=[])
+                data.update(start=equity, began=target, traded=False, ended=None, way=way, left=[],
+                            protect=way == "strong" and payload.get("protect") is True, raised=None, lift=None)
                 closed = False
             elif payload.get("start") is not None:
                 data["start"] = number(payload["start"], "本轮起点", 1, 1e9)
@@ -311,6 +354,18 @@ class Plan:
                     data["first"] = data["start"]
             data.update(equity=equity, leverage=leverage, positions=held, updated=int(now), since=clock["day"],
                         traded=data["traded"] or added or closed, revision=data["revision"]+1)
+            # A suggested purchase or an overnight move is not a fill. The line goes by what is recorded: it rises with
+            # the cost of the positions after an addition was offered, in whatever order the owner answers, and comes
+            # down again when that was a mistake. A split changes the share count but not the cost.
+            if data["protect"] and data["lift"] and held and not data["ended"]:
+                # Even a partial fill counts. A corrected entry price alone must not arm the exit.
+                base = data["lift"]
+                grown = any(
+                    p["symbol"] in base["cost"] and
+                    p["shares"] > base.get("shares", {}).get(p["symbol"], 0) and
+                    p["shares"]*p["entry"] > base["cost"][p["symbol"]] + .005*p["shares"]
+                    for p in held)
+                data["raised"] = (data["raised"] or max(clock["day"], data["lift"]["day"])) if grown else None
             self.answer(data, payload.get("answered"), larger)
             self.write(data)
 
@@ -348,6 +403,7 @@ class Plan:
                 raise ValueError("这只已经不在单子里了，请刷新页面")
             data = copy.deepcopy(self.data)
             data["left"] = [*data["left"], symbol]
+            data["offered"]["left"] = [*data["offered"].get("left", []), symbol]     # its order may already be placed
             del data["offered"]["items"][symbol]
             data["orders"] = None           # made again without it while the market is closed
             self.write(data)
@@ -360,6 +416,7 @@ class Plan:
                    "split" if any(rescaled(x, p["seen"][k]) for k, x in ((p["symbol"], q), (p["stock"], s))) else
                    "close" if p["day"] <= done and (close_on(q, done) is None or close_on(s, done) is None) else None)
         item = {k: p[k] for k in ("symbol", "stock", "multiple", "shares", "entry", "stop", "day")}
+        item.update(pricedAt=q and q.get("pricedAt"), basis=q and q.get("basis"))
         item.update(problem=problem, kind=kind or None, base=close_on(q, done), price=q and round(q["price"], 4), late=bool(q and q["late"] or s and s["late"]),
                     gain=q and round(100*(q["price"]/p["entry"]-1), 2), action=None, due=None, line=None, lineDay=None, touched=False)
         if s and p["stop"] is None and problem not in ("split", "kind"):
@@ -384,7 +441,8 @@ class Plan:
         plan, incomplete = (observation or {}).get("plan"), (observation or {}).get("incomplete", 0)
         target, done = upcoming(clock), finished(clock)
         fresh = bool(plan and plan["target"] == target)
-        settled = fresh and (not incomplete or now >= clock["close"]+3600)
+        # Late closes and failed downloads are waited for, but not for ever.
+        settled = fresh and (not incomplete or observation.get("read", now) >= clock["close"]+3600)
         result = dict(state="setup", target=target, open=clock["open"], warning=self.warning, positions=[], orders=[], filled=[],
                       scan=dict(count=plan["count"], minimum=plan["minimum"], incomplete=0 if settled else incomplete) if fresh else None,
                       rules=dict(leverage=sprint.LEVERAGE, goal=sprint.GOAL, rounds=sprint.ROUNDS, sessions=sprint.SESSIONS,
@@ -393,6 +451,9 @@ class Plan:
             if not self.data:
                 return result
             data = copy.deepcopy(self.data)
+            for o in [*((data["orders"] or {}).get("items", [])), *((data["offered"] or {}).get("items", {}).values()), *data["open"]]:
+                if not o["add"] and not o["fund"]["symbol"]:
+                    o["fund"]["symbol"] = fund(o["symbol"])     # the search can end after the list was made
             for p in data["positions"]:
                 if p["mark"] is None and now-data["updated"] <= 900:
                     note(p, quote)          # saved before its first quote arrived
@@ -403,8 +464,11 @@ class Plan:
             closing = data["equity"] if closing is None else closing
             data["ended"] = ended = self.ending(data, quote, clock)
             session = len(sessions(data["began"], target))
-            state = sprint.state(data["start"], closing, session, data["rounds"], data["first"], data["way"])
+            state = sprint.state(data["start"], closing, session, data["rounds"], data["first"], data["way"], data["raised"] and done >= data["raised"])
             state = ended[1] if ended else "open" if state in ("goal", "floor") else state      # those two need a close
+            if state in ("floor", "over") and not data["positions"] and (closing <= data["first"]*(1-sprint.WAYS[data["way"]].ruin)
+                                                                        or data["traded"] and data["rounds"] >= sprint.ROUNDS):
+                state = "quit"          # say so now, and not only after another round was begun
 
             offered = data["offered"]
             if offered and offered["target"] != target:
@@ -430,8 +494,16 @@ class Plan:
                     data["orders"] = None
                 elif settled and not (listed and listed["revision"] == data["revision"]):
                     data["orders"] = self.offer(data, items, closing, plan, observation["strongest"], session, target, fund)
-                    data["offered"] = dict(target=target, items=dict((offered or {}).get("items", {}),
-                                                                     **{o["symbol"]: o for o in data["orders"]["items"]}))
+                    given = (offered or {}).get("items", {})
+                    for o in data["orders"]["items"]:       # orders that were placed by an earlier list may now be too large
+                        was = max((given.get(o["symbol"]) or {}).get(k) or 0 for k in ("shares", "was"))
+                        o["was"] = was if o["shares"] < .9*was else None
+                    data["offered"] = dict(target=target, items=dict(given, **{o["symbol"]: o for o in data["orders"]["items"]}), left=(offered or {}).get("left", []))
+                    adds = {o["symbol"] for o in data["orders"]["items"] if o["add"]}
+                    if adds and data["protect"]:
+                        positions = [p for p in data["positions"] if p["symbol"] in adds]
+                        data["lift"] = dict(day=target, cost={p["symbol"]: p["shares"]*p["entry"] for p in positions},
+                                            shares={p["symbol"]: p["shares"] for p in positions})
             if data != self.data:
                 try:
                     self.write(data)
@@ -449,9 +521,14 @@ class Plan:
                 status = ("recorded" if recorded else "sent" if order["floor"] is None else strategy.outcome(*q["range"], order["trigger"], order["floor"], False)
                           if q and q["day"] == target and q["range"] and not q["late"] else c["state"] if c else "unknown")
             result["orders"].append(dict(order, status=status))
-        way = sprint.WAYS[data["way"]]
-        low = sprint.bottom(data["start"], data["way"])
-        result.update(state=state, ready=ready, pending=pending, reason=None if state != "quit" else "rounds" if data["rounds"] > sprint.ROUNDS else "loss",
+        way, listed = sprint.WAYS[data["way"]], {o["symbol"] for o in (data["orders"] or {}).get("items", [])}
+        low = sprint.bottom(data["start"], data["way"], data["raised"])
+        result.update(protect=data["protect"], raised=data["raised"])
+        given, gone = data["offered"] or {}, []
+        if given and not clock["open"]:         # placed the evening before by a list that no longer holds
+            gone = [*given.get("left", []), *(s for s in given["items"] if state != "open" or data["orders"] and s not in listed)]
+        result.update(state=state, ready=ready, pending=pending, cancel=gone,
+                      reason=None if state != "quit" else "loss" if min(closing, data["start"]) <= data["first"]*(1-way.ruin) else "rounds",
                       way=data["way"], revision=data["revision"], updated=data["updated"], leverage=data["leverage"], entered=data["equity"],
                       ended=ended and ended[0],
                       typed=typed, closed=done, closing=round(closing, 2), live=round(live, 2), start=data["start"], first=data["first"],
@@ -477,10 +554,12 @@ class Plan:
             names, leverage = [(s["symbol"], s["close"], None) for s in strongest if s["symbol"] not in data["left"]], min(1., data["leverage"])
             names = names if free and session <= sprint.DAYS else []
             gains = {s["symbol"]: s["gain"] for s in strongest}
-            more = 0. if names else sprint.lift(data["start"], closing, sum(exposure.values()), data["leverage"])
+            more = 0. if names or data.get("raised") else sprint.lift(data["start"], closing, sum(exposure.values()), data["leverage"])
             if more:
                 for p, i in zip(data["positions"], items):
-                    shares = int(p["shares"]*more+.01)
+                    shares = int(p["shares"]*more+1e-9)
+                    if not shares:
+                        continue
                     result["items"].append(dict(symbol=p["symbol"], add=True, trigger=round(i["base"], 2), limit=round(i["base"], 2), floor=None, shares=shares,
                                                 cost=round(shares*i["base"], 2), loss=None, lossShare=None, gain=None, fund=dict(symbol=None, cost=0, loss=None)))
                 return result

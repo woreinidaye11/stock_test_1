@@ -96,7 +96,7 @@ def events(board, now):
 
 def scan():
     board = get_board()
-    names = market.symbols([q["symbol"] for q in board["quotes"]])
+    names = market.symbols([q["symbol"] for q in board["quotes"]], max(1, len(board["quotes"])))      # the plan may add to the list
     now = int(time.time())
     phase = market.market_clock(now)["phase"]
     readings = events(board, now)

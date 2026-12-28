@@ -73,6 +73,19 @@ After caching the daily snapshot below, run `python tools/replay_signals.py` for
 
 **次日观察** is an additional filter on the automatic list described below. It counts confirmed rebounds over the last three completed trading sessions, including separate dates for the same ticker. At least three occurrences qualify the final day's rebounds for observation. Only the following regular session can touch the signal high. The watchlist tracks qualifying names between scans. Extended quotes never trigger it. Expand the rules to review the latest completed session. Touching both levels does not reveal their order in daily data.
 
+### Buying sharp falls
+
+**急跌反弹** tracks two independent signals. If QQQ or SMH closes at or below its 5-day average with 2-day RSI below 5, the model buys TQQQ or SOXL respectively at the next regular open. It exits at the open after a close above the 5-day average or after 10 sessions. Other money is in QQQ above its 200-day average and in cash below it. The panel says what the rule holds and whether the next open changes that, without knowing the account. Choose 50%, 33% or 25% of the money for each fund, and enter a total to see amounts. The browser saves only the percentage. The budget stays on the page.
+
+| Each fund | Quarters up | Average quarter | Worst full quarter | 2026Q4 to Dec 24 | Deepest fall |
+|---|---:|---:|---:|---:|---:|
+| 50% | 51 of 66 | +7.3% | −20% | −26% | −36% |
+| 33% | 51 of 66 | +6.0% | −17% | −22% | −27% |
+| 25% | 51 of 66 | +5.4% | −16% | −20% | −25% |
+| Holding QQQ | 49 of 66 | +4.9% | −23% | −8% | −35% |
+
+From April 2010 through Dec 24, 2026, 70% of 210 historical trades made money after 0.05% per side. The model never doubled in any of 4,148 overlapping 63-session windows. Buying on ordinary days as well, with the same exit, averages +10.0% a quarter, but its worst quarter lost 55% and it fell 77% from a high. The [research note in Chinese](docs/bounce.md) covers results, limits, what changed since the first draft, and the stops, short trades and overnight trades that were turned down.
+
 ### The current round
 
 **本轮计划**, above the watchlist, turns fixed rules into orders a person can place. Choose **开始第一轮**, pick one of two ways, and enter the net liquidation value shown by the broker. Equity, share counts and prices stay in `.kantu-local/plan.json`, shared by the PC and the phone. Only ticker symbols go to the data provider. The service still has no broker connection and places no orders.
@@ -85,6 +98,7 @@ A round lasts 63 sessions, about a quarter, with up to twice the equity invested
 | 冲刺 | Buys the four largest half-year gains with the owner's money, borrows to twice the size after a 10% gain, sells all at −15% | 10% | 19% | −14% |
 
 - **冲刺** buys at the open during the first five sessions of a round. After the first close at +10% the panel lists the shares to add. After a close at a double, at −15%, or after 63 sessions, everything is sold at the next open.
+- New **冲刺** rounds can optionally raise the exit line after a recorded addition. A close back at or below starting equity then calls for an exit at the next open. In 2,336 overlapping historical windows, losses of 20% or more fell from 18.8% to 8.0%, while net doubles fell from 8.3% to 5.8%.
 - **回踩** lists the trigger, limit, stop and share count after the close. It asks for no purchase when fewer than three rebounds appeared over three sessions. It sells at the stop, after a close below EMA10, or after a double, and pauses new purchases at −10%.
 - Every listed order has to be answered before new ones appear: bought, not bought, or already sold again. That also holds after days without opening the page. Nothing new appears during a session.
 - The plan gives up after four traded rounds without a double, or once 30% (回踩) or 25% (冲刺) of the first round's money is gone.

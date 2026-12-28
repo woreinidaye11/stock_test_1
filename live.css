@@ -350,12 +350,15 @@ td button {color: var(--blue); padding: 3px 10px}
 }
 .pill.warn {background: var(--wash); color: var(--warn)}
 .pill.up {background: var(--accent); color: var(--up)}
-#round {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
+#round,#bounce {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
 #round.lost #roundHeld,#round.lost #roundOrders,#round.lost #roundTrack {opacity: .5}
-#roundLead {font-size: 14px}
+#roundLead,#bounceLead {font-size: 14px}
+.dipControls {display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; margin:8px 0 12px; color:var(--soft); font-size:13px}
+.dipControls input,.dipControls select {font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:7px; padding:6px 9px; max-width:132px}
+#bounceStress,#roundRisk {background:var(--accent); border-radius:9px; padding:9px 12px; margin:9px 0; color:var(--ink); font-size:13px}
 #round h3 {margin: 14px 0 2px; font-size: 13px; font-weight: 600; color: var(--soft)}
-#round details p {max-width: 78ch}
-#round details b {color: var(--ink)}
+#round details p,#bounce details p {max-width: 78ch}
+#round details b,#bounce details b {color: var(--ink)}
 .track {position: relative; height: 8px; margin: 14px 7px 6px; border-radius: 4px; background: var(--accent)}
 .track i {position: absolute; top: -3px; width: 2px; height: 14px; background: var(--soft)}
 #trackLift {background: var(--up)}
@@ -384,7 +387,7 @@ td button {color: var(--blue); padding: 3px 10px}
 #account #ways legend {padding: 0}
 #ways .tick {align-items: flex-start; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px}
 #ways .tick:has(:checked) {border-color: var(--blue); background: var(--accent)}
-#ways input {margin-top: 5px; accent-color: var(--blue)}
+#ways input {flex: none; margin-top: 5px; accent-color: var(--blue)}
 #heldNow {margin-top: 14px}
 .odds {margin: 8px 0; font-size: 13px; border-collapse: collapse}
 .odds th,.odds td {padding: 5px 14px 5px 0; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line)}
@@ -402,7 +405,7 @@ td button {color: var(--blue); padding: 3px 10px}
   .planRow > .rowActions {grid-column: 1 / -1; justify-content: flex-start}
 }
 @media(max-width: 540px) {
-  #round {padding: 14px}
+  #round,#bounce {padding: 14px}
   .planRow {grid-template-columns: repeat(2,minmax(0,1fr))}
   .fields {grid-template-columns: repeat(2,minmax(0,1fr))}
   dialog {padding: 18px}

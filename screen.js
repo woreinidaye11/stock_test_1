@@ -124,6 +124,67 @@
     }
   }
 
+  const share = $('dipShare'), budget = $('dipBudget');
+  try {
+    const saved = localStorage.getItem('kantu-dip-denominator');
+    if (['2','3','4'].includes(saved)) share.value = saved;
+  } catch {}
+  share.onchange = () => {
+    try { localStorage.setItem('kantu-dip-denominator',share.value); } catch {}
+    renderBounce(data?.bounce);
+  };
+  budget.oninput = () => renderBounce(data?.bounce);
+
+  // What the rule holds, not what the owner holds. The amounts typed here stay in the page.
+  function renderBounce(info) {
+    $('bounce').hidden = !info?.rows?.length || !info.idle;
+    if ($('bounce').hidden) return;
+    const {rows, idle} = info, day = value => value.slice(5).replace('-','/'), last = rows.map(r=>r.day).concat(idle.day).sort()[0];
+    const when = value => board?.clock.open && board.clock.day===value ? '今天开盘' : `美东 ${day(value)} 开盘`;
+    const divisor = Number(share.value), input = budget.validity.valid && budget.valueAsNumber>0 ? budget.valueAsNumber : 0;
+    const dollars = x => x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+    const part = n => Math.round(100*n/divisor)+'%'+(input ? `（${dollars(input*n/divisor)}）` : '');
+    const active = rows.filter(r=>r.action==='buy' || r.action==='hold');
+    const left = divisor-active.length;
+    const next = [...active.map(r=>r.fund+' '+part(1)), ...(left ? [(idle.hold?'QQQ ':'现金 ')+part(left)] : [])].join('，');
+    const change = rows.some(r=>['buy','sell'].includes(r.action)) || (left>0 && idle.before!==idle.hold);
+    const old = !board || offline || rows.length!==2 || !valid(idle.average) || idle.day!==last ||
+      rows.some(r=>r.day!==last || (board.clock.open ? r.next!==board.clock.day : r.day!==board.clock.day));
+    text('bounceDay',`按美东 ${day(last)} 收盘`);
+    text('bounceState', old ? '等收盘价' : change ? '要换仓' : '不用动');
+    $('bounceState').className = 'pill'+(old || change ? ' warn' : ' match');
+    text('bounceLead', old ? '等待 QQQ 和 SMH 同一交易日的确认收盘价，暂不显示换仓计划。' :
+      change ? `模型计划在${when(rows[0].next)}调为 ${next}。` : `模型配置为 ${next}。${when(rows[0].next)}无需换仓。`);
+    const worst = {2:36,3:27,4:25};
+    const risk = .05*(active.length*3+(idle.hold?left:0))/divisor;
+    text('bounceStress', !budget.validity.valid ? '请填 1 到 10 亿之间的美元数，或者留空。' :
+      `按每只 ${Math.round(100/divisor)}% 来做，整个账户 2010 年以来从高点最多跌过 ${worst[divisor]}%${input ? `（现在约合 ${dollars(input*worst[divisor]/100)}）` : ''}。`+(old ? '' : risk ?
+        `上面这样拿，QQQ 和 SMH 一天都跌 5% 的话，整个账户大约亏 ${fmt(risk*100)}%${input ? `（${dollars(risk*input)}）` : ''}。` : change ? '换完全是现金。' : '现在全是现金。'));
+    if (old) { $('bounceRows').replaceChildren(); return; }
+    const row = (title, note, cells) => {
+      const box = element('div','','planRow'), name = element('div','');
+      name.append(element('b',title), element('small',note));
+      box.append(name);
+      for (const [label, value, extra, wide] of cells) {
+        const cell = element('div','',wide||'');
+        cell.append(element('small',label), element('span',value));
+        if (extra) cell.append(element('small',extra));
+        box.append(cell);
+      }
+      return box;
+    };
+    const line = r => valid(r.buyAt) ? [`${r.index} 收盘在这里或更低才买`, fmt(r.buyAt), (r.fall<0 ? `比上次收盘低 ${(-r.fall).toFixed(1)}%。` : '')+'不是挂单价'] :
+      valid(r.sellAbove) ? [`${r.index} 收盘高过这里就卖`, fmt(r.sellAbove), '次日开盘卖。不是挂单价'] :
+      r.action==='wait' ? ['下次收盘', '跌多少都不买', '刚大涨过，跌再多两日 RSI 也到不了 5'] : ['为什么卖', r.held>=10 ? '拿满 10 天' : '回到 5 日均线上方'];
+    $('bounceRows').replaceChildren(...rows.map(r => row(r.fund, '看 '+r.index, [
+      [r.index+' 收盘', fmt(r.close)], ['两日 RSI', fmt(r.rsi), '低于 5 才买'], line(r),
+      ['模型计划', {wait:r.sold ? `等待。模型在 ${day(r.sold)} 开盘已经卖出。按模型买的，IBKR 里还有就在下一个开盘卖` : '等待',
+        buy:`${when(r.next)}买入 ${r.fund}，计划比例 ${part(1)}`, hold:`持有。到 ${day(r.day)} 收盘共 ${r.held} 天，最多 10 天。当时没买的，没有新的买入信号`,
+        sell:board.clock.open ? `模型计划在今天开盘卖出 ${r.fund}。在 IBKR 核对，还没卖就现在卖` : `${when(r.next)}卖出 ${r.fund}`}[r.action], '', 'say']
+    ])), row('闲钱', '看 QQQ', [['QQQ 收盘', fmt(idle.close)], ['200 日均线', fmt(idle.average)],
+      ['离均线', pct(100*(idle.close/idle.average-1))], ['放在哪', !left ? '模型满仓，没有闲钱' : (idle.hold?'QQQ ':'现金 ')+part(left), '', 'say']]));
+  }
+
   function renderNight() {
     const box = $('nightChips'), s = !offline && board?.night?.sector;
     box.hidden = !s;
@@ -149,12 +210,20 @@
       const info = element('div','');
       const label = code==='SOXL'?' +3×':' −3×';
       const trend = r?.side==='short'?'偏空 · 反弹失败':r?.side==='long'?'偏多 · 回踩回升':'自身无信号';
-      info.append(element('b',code+label),element('strong',fmt(r?.price)+'　'+pct(r?.change),direction(r?.change)));
-      const source = quote ? '自选' : '扫描回看 '+(last?.day || '');
-      info.append(element('small',r ? source+' · '+(r.confirmed?'收盘':'暂估')+' · '+trend+' · 美东 '+etSeconds.format(r.asOf*1000) : '等待有效报价'));
+      const live = !offline && board?.quotes.find(q=>q.symbol===code);
+      const outer = live?.outer;
+      const direct = outer && !live.error && outer.phase===board.clock.phase && !outer.late &&
+        outer.asOf<=board.now && board.now-outer.asOf<=120 && valid(outer.price) && valid(outer.change);
+      const main = direct ? outer : r;
+      const phase = direct ? sessions[outer.phase] : !quote ? '回看' : r.confirmed ? '收盘' : '常规';
+      info.append(element('b',code+label),element('strong',main ? phase+' '+fmt(main.price)+'　'+pct(main.change) : '—',direction(main?.change)));
+      if (direct) info.append(element('small','美东 '+etSeconds.format(outer.asOf*1000)+' · 常规收盘 '+fmt(outer.ref ?? live.price)));
+      if (r) info.append(element('small',(r.day || last?.day || '')+' 日线 · '+(r.confirmed?'收盘':'暂估')+' · '+trend+
+        (direct?'':' · 美东 '+etSeconds.format(r.asOf*1000))));
+      if (!main) info.append(element('small','等待有效报价'));
+      if (outer && !direct) info.append(element('small',sessions[outer.phase]+'最近报价 '+fmt(outer.price)+' · 美东 '+etSeconds.format(outer.asOf*1000)+' · 暂不作为现价','warn'));
       const guess = !offline && board?.night?.sector?.implied[code];
-      if (r?.outer) info.append(element('small',sessions[r.outer.phase]+' '+fmt(r.outer.price)+'　'+pct(r.outer.change)+' · '+etSeconds.format(r.outer.asOf*1000)+(r.outer.late?' · 滞后':'')));
-      if (r && valid(guess) && r.outer?.phase!=='night' && r.day===board.clock.day)
+      if (r && valid(guess) && !direct && r.day===board.clock.day)
         info.append(element('small','隔夜按 SOXX 推算约 '+fmt(r.price*(1+guess/100))+'　'+pct(guess)+' · 不是成交价','guess'));
       const btn = element('button',names.has(code)?'查看':'加入自选');
       btn.dataset.code = code;
@@ -192,6 +261,7 @@
   function render() {
     const last = data?.latest;
     showPlan(last);
+    renderBounce(data?.bounce);
     const names = new Set(board?.quotes.map(q=>q.symbol));
     renderMarket(last,names);
     const group = last?.themes?.find(g=>g.name===theme);
@@ -362,7 +432,10 @@
     finally { e.target.disabled=false; }
   };
   document.addEventListener('watchchange',render);
-  document.addEventListener('boardrender',()=>renderFunds(data?.latest,new Set(board.quotes.map(q=>q.symbol))));
+  document.addEventListener('boardrender',()=>{
+    renderFunds(data?.latest,new Set(board.quotes.map(q=>q.symbol)));
+    renderBounce(data?.bounce);
+  });
   document.addEventListener('kantu:screen',update);
   document.addEventListener('kantu:progress',e=>{
     if (data?.busy && valid(e.detail?.progress)) {

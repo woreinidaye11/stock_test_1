@@ -1,6 +1,7 @@
 """Replay both ways of playing a round on the lists the dashboard would have made, quarter by quarter.
 
     python tools/ways_study.py --full DIR --small DIR [--fetch]
+    python tools/ways_study.py --full DIR --small DIR --sizing
 
 Both folders hold one CSV per stock. --full is the data folder of the complete snapshot. It only has stocks
 worth $2 billion or more today: those that were hot and then collapsed are missing, and without them every
@@ -124,7 +125,7 @@ class Market:
         pool = []
         for name in sorted(self.lists[universe.quarter(self.dates[i+1])]):
             p = self.prices[name]
-            if (i in p and i+1 in p and i-HALF_YEAR in p and p[i][1] >= 5 and self.first[name] <= self.dates[i]
+            if (i in p and i-HALF_YEAR in p and p[i][1] >= 5 and self.first[name] <= self.dates[i]
                     and statistics.mean(p[j][2] for j in range(i-19, i+1) if j in p) >= sprint.MOVES):
                 pool.append(name)
         if seed is None:
@@ -132,26 +133,28 @@ class Market:
         random.Random(f"{universe.quarter(self.dates[i+1])}{seed}").shuffle(pool)
         return pool
 
-    def round(self, i, seed=None, drift=0., start=1., leverage=sprint.LEVERAGE, short=False):
+    def round(self, i, seed=None, drift=0., start=1., leverage=sprint.LEVERAGE, short=False, *, protect=False, names=None):
         """One round of "strong", bought at the open of session i+1 with own money, enlarged once after the gain.
 
         Returns (doubled, end value, session it ended, daily moves, whether the floor was hit). drift is taken off
         every daily move. short sells the weakest names instead, by the same rule in the mirror.
         """
         slots, side = sprint.WAYS["strong"].slots, -1 if short else 1
-        names = self.ranked(i, seed, short)[:slots]
+        # Freeze the choices at the signal close. A missing open leaves cash, never the fifth-ranked stock.
+        chosen = self.ranked(i, seed, short)[:slots] if names is None else names
+        names = [n for n in chosen if i+1 in self.prices[n]]
         shares, price = {}, {n: self.prices[n][i+1][0] for n in names}
         cash = start
         for name in names:
             shares[name] = side*start/slots/price[name]
             cash -= side*start/slots+start/slots*FEE
         moves, state, more, lifted = [], "open", 0., False
-        for j in range(i+1, min(i+1+sprint.SESSIONS, len(self.dates))):
+        for j in range(i+1, min(i+2+sprint.SESSIONS, len(self.dates))):
             bars = {n: self.prices[n].get(j) for n in names}
             if j > i+1:
                 opening = {n: price[n]*(bars[n][0]/before[n]*(1-.3*drift) if bars[n] else 1) for n in names}
                 worth = sum(shares[n]*opening[n] for n in names)
-                if state != "open":
+                if state != "open" or j > i+sprint.SESSIONS:
                     return state == "goal", max(0., cash+worth-abs(worth)*FEE), j, moves, state == "floor"
                 if more:
                     cash -= worth*more+abs(worth)*more*FEE
@@ -167,7 +170,7 @@ class Market:
             worth = sum(shares[n]*price[n] for n in names)
             value = cash+worth
             cash -= max(0., abs(worth)-value)*INTEREST/252
-            state = sprint.state(start, value, way="strong")
+            state = sprint.state(start, value, way="strong", raised=protect and lifted)
             if state == "open" and not lifted:
                 more = sprint.lift(start, value, abs(worth), leverage)
                 lifted = more > 0
@@ -264,9 +267,40 @@ def holding(folder, dates):
     return dict(round_ends=spread(after(sprint.SESSIONS, 1)), year_ends=spread(after(4*sprint.SESSIONS, 3)), best_round=round(max(after(sprint.SESSIONS, 1)), 4))
 
 
-def run(full, small=None):
+def sizing(stocks, dates):
+    """Compare identical starts. Report proceeds at the next open separately from a target touched at a close."""
+    board = Market(stocks, dates)
+    slots = sprint.WAYS["strong"].slots
+    variants = {"own": (1., False), "one_and_half": (1.5, False),
+                "two": (2., False), "two_exit_at_start_after_lift": (2., True)}
+    trials = {k: [] for k in variants}
+    for i in range(HISTORY, len(dates)-sprint.SESSIONS-1):
+        picks = board.ranked(i)[:slots]
+        for key, (leverage, protect) in variants.items():
+            hit, value, _, _, floor = board.round(i, leverage=leverage, protect=protect, names=picks)
+            trials[key].append((dates[i+1], hit, value-1, floor))
+
+    def report(rows):
+        if not rows:
+            return None
+        returns = [r[2] for r in rows]
+        return dict(n=len(rows), hit=round(statistics.mean(r[1] for r in rows), 5),
+                    doubled=round(statistics.mean(x >= sprint.GOAL for x in returns), 5),
+                    down20=round(statistics.mean(x <= -.2 for x in returns), 5),
+                    positive=round(statistics.mean(x > 0 for x in returns), 5),
+                    median=round(statistics.median(returns), 5), worst=round(min(returns), 5))
+
+    # Split by the first session, as in the main table.
+    return {k: dict(all=report(v), before_2024=report([r for r in v if r[0] < sprint_study.SPLIT]),
+                    since_2024=report([r for r in v if r[0] >= sprint_study.SPLIT]),
+                    nonoverlap=report(v[::sprint.SESSIONS+1])) for k, v in trials.items()}
+
+
+def run(full, small=None, compare=False):
     stocks = read([full, *([small] if small else [])])
     dates = [r[0] for r in backtest.history(full/"QQQ.csv") if r[0] >= backtest.START]
+    if compare:
+        return dict(first=dates[0], last=dates[-1], stocks=len(stocks), sizing=sizing(stocks, dates))
     tasks = [("round", None, 2.), ("round", "no drift", 2.), ("attempt", None, 2.), ("attempt", "no drift", 2.), ("round", None, 1.5), ("round", None, 1.), ("round", "short", 2.),
              *(("round", seed, 2.) for seed in range(12))]
     with ProcessPoolExecutor(7, initializer=setup, initargs=(stocks, dates)) as pool:
@@ -286,9 +320,10 @@ if __name__ == "__main__":
     parser.add_argument("--full", type=Path, required=True, metavar="DIR", help="data folder of the complete snapshot")
     parser.add_argument("--small", type=Path, metavar="DIR", help="folder with today's smaller technology stocks")
     parser.add_argument("--fetch", action="store_true", help="download those first")
+    parser.add_argument("--sizing", action="store_true", help="compare leverage and one exit rule on the same starts")
     args = parser.parse_args()
     if args.fetch:
         if not args.small:
             parser.error("--fetch needs --small DIR")
         fetch(args.small, {p.stem for p in args.full.glob("*.csv")})
-    print(json.dumps(run(args.full, args.small), indent=2, allow_nan=False))
+    print(json.dumps(run(args.full, args.small, args.sizing), indent=2, allow_nan=False))

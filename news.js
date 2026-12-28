@@ -50,10 +50,11 @@
     const names = chips.signals.map(s=>s.symbol+(s.side==='long'?' 偏多':' 偏空'));
     if (names.length)
       out.push(info.closeDay.slice(5)+' 日线 · '+names.join('、')+(chips.focus?'，对应观察 '+chips.focus:'，方向冲突')+'。');
-    const actions = {wait:'未触发', buy:'触发入场', hold:'模型持有', sell:'触发退出'};
+    const open = info.phase==='regular' ? '今天开盘' : '下一个开盘';
+    const actions = {wait:'等', buy:open+'买', hold:'拿着', sell:open+'卖'};
     for (const r of info.bounce || []) {
-      const threshold = r.action==='wait' && valid(r.buyAt) ? '（看 '+r.index+' 下次收盘，参考线 '+fmt(r.buyAt)+'）' : '';
-      out.push(r.day.slice(5)+' 收盘 '+r.index+' RSI(2) '+r.rsi+'，'+r.fund+' 反弹规则'+actions[r.action]+threshold+'。');
+      const level = r.action==='wait' && valid(r.buyAt) ? '，'+r.index+' 收盘到 '+fmt(r.buyAt)+' 才买' : '';
+      out.push(r.day.slice(5)+' 收盘 · 急跌反弹 '+r.fund+' '+actions[r.action]+level+'。');
     }
     if (!out.length) out.push('暂未取得已确认的半导体方向或反弹信号。');
     return out.join(' ')+' 新闻和盘中价格不改写收盘信号。';

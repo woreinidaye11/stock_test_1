@@ -1,11 +1,14 @@
 """Batched daily pullback screen, independent of the faster intraday watchlist."""
+from collections import Counter
 from datetime import date
 import json
 import logging
+import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import bounce
 import market
 import setups
 import strategy
@@ -14,9 +17,12 @@ from universe import Universe
 from updates import Updates
 
 
+SHORT = "日线不足 131 根"       # a young stock, which no second try can change
+
+
 def summarize(symbol, bars, stamp):
     if len(bars) < 131:
-        raise market.FeedError("日线不足 131 根")
+        raise market.FeedError(SHORT)
     s = today.study(bars)
     i = len(bars)-1
     p = today.pullback(s, i)
@@ -43,8 +49,8 @@ class Screener:
         self.lock = threading.Lock()
         self.wake = threading.Event()
         self.history = {}
-        self.latest = None
-        self.progress = self.due = self.started = 0
+        self.latest = self.bounce = None        # bounce: the rule of tools/bounce.py, read apart from the list
+        self.progress = self.due = self.started = self.again = 0
         self.busy = False
         self.warning = ""
         if path.exists():
@@ -52,12 +58,15 @@ class Screener:
                 self.latest = json.loads(path.read_bytes())
                 clock = market.market_clock(time.time())
                 self.latest["strategy"]["strongest"]        # results of an older version are not reused
+                self.bounce = self.latest["bounce"]
                 if ("themes" in self.latest and not self.latest["strategy"]["incomplete"]
                         and clock["phase"] == self.latest.get("phase") == "closed"
                         and self.latest["day"] == clock["day"]):
                     self.due = clock["boundary"] + 60
+                if self.fresh(clock):
+                    self.again = math.inf
             except (KeyError, ValueError, OSError, TypeError, AttributeError):
-                self.latest = None
+                self.latest = self.bounce = None
 
     def read(self, name, clock):
         day = clock["day"]
@@ -111,6 +120,63 @@ class Screener:
         self.history[name] = (day, bars, int(time.time()), stamp)
         return bars, stamp
 
+    def dips(self, clock, before):
+        """The rule of tools/bounce.py after the last confirmed close. Without fresh data an index keeps its last, dated result."""
+        day, result, read = clock["day"], {k: v for k, v in (before or {}).items() if k in ("rows", "idle")}, {}
+        rows, waiting = {r["index"]: r for r in result.get("rows", [])}, result.get("idle")
+        for index in bounce.PAIRS:
+            time.sleep(.3)
+            try:
+                prior = self.history.get(index)
+                read[index] = self.daily(index, day, prior[1] if prior and prior[0] == day else None)
+            except market.RateLimited:
+                raise
+            except Exception as exc:            # whatever is wrong with one answer must not cost the other
+                logging.warning("%s: %s", index, exc if isinstance(exc, market.FeedError) else repr(exc))
+        # The source sometimes leaves a session empty, which would shift the rule by a day. At least half of all
+        # histories read for this day have to agree that there was one.
+        recent = [sorted(bars)[-40:] for newest, bars, *_ in list(self.history.values()) if newest == day]
+        held = Counter(d for days in recent for d in days)
+        for index, (bars, stamp) in read.items():
+            fund = bounce.PAIRS[index]
+            days = [d for d in sorted(bars) if d < day or not clock["open"] and stamp >= clock["close"]]
+            if len(days) < 31 or index in rows and days[-1] < rows[index]["day"]:
+                continue
+            lost = sorted(d for d, n in held.items() if 2*n >= len(recent) and days[-30] < d <= max(days[-1], strategy.previous(day)) and d not in bars)
+            if lost:
+                logging.warning("%s: no bar for %s", index, ", ".join(lost))
+                continue
+            closes = [bars[d][4] for d in days]
+            rows[index] = dict(bounce.state(days, closes), index=index, fund=fund, next=str(today.after(date.fromisoformat(days[-1]))))
+            if index == bounce.IDLE:
+                waiting = bounce.idle(days, closes)
+        return dict(rows=[rows[i] for i in bounce.PAIRS if i in rows], idle=waiting)
+
+    def fresh(self, clock):
+        """Do both index funds have the last close that counts now?"""
+        rows = (self.bounce or {}).get("rows", [])
+        return {r["index"] for r in rows if r["next" if clock["open"] else "day"] == clock["day"]} == set(bounce.PAIRS)
+
+    def renew(self):
+        """Read the two index funds. The list can fail without them, they can fail without the list, and each is tried again by itself."""
+        clock = market.market_clock(time.time())
+        try:
+            found = self.dips(clock, self.bounce)
+        except market.RateLimited:
+            logging.warning("Waiting for the two ETF closes after rate limiting")
+            found = self.bounce
+        with self.lock:
+            self.bounce = found
+            self.again = math.inf if self.fresh(clock) else time.time()+900
+            if self.latest:
+                self.latest = dict(self.latest, bounce=found)
+                self.save(self.latest)
+
+    def save(self, result):
+        temp = self.path.with_suffix(".tmp")
+        temp.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+        temp.replace(self.path)
+
     def request(self):
         with self.lock:
             if self.busy or time.time()-self.started < 180:
@@ -127,7 +193,7 @@ class Screener:
             stocks, chosen = len(self.stocks()), self.universe.data
             return dict(total=stocks, scanTotal=stocks+len(setups.FUNDS),
                         list=dict(quarter=chosen["quarter"], size=len(chosen["names"]), added=len(chosen["added"]), dropped=len(chosen["dropped"])),
-                        busy=self.busy, progress=self.progress, latest=self.latest,
+                        busy=self.busy, progress=self.progress, latest=self.latest, bounce=self.bounce,
                         chips=setups.chip_context((self.latest or {}).get("funds", [])),
                         due=int(self.due), retry=int(self.started+180), warning=self.warning)
 
@@ -181,6 +247,12 @@ class Screener:
                     high=item["high"], low=item["low"], state=state)
 
     def batch(self):
+        try:
+            self.scan()
+        finally:
+            self.renew()
+
+    def scan(self):
         with self.lock:
             self.busy, self.started, self.progress = True, int(time.time()), 0
             self.warning = ""
@@ -212,6 +284,15 @@ class Screener:
                             raise market.FeedError("连续读取失败，暂停扫描") from exc
                 self.progress = i + len(chunk)
                 self.updates.publish("progress")
+        for name in [n for n, why in missed.items() if n in listed and why != SHORT]:      # one failed download must not cost a place
+            time.sleep(.65)
+            try:
+                rows.append(self.read(name, clock))
+                del missed[name]
+            except market.RateLimited:
+                break               # what was read so far is enough
+            except Exception as exc:
+                missed[name] = str(exc) if isinstance(exc, market.FeedError) else "数据异常"
         if len(rows) < .8 * len(stocks):
             raise market.FeedError(f"仅 {len(rows)} 只有效，未达到 80% 覆盖率")
         rows.sort(key=lambda r: ({"look": 0, "soon": 1, None: 2}[r["signal"]], -r["gain"]))
@@ -222,7 +303,8 @@ class Screener:
                 self.due = end + 2
             return
         chosen = [r for r in rows if r["symbol"] in listed]
-        observation = dict(strategy.evaluate(chosen, clock), strongest=strategy.strongest(chosen, clock))
+        observation = dict(strategy.evaluate(chosen, clock), strongest=strategy.strongest(chosen, clock), read=end)
+        observation["incomplete"] += sum(n in listed and why != SHORT for n, why in missed.items())
         for row in rows + funds:
             row.pop("_recent", None)
         for row in rows + funds:
@@ -233,7 +315,7 @@ class Screener:
                 history = self.history[name][1]
                 self.journal.safely(self.journal.days, name, [history[d] for d in sorted(history)[-8:]],
                                     {day: row["side"]})
-        result = dict(day=day, started=self.started, finished=end, rows=rows, phase=clock["phase"],
+        result = dict(day=day, started=self.started, finished=end, rows=rows, phase=clock["phase"], bounce=self.bounce,
                       missing=missed, provisional=clock["open"], strategy=observation,
                       funds=funds, themes=setups.ranking([r for r in rows if r["symbol"] in today.NAMES]))
         with self.lock:
@@ -241,15 +323,20 @@ class Screener:
             self.due = clock["boundary"]+60
             if clock["phase"] != "closed" or (observation["incomplete"] and end < clock["close"]+3600):
                 self.due = min(self.due, self.started+900)
-        temp = self.path.with_suffix(".tmp")
-        temp.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding="utf-8")
-        temp.replace(self.path)
+        self.save(result)
 
     def run(self):
         while True:
             self.wake.wait(max(0, min(self.due-time.time(), 30)))
             self.wake.clear()
             if self.due > time.time():
+                if self.again <= time.time():
+                    try:
+                        self.renew()
+                    except Exception:
+                        logging.exception("Could not renew the two ETF closes")
+                        self.again = time.time()+900
+                    self.updates.publish("screen")
                 continue
             try:
                 self.batch()

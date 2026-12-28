@@ -144,8 +144,8 @@ def context(watch, screen):
                 q = max(usable, key=lambda x: x["asOf"])
                 prices[name] = {k: q[k] for k in ("asOf", "price", "change")}
     with screen.lock:
-        model = (screen.latest or {}).get("bounce")
-        rows = [r for r in model["rows"] if r.get("day") == clock["day"] and not clock["open"]] if model else None
+        model = screen.bounce
+        rows = [r for r in model["rows"] if (r.get("next") if clock["open"] else r.get("day")) == clock["day"]] if model else None
     return dict(now=now, phase=phase, day=market.phase_day(clock, phase), prices=prices,
                 closeDay=clock["day"], chips=setups.chip_context(funds), bounce=rows)
 

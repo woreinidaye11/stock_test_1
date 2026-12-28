@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import claude_alerts as alerts
 import market
+import today
 from test_live import at
 
 
@@ -35,6 +36,14 @@ class AlertsTests(unittest.TestCase):
         self.assertEqual([m["event"] for m in alerts.events(board, self.now)], ["hit"])
         board["observation"] = None
         self.assertEqual(alerts.events(board, self.now), [])
+
+    def test_a_list_enlarged_by_the_plan_is_watched_as_a_whole(self):
+        names = [n for n in today.NAMES if n != "SOXL"][:27]
+        board = snapshot(self.now)
+        board["quotes"] += [dict(board["quotes"][0], symbol=n) for n in names]
+        with patch.object(alerts, "get_board", side_effect=lambda name="": dict(board, selected=name or "SOXL")), patch("time.time", return_value=self.now):
+            info, _ = alerts.scan()
+        self.assertEqual(info["symbols"], 28)
 
     @momentum_on
     def test_regular_events_are_filtered_and_minimal(self):

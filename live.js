@@ -371,7 +371,7 @@ function renderDetail() {
     const names = {strong:'强度',trend:'均线',liquid:'量价',touch:'回踩位置',rebound:'回升'};
     const reset = '这只 ETF 每天重置，不要长期拿。';
     text('behind', !stock.failed ? (stock.symbol ? `它跟踪 ${stock.symbol}，买卖看正股。` : '')+reset : stock.failed.length ?
-      `按 ${stock.day.slice(5).replace('-','/')} 日线，${stock.symbol} 没有买入信号（没过：${stock.failed.map(k=>names[k]).join('、')}），所以 ${d.symbol} 也不买。${reset}` :
+      `按「回踩」的条件，${stock.day.slice(5).replace('-','/')} 收盘后 ${stock.symbol} 没有买入信号（没过：${stock.failed.map(k=>names[k]).join('、')}）。${reset}` :
       `按 ${stock.day.slice(5).replace('-','/')} 日线，${stock.symbol} 符合回踩条件。${reset}`);
     $('behind').className = stock.failed?.length ? 'warn' : '';
   }

@@ -171,9 +171,10 @@ class ServiceTests(unittest.TestCase):
     def test_incomplete_scan_never_replaces_previous(self):
         self.screen.latest = {"day":"previous"}
         self.screen.read = Mock(side_effect=market.FeedError("offline"))
-        with self.assertRaises(market.FeedError):
-            self.screen.batch()
-        self.assertEqual(self.screen.latest, {"day":"previous"})
+        with patch.object(market, "fetch", side_effect=market.FeedError("offline")), self.assertLogs(level="WARNING"):
+            with self.assertRaises(market.FeedError):
+                self.screen.batch()
+        self.assertEqual(self.screen.latest["day"], "previous")
 
     def test_local_server(self):
         with server.ThreadingHTTPServer((server.HOST,0),server.Handler) as httpd:

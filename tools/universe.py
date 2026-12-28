@@ -4,8 +4,9 @@ The rule: technology stocks that trade at least $50 million a day, by the public
 A quarter's list is made on the evening before its first session. A public symbol directory also names the
 2x funds on each stock, and the most traded one is kept. Everything is saved in .kantu-local/names.json.
 """
-from collections import defaultdict
+from collections import Counter, defaultdict
 import csv
+import http.client
 import io
 import json
 import logging
@@ -24,7 +25,6 @@ SECTOR = "Technology"
 TURNOVER = 5e7      # dollars a day, averaged over 63 sessions
 FEWEST = 100        # a shorter list means that the file is damaged
 THIN = 1e6          # a fund that trades less than this is not suggested
-TRIES = 3           # passes over the funds that could not be read
 SCAN = 240          # seconds a scan of the whole list may take
 
 
@@ -37,7 +37,10 @@ def read(url):
         with open(url, encoding="utf-8-sig") as f:
             return f.read()
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r:
-        return r.read(5_000_000).decode("utf-8-sig")
+        data, size = r.read(5_000_000), r.headers.get("Content-Length")
+    if size and len(data) < min(int(size), 5_000_000):
+        raise OSError("the download was cut off")
+    return data.decode("utf-8-sig")
 
 
 def choose(text):
@@ -51,8 +54,11 @@ def choose(text):
 
 def doubles(text, names):
     """The 2x long funds on each stock, going by the full names in the symbol directory."""
+    lines = text.splitlines()
+    if not lines or not lines[-1].startswith("File Creation Time"):
+        raise ValueError("the symbol directory is not complete")
     funds = defaultdict(list)
-    for line in text.splitlines()[1:]:
+    for line in lines[1:]:
         x = line.split("|")
         if len(x) > 7 and x[5] == "Y" and x[7] == "N":      # a fund, and not a test entry
             fund = market.leveraged(dict(instrumentType="ETF", longName=x[2]))
@@ -66,6 +72,7 @@ class Universe:
     def __init__(self, path=None):
         self.path = path
         self.made = threading.Event()
+        self.answers, self.tries, self.asked = {}, Counter(), None      # fund -> dollars a day, while a search for one quarter goes on
         self.data = dict(quarter=None, made=None, names=list(today.NAMES), added=[], dropped=[], funds=None)
         if path and path.exists():
             try:
@@ -94,39 +101,46 @@ class Universe:
         try:
             names = choose(read(STOCKS))
             old = set(self.data["names"])
-            self.save(dict(quarter=now, made=session, names=names, funds=None,
+            self.save(dict(quarter=now, made=session, names=names, funds=self.data["funds"],        # the old ones until the new search ends
                            added=sorted(set(names)-old), dropped=sorted(old-set(names))))
-        except (OSError, ValueError, KeyError, TypeError) as exc:
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as exc:
             logging.warning("The stock list was not renewed: %s", exc)
             return False
         self.made.set()
         return True
 
     def find_funds(self, pause=.5):
-        """Once per list: the most traded 2x fund on each stock. Some hundred slow requests, in the background."""
-        if not self.path or self.data["quarter"] is None or (self.data["funds"] is not None and self.data.get("tries") == TRIES):
+        """Once per list: the most traded 2x fund on each stock. Some hundred slow requests, in the background.
+
+        The result is only saved when every fund was read. After an interruption the next run goes on from there.
+        A fund without a usable history is left out after three runs, so that it does not hold up the others.
+        """
+        if not self.path or self.data["quarter"] is None or self.data["funds"] is not None and self.data.get("searched") == self.data["quarter"]:
             return
-        data = self.data
-        best = {}
-        left = [(stock, fund) for stock, funds in doubles(read(SYMBOLS), self.names).items() for fund in funds]
-        for _ in range(TRIES):              # one dropped connection must not hide the largest fund
-            failed = []
-            for stock, fund in left:
-                time.sleep(pause)
-                try:
-                    volume = mean(b[4]*b[5] for b in market.candles(market.fetch(fund, "1d", "1mo")))
-                except (market.RateLimited, market.UnknownSymbol) as exc:
-                    if isinstance(exc, market.RateLimited):
-                        raise
-                    continue
-                except (market.FeedError, KeyError, ValueError):
-                    failed.append((stock, fund))
-                    continue
-                if volume >= max(THIN, best.get(stock, ("", 0))[1]):
-                    best[stock] = fund, round(volume)
-            left = failed
+        data, funds = self.data, doubles(read(SYMBOLS), self.names)
+        if self.asked != data["quarter"]:
+            self.answers, self.tries, self.asked = {}, Counter(), data["quarter"]
+        failed = []
+        for fund in dict.fromkeys(f for group in funds.values() for f in group if f not in self.answers):
+            time.sleep(pause)
+            try:
+                self.answers[fund] = mean(b[4]*b[5] for b in market.candles(market.fetch(fund, "1d", "1mo")))
+            except market.UnknownSymbol:
+                self.answers[fund] = 0
+            except market.RateLimited:
+                raise
+            except (market.FeedError, KeyError, ValueError, IndexError, TypeError):
+                failed.append(fund)
+        if failed:
+            market.fetch("QQQ", "1d", "5d")         # raises when it is the source that fails, and then nothing counts
+            self.tries.update(failed)
+            self.answers.update({f: 0 for f in failed if self.tries[f] >= 3})
+            if left := [f for f in failed if f not in self.answers]:
+                raise market.FeedError(f"{len(left)} funds could not be read")
+        best = {stock: max(group, key=self.answers.get) for stock, group in funds.items()}
         if self.data is data:
-            self.save(dict(data, funds={stock: fund for stock, (fund, _) in sorted(best.items())}, tries=TRIES))
+            self.save(dict(data, funds={s: f for s, f in sorted(best.items()) if self.answers[f] >= THIN}, searched=data["quarter"]))
+            self.answers = {}
 
     def fund(self, stock):
         return (self.data["funds"] or {}).get(stock)

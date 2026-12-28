@@ -90,7 +90,8 @@ class AnalysisTests(unittest.TestCase):
                 patch("time.time", return_value=CLOSE+6*3600):
             screen = screener.Screener(Path(folder)/"screen.json")
             screen.read = read
-            screen.batch()
+            with patch.object(screen, "dips", return_value=None):
+                screen.batch()
             last = screen.latest
             self.assertEqual(len(last["funds"]), 2)
             self.assertEqual(last["strategy"]["plan"]["count"], 1)

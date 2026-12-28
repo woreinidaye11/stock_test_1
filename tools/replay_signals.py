@@ -81,7 +81,8 @@ def main():
     if args.sip_date and not overnight.enabled():
         parser.error("Alpaca market-data credentials unavailable. Omit --sip-date for Yahoo Finance.")
     watch = LOCAL/"watchlist.json"
-    names = market.symbols(args.symbols or (json.loads(watch.read_bytes()) if watch.exists() else market.DEFAULT))
+    names = args.symbols or (json.loads(watch.read_bytes()) if watch.exists() else market.DEFAULT)
+    names = market.symbols(names, max(1, len(names)))
     args.db.parent.mkdir(parents=True, exist_ok=True)
     book = Journal(args.db)
     info = {}

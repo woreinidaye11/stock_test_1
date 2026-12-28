@@ -170,6 +170,12 @@ class NightQuotes:
             # Keep the last observed price per minute. Missing minutes remain empty.
             self.points[name][row["asOf"]//60] = (row["asOf"], row["price"])
 
+    def last(self, name, clock):
+        """The newest trade of the night before the coming session, however old, also during the pre-market."""
+        with self.lock:
+            q = self.quotes.get(name)
+        return q if q and q["day"] == market.phase_day(clock, "night") else None
+
     def snapshot(self, names, selected, clock, now):
         if clock["phase"] != "night":
             return None

@@ -95,18 +95,103 @@ class UniverseTests(unittest.TestCase):
         def fetch(symbol, *_):
             asked.append(symbol)
             if symbol == "MULL" and asked.count("MULL") < 3:
-                raise market.FeedError("dropped")
+                raise market.RateLimited("later") if asked.count("MULL") == 1 else market.FeedError("dropped")
             return dict(timestamp=[1], indicators=dict(quote=[{k: [9e6 if k == "volume" and symbol == "MULL" else 3e6 if k == "volume" else 1] for k in ("open", "high", "low", "close", "volume")}]))
         with patch.object(universe, "read", return_value=FUNDS), patch.object(market, "fetch", side_effect=fetch):
+            for error in (market.RateLimited, market.FeedError):
+                with self.assertRaises(error):
+                    book.find_funds(pause=0)
+                self.assertIsNone(book.fund("MU"))              # nothing half finished is kept for a quarter
             book.find_funds(pause=0)
-        self.assertEqual((book.fund("MU"), asked), ("MULL", ["MUU", "MULL", "MULL", "MULL"]))
-        old = dict(book.data, funds={})
-        del old["tries"]
-        self.path.write_text(json.dumps(old), encoding="utf-8")                 # an earlier search without second tries is repeated
-        again = universe.Universe(self.path)
+        self.assertEqual((book.fund("MU"), asked), ("MULL", ["MUU", "MULL", "MULL", "QQQ", "MULL"]))       # and it goes on where it stopped
+        for damaged in ("<html>", FUNDS.rsplit("File Creation", 1)[0]):
+            with patch.object(universe, "read", return_value=damaged), self.assertRaises(ValueError):
+                universe.doubles(damaged, book.names)
+
+    def test_a_fund_without_history_does_not_hold_up_the_others(self):
+        book, *_ = self.make(listing("MU,x,Technology,1,60000000\n"))
+        good = dict(timestamp=[1], indicators=dict(quote=[{k: [2e6 if k == "volume" else 1] for k in ("open", "high", "low", "close", "volume")}]))
+        online = False
+
+        def fetch(symbol, *_):
+            if symbol == "MULL" or symbol == "QQQ" and not online:
+                raise market.FeedError("nothing usable")
+            return good
         with patch.object(universe, "read", return_value=FUNDS), patch.object(market, "fetch", side_effect=fetch):
-            again.find_funds(pause=0)
-        self.assertEqual(again.fund("MU"), "MULL")
+            for _ in range(5):                                      # the source itself is down: no fund is to blame
+                with self.assertRaises(market.FeedError):
+                    book.find_funds(pause=0)
+            online = True
+            for _ in range(2):
+                with self.assertRaises(market.FeedError):
+                    book.find_funds(pause=0)
+            book.find_funds(pause=0)
+        self.assertEqual(book.fund("MU"), "MUU")
+
+    def test_a_new_quarter_asks_every_fund_again(self):
+        book, *_ = self.make(listing("MU,x,Technology,1,60000000\n"))
+        volume = dict(MUU=2e6, MULL=9e6)
+
+        def fetch(symbol, *_):
+            if symbol == "MUU" and not finished:
+                raise market.RateLimited("later")
+            return dict(timestamp=[1], indicators=dict(quote=[{k: [volume.get(symbol, 1) if k == "volume" else 1] for k in ("open", "high", "low", "close", "volume")}]))
+        with patch.object(universe, "read", return_value=FUNDS), patch.object(market, "fetch", side_effect=fetch):
+            finished = False
+            with self.assertRaises(market.RateLimited):
+                book.find_funds(pause=0)
+            book.answers["MULL"] = 9e6
+            volume["MULL"], finished = 1e6, True                    # it has gone out of fashion by the next quarter
+            book.data["quarter"] = "2027Q1"
+            book.find_funds(pause=0)
+        self.assertEqual(book.fund("MU"), "MUU")
+
+    def test_old_funds_stay_until_the_new_search_ends(self):
+        book, *_ = self.make(listing("MU,x,Technology,1,60000000\n"))
+        book.save(dict(book.data, funds=dict(MU="MUU"), searched="2026Q4"))
+        with patch.object(universe, "read", return_value=listing("MU,x,Technology,1,60000000\n")):
+            book.refresh("2027-01-04")
+        self.assertEqual(book.fund("MU"), "MUU")
+        fetch = dict(timestamp=[1], indicators=dict(quote=[{k: [2e6 if k == "volume" else 1] for k in ("open", "high", "low", "close", "volume")}]))
+        with patch.object(universe, "read", return_value=FUNDS), patch.object(market, "fetch", return_value=fetch):
+            book.find_funds(pause=0)
+        self.assertEqual(book.data["searched"], "2027Q1")
+
+    def test_a_failed_download_is_tried_again(self):
+        close = market.market_clock(1798146000+6*3600)["close"]
+        book, *_ = self.make(listing())
+        calls = []
+
+        def read(name, clock):
+            calls.append(name)
+            if name == "AB" or name == "AA" and calls.count("AA") == 1 or name == "AC":
+                raise market.FeedError(screener.SHORT if name == "AC" else "dropped")
+            return dict(symbol=name, signal=None, asOf=close, price=95, gain=50, half=len(name), adr=5, change=1, five=2, turnoverRatio=1, _recent={})
+        with patch.object(today, "NAMES", ["MU"]), patch("time.time", return_value=close+6*3600), patch("time.sleep"):
+            screen = screener.Screener(self.path.with_name("screen.json"), universe=book)
+            screen.read = read
+            with patch.object(screen, "dips", return_value=None):
+                screen.batch()
+        last = screen.latest["strategy"]
+        self.assertEqual([calls.count(n) for n in ("AA", "AB", "AC")], [2, 2, 1])
+        self.assertEqual((last["incomplete"], last["read"], last["strongest"][0]["symbol"]), (1, close+6*3600, "AA"))
+
+    def test_a_rate_limit_on_a_second_try_keeps_the_scan(self):
+        close = market.market_clock(1798146000+6*3600)["close"]
+        book, *_ = self.make(listing())
+        calls = []
+
+        def read(name, clock):
+            calls.append(name)
+            if name == "AA":
+                raise market.FeedError("dropped") if calls.count("AA") == 1 else market.RateLimited("slow down")
+            return dict(symbol=name, signal=None, asOf=close, price=95, gain=50, half=len(name), adr=5, change=1, five=2, turnoverRatio=1, _recent={})
+        with patch.object(today, "NAMES", ["MU"]), patch("time.time", return_value=close+6*3600), patch("time.sleep"):
+            screen = screener.Screener(self.path.with_name("screen.json"), universe=book)
+            screen.read = read
+            with patch.object(screen, "dips", return_value=None):
+                screen.batch()
+        self.assertEqual((screen.latest["strategy"]["incomplete"], "AA" in screen.latest["missing"]), (1, True))
 
     def test_a_new_list_wakes_the_fund_search(self):
         book = universe.Universe(self.path)
@@ -143,7 +228,8 @@ class UniverseTests(unittest.TestCase):
         with patch.object(today, "NAMES", ["MU", "SNDK", "WDC"]), patch("time.time", return_value=close+6*3600), patch("time.sleep"):
             screen = screener.Screener(self.path.with_name("screen.json"), universe=book)
             screen.read = read
-            screen.batch()
+            with patch.object(screen, "dips", return_value=None):
+                screen.batch()
         last = screen.latest
         self.assertEqual((len(last["rows"]), screen.snapshot()["total"]), (123, len(book.names | set(today.NAMES))))
         self.assertEqual(last["strategy"]["plan"]["count"], 120)

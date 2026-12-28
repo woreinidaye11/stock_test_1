@@ -1,4 +1,5 @@
 """US chart data. Keep extended quotes separate from the regular-session study."""
+import http.client
 import json
 import math
 import re
@@ -21,9 +22,9 @@ UTC = timezone.utc
 SYMBOL = re.compile(r"[A-Z]{1,6}(?:-[A-Z])?")
 
 
-def symbols(values):
-    if not isinstance(values, list) or not 1 <= len(values) <= MAX_SYMBOLS:
-        raise ValueError("请保留 1 至 20 只自选股")
+def symbols(values, most=MAX_SYMBOLS):
+    if not isinstance(values, list) or not 1 <= len(values) <= most:
+        raise ValueError(f"请保留 1 至 {most} 只自选股")
     result = []
     for value in values:
         if not isinstance(value, str):
@@ -112,14 +113,14 @@ def fetch(symbol, interval, period=None, extended=False):
     })
     try:
         with urllib.request.urlopen(req, timeout=7) as response:
-            chart = json.loads(response.read(2_000_000))["chart"]
+            chart = json.loads(response.read(2_000_000))["chart"] or {}
     except urllib.error.HTTPError as exc:
         if exc.code == 429:
             raise RateLimited("行情源限流，稍后重试") from exc
         if exc.code == 404:
             raise UnknownSymbol("未找到代码或暂无行情") from exc
         raise FeedError(f"行情源返回 HTTP {exc.code}") from exc
-    except OSError as exc:
+    except (OSError, http.client.HTTPException) as exc:     # also an answer that was cut off
         raise FeedError("行情源连接失败") from exc
     if not chart.get("result"):
         raise FeedError("行情源没有返回数据")

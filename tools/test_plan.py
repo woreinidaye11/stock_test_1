@@ -147,6 +147,8 @@ class PlanTests(unittest.TestCase):
             view = self.view(info, now)
             self.assertEqual((view["orders"], view["listed"]), ([], False))
         self.assertEqual(view["scan"]["incomplete"], 2)
+        late = dict(signals("AAA", incomplete=2), read=close+1800)
+        self.assertEqual(self.view(late, close+7200)["listed"], False)    # an old scan does not become complete by waiting
         view = self.view(signals("AAA", incomplete=2), close+3600)        # those two will not arrive any more
         self.assertEqual((self.names(view), view["scan"]["incomplete"]), (["AAA"], 0))
         self.save(10001)
@@ -537,6 +539,53 @@ class PlanTests(unittest.TestCase):
         self.save(10000, *(self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"), leverage=1, now=later)
         self.assertEqual(self.view(signals(target="2026-12-30"), later)["orders"], [])
 
+    def test_raised_exit_line_needs_an_actual_add_and_confirmed_close(self):
+        held = [self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"]
+        self.four((100,), "2026-12-24")
+        self.save(10000, *held, way="strong", protect=True)
+        self.four((100, 110), "2026-12-24", "2026-12-28")
+        view = self.view(signals(target="2026-12-29"), AFTER)
+        self.assertEqual((view["protect"], view["lowAt"], view["raised"]), (True, 8500, None))
+        self.assertTrue(all(o["add"] for o in view["orders"]))
+        later = at("2026-12-29T22:00")
+        self.four((100, 110, 110), "2026-12-24", "2026-12-28", "2026-12-29")
+        self.view(None, later)
+        self.assertIsNone(self.plan.data["raised"])
+        increased = [dict(p, shares=50, entry=105) for p in held]
+        self.save(11000, *increased, now=later)
+        self.plan = plan.Plan(self.path)
+        self.four((100, 110, 110), "2026-12-24", "2026-12-28", "2026-12-29", price=99)
+        active = self.view(None, later)
+        self.assertEqual((active["raised"], active["lowAt"], active["state"]), ("2026-12-29", 10000, "open"))
+        self.assertLess(active["live"], active["lowAt"])
+        self.four((100, 110, 110, 105), "2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30")
+        ended = self.view(None, at("2026-12-30T22:00"))
+        self.assertEqual((ended["state"], ended["closing"], ended["ended"]), ("floor", 10000, "2026-12-30"))
+        self.save(9900, now=at("2026-12-31T22:00"), begin=True, way="strong")
+        self.assertFalse(self.plan.data["protect"])
+        self.assertIsNone(self.plan.data["raised"])
+
+    def test_protection_not_retrofitted_to_running_round_or_old_file(self):
+        self.save(10000, way="strong")
+        self.save(10000, protect=True)
+        self.assertFalse(self.plan.data["protect"])
+        old = dict(self.plan.data)
+        del old["protect"], old["raised"]
+        self.path.write_text(json.dumps(old))
+        self.assertEqual(plan.Plan(self.path).data, self.plan.data)
+
+    def test_declining_add_does_not_raise_line(self):
+        held = [self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"]
+        self.four((100,), "2026-12-24")
+        self.save(10000, *held, way="strong", protect=True)
+        self.four((100, 110), "2026-12-24", "2026-12-28")
+        self.view(signals(target="2026-12-29"), AFTER)
+        later = at("2026-12-29T22:00")
+        self.four((100, 110, 99), "2026-12-24", "2026-12-28", "2026-12-29")
+        self.view(None, later)
+        self.save(9900, *held, now=later, answered=[dict(symbol=n, day="2026-12-29") for n in "ABCD"])
+        self.assertEqual(self.view(None, later)["lowAt"], 8500)
+
     def test_a_share_may_cost_more_than_its_part(self):
         self.save(1000, way="strong")
         view = self.view(dict(signals(), strongest=[dict(symbol="MU", close=760., gain=90)]))
@@ -582,6 +631,173 @@ class PlanTests(unittest.TestCase):
             self.save(10000, begin=True, way="wild")
         self.save(10000, begin=True)
         self.assertEqual(self.plan.data["way"], "tight")
+
+    def test_an_update_keeps_a_running_round(self):
+        self.quotes.put("AAA", ("2026-12-24", 99, 100, 98))
+        self.save(10000, self.hold())
+        self.view(signals("BBB"))
+        old = json.loads(self.path.read_text(encoding="utf-8"))
+        for key in ("way", "left", "ended"):
+            del old[key]
+        for reached, ended in ((None, None), ("2026-12-24", ["2026-12-24", "goal"])):       # as written by the first versions
+            data = json.loads(json.dumps(dict(old, reached=reached)))
+            for order in data["orders"]["items"]+list(data["offered"]["items"].values()):
+                del order["add"], order["gain"], order["fund"]["symbol"]
+            self.path.write_text(json.dumps(data), encoding="utf-8")
+            kept = plan.Plan(self.path)
+            self.assertEqual((kept.warning, kept.data["way"], kept.data["ended"], len(kept.data["positions"])), ("", "tight", ended, 1))
+
+    def test_positions_are_not_carried_into_another_way(self):
+        self.save(10000, self.hold())
+        with self.assertRaisesRegex(ValueError, "止损单"):
+            self.save(10000, self.hold(stop=None), begin=True, way="strong")
+        self.save(10000, begin=True, way="strong")
+
+    def test_a_sale_before_the_save_can_undo_a_floor(self):
+        self.four((100,), "2026-12-24")
+        held = [self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"]
+        self.save(10000, *held, way="strong")
+        self.four((100, 84), "2026-12-24", "2026-12-28")
+        self.assertEqual(self.view(None, AFTER)["state"], "floor")
+        self.save(8700, *held[:3], now=AFTER)                           # D was sold at 96 that morning
+        self.assertEqual(self.view(None, AFTER)["state"], "open")
+        self.save(8400, *held[:2], now=AFTER)                           # the next close decides again
+        self.assertEqual(self.view(None, AFTER)["state"], "floor")
+
+    def test_a_due_sale_stays_due_on_the_next_day(self):
+        """Prices bounce, and the owner records the first of the four sales. The other three still have to go."""
+        self.four((100,), "2026-12-24")
+        held = [self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"]
+        self.save(10000, *held, way="strong")
+        self.four((100, 84), "2026-12-24", "2026-12-28", price=87)
+        self.assertEqual(self.view(None, AFTER)["state"], "floor")
+        for now in (at("2026-12-29T16:00"), at("2026-12-29T22:00")):
+            if now > at("2026-12-29T21:00"):
+                self.four((100, 84, 87), "2026-12-24", "2026-12-28", "2026-12-29")
+            held.pop()
+            self.save(8700, *held, now=now)
+            view = self.view(signals(strongest="ABCDE", target="2026-12-30"), now)
+            self.assertEqual((view["state"], view["ended"], self.names(view)), ("floor", "2026-12-28", []))
+        self.save(8700, *held, now=now, undo=True)                       # the owner says that the close was wrong
+        self.assertEqual(self.view(None, now)["state"], "open")
+
+    def risen(self, **more):
+        """Four positions of 冲刺 with the raised line chosen, up 10% on the evening of 28 December, additions offered."""
+        held = [self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"]
+        self.four((100,), "2026-12-24")
+        self.save(10000, *held, way="strong", protect=True, **more)
+        self.four((100, 110), "2026-12-24", "2026-12-28")
+        self.assertEqual([o["shares"] for o in self.view(signals(target="2026-12-29"), AFTER)["orders"]], [25]*4)
+        return held
+
+    def test_the_line_rises_in_whatever_order_the_addition_is_recorded(self):
+        later = at("2026-12-29T22:00")
+        for case in ("evening before", "not bought by mistake", "new date"):
+            with self.subTest(case):
+                self.path.unlink(missing_ok=True)
+                self.plan = plan.Plan(self.path)
+                held = self.risen()
+                enlarged = [dict(p, shares=50, entry=105) for p in held]
+                if case == "evening before":
+                    self.save(11000, *enlarged, now=AFTER)
+                    self.assertEqual((self.plan.data["raised"], self.view(None, AFTER)["state"]), ("2026-12-29", "open"))
+                    self.plan = plan.Plan(self.path)                            # the date in the future survives a restart
+                    self.assertEqual(self.plan.warning, "")
+                self.four((100, 110, 109), "2026-12-24", "2026-12-28", "2026-12-29")
+                self.view(None, later)
+                if case == "not bought by mistake":
+                    self.plan.dismiss(dict(answered=[dict(symbol=n, day="2026-12-29") for n in "ABCD"]))
+                if case != "evening before":
+                    self.save(10800, *(dict(p, day="2026-12-29") if case == "new date" else p for p in enlarged), now=later)
+                view = self.view(None, later)
+                self.assertEqual((view["raised"], view["lowAt"], view["state"], view["filled"]), ("2026-12-29", 10000, "open", []))
+                self.four((100, 110, 109, 104), "2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30")
+                self.assertEqual(self.view(None, at("2026-12-30T22:00"))["state"], "floor")
+
+    def test_partial_addition_counts_but_an_entry_price_edit_does_not(self):
+        held, later = self.risen(), at("2026-12-29T22:00")
+        self.four((100, 110, 112), "2026-12-24", "2026-12-28", "2026-12-29")
+        self.save(11200, dict(held[0], entry=140), *held[1:], now=later)
+        self.assertIsNone(self.plan.data["raised"])
+        self.plan = plan.Plan(self.path)
+        self.save(11200, dict(held[0], shares=26, entry=100.38), *held[1:], now=later)
+        self.assertEqual(self.plan.data["raised"], "2026-12-29")
+
+    def test_a_corrected_mistake_lowers_the_line_again(self):
+        held, later = self.risen(), at("2026-12-29T22:00")
+        self.four((100, 110, 112), "2026-12-24", "2026-12-28", "2026-12-29")
+        self.view(None, later)
+        self.save(11200, *(dict(p, shares=50, entry=105) for p in held), now=later)
+        self.assertEqual(self.view(None, later)["lowAt"], 10000)
+        self.save(11200, *held, now=later)
+        view = self.view(signals(target="2026-12-30"), later)
+        self.assertEqual((view["raised"], view["lowAt"], [o["add"] for o in view["orders"]]), (None, 8500, [True]*4))
+        self.save(11200, *(dict(p, shares=250, entry=10) for p in held), now=later)        # a split is no addition
+        self.assertIsNone(self.plan.data["raised"])
+
+    def test_a_strong_round_does_not_take_over_positions(self):
+        self.four((100,), "2026-12-24")
+        held = [self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"]
+        self.save(10000, *held, way="strong")
+        self.four((100, 84), "2026-12-24", "2026-12-28")
+        self.view(None, AFTER)
+        with self.assertRaisesRegex(ValueError, "已卖出"):
+            self.save(8400, *held, now=AFTER, begin=True, way="strong")
+        self.save(8400, now=AFTER, begin=True, way="strong")
+        self.assertEqual(self.plan.data["rounds"], 2)
+
+    def test_orders_that_no_longer_hold_are_named(self):
+        self.risen()
+        self.save(10900, *(dict(p) for p in self.plan.data["positions"]), now=AFTER)            # the broker shows less: no addition
+        view = self.view(signals(target="2026-12-29"), AFTER)
+        self.assertEqual((view["state"], view["orders"], view["cancel"]), ("open", [], list("ABCD")))
+        self.assertEqual(self.view(signals(target="2026-12-29"), at("2026-12-29T16:00"))["cancel"], [])       # too late to cancel
+        self.path.unlink()
+        self.plan = plan.Plan(self.path)
+        self.save(10000)
+        self.assertEqual([o["shares"] for o in self.view(signals("AAA", "BBB"))["orders"]], [97, 97])
+        self.save(10000, leverage=1)                                    # less borrowing, so smaller orders
+        view = self.view(signals("AAA", "BBB"))
+        self.assertEqual(([(o["shares"], o["was"]) for o in view["orders"]], view["cancel"]), ([(48, 97)]*2, []))
+        self.save(8900, start=10000)                                    # a pause withdraws them all
+        view = self.view(signals("AAA", "BBB"))
+        self.assertEqual((view["state"], view["orders"], view["cancel"]), ("pause", [], ["AAA", "BBB"]))
+
+    def test_a_stock_left_out_may_already_be_ordered(self):
+        self.save(10000, way="strong")
+        self.view(signals(strongest="ABCDE"))
+        self.plan.leave_out(dict(symbol="D"))
+        self.plan = plan.Plan(self.path)
+        view = self.view(signals(strongest="ABCDE"))
+        self.assertEqual((self.names(view), view["cancel"]), (list("ABCE"), ["D"]))
+        self.assertNotIn("D", [o["symbol"] for o in self.view(None, AFTER)["filled"]])
+
+    def test_the_reason_for_stopping_stays_true_after_a_deposit(self):
+        self.save(10000, way="strong")
+        self.plan.data.update(rounds=3, start=6900.0, equity=6900.0)
+        self.save(8000)
+        self.assertEqual((self.view()["state"], self.view()["reason"], self.view()["round"]), ("quit", "loss", 3))
+
+    def test_the_end_of_the_attempt_is_said_at_once(self):
+        self.save(10000, way="strong")
+        self.save(7400, closed=True)
+        self.assertEqual((self.view()["state"], self.view()["reason"]), ("quit", "loss"))
+        self.save(9000)
+        self.plan.data.update(rounds=sprint.ROUNDS, began="2026-09-01")
+        self.assertEqual((self.view()["state"], self.view()["reason"]), ("quit", "rounds"))
+
+    def test_an_order_that_left_the_list_has_to_be_cancelled(self):
+        self.save(10000, way="strong")
+        self.view(signals(strongest="ABCD"))
+        self.save(9990)
+        view = self.view(signals(strongest="ABCE"))
+        self.assertEqual((self.names(view), view["cancel"]), (["A", "B", "C", "E"], ["D"]))
+
+    def test_a_fund_found_later_is_added(self):
+        self.save(10000)
+        view = lambda fund: self.plan.view(self.quotes.get, lambda *_: None, fund, signals("AAA"), market.market_clock(EVENING), EVENING)
+        self.assertIsNone(view(lambda s: None)["orders"][0]["fund"]["symbol"])
+        self.assertEqual(view(lambda s: s+"X")["orders"][0]["fund"]["symbol"], "AAAX")
 
     def test_a_round_ends_after_its_sessions(self):
         for way in sprint.WAYS:
@@ -646,6 +862,26 @@ class PlanTests(unittest.TestCase):
 
 
 class QuoteTests(unittest.TestCase):
+    def test_overnight_sample_does_not_rewrite_close(self):
+        with tempfile.TemporaryDirectory() as folder:
+            watch = server.Watch(Path(folder), Mock())
+            clock = market.market_clock(NIGHT)
+            watch.rows["AMD"] = dict(price=100, day=clock["day"], asOf=clock["close"],
+                                     daily=[[clock["day"], 101, 102, 98, 100, 500, 99]])
+            watch.nights.record("AMD", dict(price=90, day=market.phase_day(clock, "night"),
+                                phase="night", asOf=NIGHT-10), NIGHT)
+            quote = watch.quote("AMD", clock, NIGHT)
+            self.assertEqual((quote["price"], quote["regular"], quote["basis"]), (90, 100, "night"))
+            # The broker's value keeps the last trade of the night, however old, until there is a newer one.
+            self.assertEqual(watch.quote("AMD", clock, NIGHT+3600)["price"], 90)
+            morning = at("2026-12-28T12:00")
+            self.assertEqual(watch.quote("AMD", market.market_clock(morning), morning)["price"], 90)
+            watch.rows["AMD"]["extra"] = dict(pre=dict(price=93, asOf=morning-5, day="2026-12-28", phase="pre"))
+            self.assertEqual(watch.quote("AMD", market.market_clock(morning), morning)["price"], 93)
+            self.assertEqual(watch.quote("AMD", market.market_clock(DURING), DURING)["price"], 100)       # not in regular hours
+            watch.rows["AMD"].update(day="2026-12-28", asOf=market.market_clock(AFTER)["close"], daily=[["2026-12-28", 101, 102, 98, 100, 500, 99]], extra={})
+            self.assertEqual(watch.quote("AMD", market.market_clock(AFTER), AFTER)["price"], 100)         # that night is over
+
     def test_leveraged_funds_are_read_from_the_full_name(self):
         def read(name, kind="ETF", **other):
             return market.leveraged(dict(instrumentType=kind, longName=name, **other))
@@ -682,6 +918,25 @@ class QuoteTests(unittest.TestCase):
             self.assertEqual(q["bars"][-1], ("2026-12-28", 9, 10, 9.5))               # day, low, close, EMA10
             self.assertIs(q["leveraged"], False)
             self.assertIsNone(watch.quote("BBB", market.market_clock(DURING), DURING))
+
+    def test_thin_funds_and_old_rows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            watch = server.Watch(Path(folder), Mock())
+            close = market.market_clock(EVENING)["close"]
+
+            def read(now, day="2026-12-24", **row):
+                watch.rows["AAA"] = dict(dict(price=10., day=day, leveraged=dict(multiple=2), daily=[[day, 1, 11, 9, 10, 1, 9.5, 9, 9]]), **row)
+                return watch.quote("AAA", market.market_clock(now), now)
+            self.assertFalse(read(EVENING, asOf=close-41, fetched=close+1200)["final"])       # no other symbol either: the source may hang
+            watch.rows["MU"] = dict(day="2026-12-24", asOf=close)
+            self.assertFalse(read(EVENING, asOf=close-41, fetched=close+600)["final"])        # the last trade came before the bell
+            self.assertTrue(read(EVENING, asOf=close-41, fetched=close+1200)["final"])
+            self.assertFalse(read(EVENING, asOf=close-41, fetched=close+1200, leveraged=None)["final"])       # a stock has a closing trade
+            self.assertFalse(read(DURING, asOf=close-7200, fetched=close-7190)["final"])        # the computer slept from midday on
+            self.assertTrue(read(DURING, asOf=close, fetched=close)["final"])
+            after = dict(post=dict(price=7., asOf=close+3600, day="2026-12-24"), pre=dict(price=9., asOf=close-20000, day="2026-12-24"))
+            self.assertEqual(read(NIGHT, asOf=close, fetched=close, extra=after)["price"], 7)     # the broker's value contains it all night
+            self.assertEqual(read(DURING, "2026-12-28", asOf=DURING-10, fetched=DURING, extra=after)["price"], 10)
 
     def test_what_an_order_met_comes_from_confirmed_bars_only(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -748,9 +1003,21 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual((status, httpd.watch.names[-1]), (200, "MUU"))       # MU was already on the list
                 self.assertEqual(request("/api/plan", body("CRDO", view["revision"]+1))[0], 200)      # offline: follow it later
                 self.assertFalse(request("/api/plan")[1]["ready"])
-                httpd.watch.edit([n for n in today.NAMES if n not in ("COHR", "CRDO")][:market.MAX_SYMBOLS])
+                most = market.MAX_SYMBOLS+server.PLAN_SYMBOLS
+                own = [n for n in today.NAMES if n not in ("COHR", "CRDO")]
+                httpd.watch.edit(own[:most], most)
                 status, reply = request("/api/plan", body("COHR", view["revision"]+2))
-                self.assertEqual((status, "COHR" in reply["error"]), (400, True))
+                self.assertEqual((status, "COHR" in reply["error"], own[0] in reply["error"]), (400, True, True))
+                httpd.watch.edit(own[:market.MAX_SYMBOLS])
+                self.assertEqual(request("/api/plan", body("COHR", view["revision"]+2))[0], 200)       # a position does not use up the list
+                self.assertEqual(request("/api/watchlist", [*own[:market.MAX_SYMBOLS], "COHR"])[0], 200)
+                status, reply = request("/api/watchlist", own[:market.MAX_SYMBOLS-1])
+                self.assertEqual((status, reply["error"][:4]), (400, "COHR"))
+                self.assertEqual(request("/api/watchlist", [*own[:market.MAX_SYMBOLS+1], "COHR"])[0], 400)
+                httpd.watch.edit([*own[:24], "COHR"], most)                     # names that sold positions left behind
+                self.assertEqual(request("/api/watchlist", [*own[:25], "COHR"])[0], 400)
+                self.assertEqual(request("/api/watchlist", [*own[:23], "COHR"])[0], 200)
+                httpd.watch.edit([*own[:market.MAX_SYMBOLS], "COHR"], most)
                 item = dict(symbol="XYZ", day=day, trigger=1, limit=1, floor=1, shares=1, cost=1, loss=0, lossShare=0, add=False, fund=dict(symbol=None, cost=1, loss=0))
                 httpd.plan.data["open"] = [item]
                 self.assertEqual([o["symbol"] for o in request("/api/plan")[1]["filled"]], ["XYZ"])

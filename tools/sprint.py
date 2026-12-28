@@ -28,20 +28,20 @@ class Way(NamedTuple):
 WAYS = {"tight": Way(2, .10, None, .3), "strong": Way(4, None, .15, .25)}
 
 
-def bottom(start, way):
+def bottom(start, way, raised=False):
     """The closing value at which "strong" sells everything, and at which "tight" stops opening positions."""
     w = WAYS[way]
-    return start*(1-(w.floor or w.pause))
+    return start if w.floor and raised else start*(1-(w.floor or w.pause))
 
 
-def state(start, equity, session=1, rounds=1, first=None, way="tight"):
+def state(start, equity, session=1, rounds=1, first=None, way="tight", raised=False):
     """What the account may do next. equity is a closing value, never an intraday or overnight one."""
     w, first = WAYS[way], first or start
     if equity >= start*(1+GOAL):
         return "goal"
     if start <= first*(1-w.ruin) or rounds > ROUNDS or (not w.floor and equity <= first*(1-w.ruin)):
         return "quit"
-    if w.floor and equity <= bottom(start, way):
+    if w.floor and equity <= bottom(start, way, raised):
         return "floor"
     if session > SESSIONS:
         return "over"
