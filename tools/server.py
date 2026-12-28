@@ -30,7 +30,7 @@ LOCAL = ROOT / ".kantu-local"
 HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
-VERSION = 13  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 14  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -427,8 +427,8 @@ class Handler(BaseHTTPRequestHandler):
         """Positions are followed through the watchlist. A fund also needs the stock its rules look at."""
         watch, now = self.server.watch, time.time()
         clock = market.market_clock(now)
-        if isinstance(payload, dict) and payload.get("dismiss") is True:
-            self.server.plan.dismiss(payload)
+        if isinstance(payload, dict) and (payload.get("dismiss") is True or payload.get("leave") is True):
+            (self.server.plan.dismiss if payload.get("dismiss") else self.server.plan.leave_out)(payload)
             return self.server.updates.publish("plan")
         if not isinstance(payload, dict):
             raise ValueError("格式不正确")

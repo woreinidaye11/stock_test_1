@@ -184,7 +184,7 @@
         `没有。近三日回升 ${p.scan.count} 次，不到 ${p.scan.minimum} 次，规则是不买。` : '没有能挂的单。','hint'));
       p.orders.forEach((o,i) => {
         const [note, cls] = p.open ? status[o.status] || ['收盘后已定好',''] : [strong ? '挂开盘市价单' : '开盘前挂好，当天有效',''];
-        orders.append(row(o.symbol, note, order(p,o), !p.open || o.status==='recorded' ? [] : o.add ? [['加好了','bought',i+':1']] :
+        orders.append(row(o.symbol, note, order(p,o), !p.open && strong && !o.add ? [['不要这只','leave',o.symbol]] : !p.open || o.status==='recorded' ? [] : o.add ? [['加好了','bought',i+':1']] :
           [['买了正股','bought',i+':1'],['买了 2 倍 ETF','bought',i+':2']], cls));
       });
       const groups = {};
@@ -337,10 +337,16 @@
     catch (err) { notify(err.message); }
   }
 
+  async function leaveOut(symbol) {
+    try { await send('plan',{leave:true, symbol}); await load(); }
+    catch (err) { notify(err.message); }
+  }
+
   $('roundEdit').onclick = () => open(data.positions,false);
   $('roundBegin').onclick = () => open(data.positions,true);
   $('round').addEventListener('click', e => {
-    const {sold, bought, filled, missed:none, closed, all} = e.target.dataset;
+    const {sold, bought, filled, missed:none, closed, all, leave} = e.target.dataset;
+    if (leave!==undefined) return leaveOut(leave);
     if (e.target.closest('button')) notify('');
     if (sold!==undefined) open(data.positions.filter((_,i)=>i!==Number(sold)),false);
     if (bought!==undefined) { const [i,m] = bought.split(':'); record([data.orders[i]],m,data.target); }

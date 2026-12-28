@@ -88,6 +88,26 @@ class UniverseTests(unittest.TestCase):
             self.assertEqual(market.fetch.call_count, 2)        # once per list
         self.assertEqual(universe.Universe(self.path).fund("MU"), "MULL")
 
+    def test_a_dropped_connection_does_not_hide_a_fund(self):
+        book, *_ = self.make(listing("MU,x,Technology,1,60000000\n"))
+        asked = []
+
+        def fetch(symbol, *_):
+            asked.append(symbol)
+            if symbol == "MULL" and asked.count("MULL") < 3:
+                raise market.FeedError("dropped")
+            return dict(timestamp=[1], indicators=dict(quote=[{k: [9e6 if k == "volume" and symbol == "MULL" else 3e6 if k == "volume" else 1] for k in ("open", "high", "low", "close", "volume")}]))
+        with patch.object(universe, "read", return_value=FUNDS), patch.object(market, "fetch", side_effect=fetch):
+            book.find_funds(pause=0)
+        self.assertEqual((book.fund("MU"), asked), ("MULL", ["MUU", "MULL", "MULL", "MULL"]))
+        old = dict(book.data, funds={})
+        del old["tries"]
+        self.path.write_text(json.dumps(old), encoding="utf-8")                 # an earlier search without second tries is repeated
+        again = universe.Universe(self.path)
+        with patch.object(universe, "read", return_value=FUNDS), patch.object(market, "fetch", side_effect=fetch):
+            again.find_funds(pause=0)
+        self.assertEqual(again.fund("MU"), "MULL")
+
     def test_a_new_list_wakes_the_fund_search(self):
         book = universe.Universe(self.path)
         steps = []

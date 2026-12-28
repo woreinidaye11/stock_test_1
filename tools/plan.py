@@ -203,7 +203,8 @@ def restore(data):
         orders(offered["items"].values())
     for o in orders(data["open"]):
         date.fromisoformat(o["day"])
-    return dict(data, positions=checked, traded=bool(data["traded"]), log=list(data["log"]))
+    left = market.symbols(data["left"]) if data["left"] else []
+    return dict(data, positions=checked, traded=bool(data["traded"]), log=list(data["log"]), left=left)
 
 
 class Plan:
@@ -282,7 +283,7 @@ class Plan:
             larger = {p["symbol"] for p in held if (p["symbol"], p["day"]) in before and p["shares"] > before[p["symbol"], p["day"]]["shares"]}
             added = any((p["symbol"], p["day"]) not in before for p in held)
             closed = payload.get("closed") is True      # bought and sold again since the last save: part of the old round
-            data = copy.deepcopy(old) if old else dict(rounds=1, revision=0, traded=False, ended=None, log=[],
+            data = copy.deepcopy(old) if old else dict(rounds=1, revision=0, traded=False, ended=None, log=[], left=[],
                                                        orders=None, offered=None, open=[])
             if old:
                 # A double stays a double. Only the close this save refers to is judged again, unless something was sold.
@@ -302,7 +303,7 @@ class Plan:
                         data["rounds"] += bool(old["traded"] or closed)
                 if not old:
                     data["first"] = equity
-                data.update(start=equity, began=target, traded=False, ended=None, way=way)
+                data.update(start=equity, began=target, traded=False, ended=None, way=way, left=[])
                 closed = False
             elif payload.get("start") is not None:
                 data["start"] = number(payload["start"], "本轮起点", 1, 1e9)
@@ -338,6 +339,18 @@ class Plan:
             self.answer(data, payload.get("answered"))
             if data != self.data:
                 self.write(data)
+
+    def leave_out(self, payload):
+        """The owner does not want this stock in the round, for example because it is being taken over for shares."""
+        symbol = market.symbols([payload.get("symbol")])[0]
+        with self.lock:
+            if not self.data or not self.data["offered"] or symbol not in self.data["offered"]["items"]:
+                raise ValueError("这只已经不在单子里了，请刷新页面")
+            data = copy.deepcopy(self.data)
+            data["left"] = [*data["left"], symbol]
+            del data["offered"]["items"][symbol]
+            data["orders"] = None           # made again without it while the market is closed
+            self.write(data)
 
     def follow(self, p, quote, done):
         """What to do with one position, judged on the closes of its stock since the purchase."""
@@ -461,7 +474,8 @@ class Plan:
         if data["way"] == "tight":
             names, leverage = [(s, c["high"], c["low"]) for s, c in plan["candidates"].items()], data["leverage"]
         else:                       # own money first, borrowed money only after a gain
-            names, leverage = [(s["symbol"], s["close"], None) for s in strongest] if free and session <= sprint.DAYS else [], min(1., data["leverage"])
+            names, leverage = [(s["symbol"], s["close"], None) for s in strongest if s["symbol"] not in data["left"]], min(1., data["leverage"])
+            names = names if free and session <= sprint.DAYS else []
             gains = {s["symbol"]: s["gain"] for s in strongest}
             more = 0. if names else sprint.lift(data["start"], closing, sum(exposure.values()), data["leverage"])
             if more:

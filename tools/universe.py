@@ -24,6 +24,7 @@ SECTOR = "Technology"
 TURNOVER = 5e7      # dollars a day, averaged over 63 sessions
 FEWEST = 100        # a shorter list means that the file is damaged
 THIN = 1e6          # a fund that trades less than this is not suggested
+TRIES = 3           # passes over the funds that could not be read
 SCAN = 240          # seconds a scan of the whole list may take
 
 
@@ -103,23 +104,29 @@ class Universe:
 
     def find_funds(self, pause=.5):
         """Once per list: the most traded 2x fund on each stock. Some hundred slow requests, in the background."""
-        if not self.path or self.data["quarter"] is None or self.data["funds"] is not None:
+        if not self.path or self.data["quarter"] is None or (self.data["funds"] is not None and self.data.get("tries") == TRIES):
             return
         data = self.data
         best = {}
-        for stock, funds in doubles(read(SYMBOLS), self.names).items():
-            for fund in funds:
+        left = [(stock, fund) for stock, funds in doubles(read(SYMBOLS), self.names).items() for fund in funds]
+        for _ in range(TRIES):              # one dropped connection must not hide the largest fund
+            failed = []
+            for stock, fund in left:
                 time.sleep(pause)
                 try:
                     volume = mean(b[4]*b[5] for b in market.candles(market.fetch(fund, "1d", "1mo")))
-                except market.RateLimited:
-                    raise
+                except (market.RateLimited, market.UnknownSymbol) as exc:
+                    if isinstance(exc, market.RateLimited):
+                        raise
+                    continue
                 except (market.FeedError, KeyError, ValueError):
+                    failed.append((stock, fund))
                     continue
                 if volume >= max(THIN, best.get(stock, ("", 0))[1]):
                     best[stock] = fund, round(volume)
+            left = failed
         if self.data is data:
-            self.save(dict(data, funds={stock: fund for stock, (fund, _) in sorted(best.items())}))
+            self.save(dict(data, funds={stock: fund for stock, (fund, _) in sorted(best.items())}, tries=TRIES))
 
     def fund(self, stock):
         return (self.data["funds"] or {}).get(stock)

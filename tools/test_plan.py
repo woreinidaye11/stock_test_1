@@ -485,6 +485,20 @@ class PlanTests(unittest.TestCase):
         self.assertEqual((self.names(view), view["skipped"]), (["D"], {"MU": "held", "E": "full"}))
         self.assertEqual([i["action"] for i in view["positions"]], ["hold"]*3)
 
+    def test_a_stock_can_be_left_out_of_a_round(self):
+        info = signals(strongest=("ZS", "B", "C", "D", "E"))
+        self.save(10000, way="strong")
+        self.view(info)
+        self.plan.leave_out(dict(symbol="zs"))
+        self.assertEqual(self.names(self.view(info)), ["B", "C", "D", "E"])
+        self.assertEqual(plan.Plan(self.path).data, self.plan.data)
+        self.assertEqual([o[0] for o in self.asked(self.view(None, AFTER))], ["B", "C", "D", "E"])
+        for wrong in ("ZS", "NONE", "", None):
+            with self.assertRaises(ValueError):
+                self.plan.leave_out(dict(symbol=wrong))
+        self.save(10000, now=AFTER, begin=True, way="strong", answered=[dict(symbol=n, day="2026-12-28") for n in "BCDE"])
+        self.assertIn("ZS", self.names(self.view(signals(target="2026-12-29", strongest=("ZS", "B")), AFTER)))
+
     def test_a_gain_doubles_the_positions_once(self):
         held = [self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"]
         self.four((100,), "2026-12-24")
@@ -591,7 +605,7 @@ class PlanTests(unittest.TestCase):
         for change in (dict(leverage=None), dict(updated="x"), dict(start=0), dict(equity=0), dict(began="soon"), dict(ended=1), dict(ended=["2026-12-24", "up"]), dict(way="wild"),
                        dict(positions=[dict(good["positions"][0], mark="x")]), dict(positions=[dict(good["positions"][0], seen={})]),
                        dict(orders=dict(good["orders"], items=[{}])), dict(offered=dict(target="x", items={})),
-                       dict(offered=dict(good["offered"], items=[order])), dict(open=[order]), dict(open=None), None):
+                       dict(offered=dict(good["offered"], items=[order])), dict(open=[order]), dict(open=None), dict(left="A"), None):
             broken = {k: v for k, v in good.items() if k != "traded"} if change is None else dict(good, **change)
             self.path.write_text(json.dumps(broken), encoding="utf-8")
             with self.assertLogs(level="ERROR"):
@@ -742,6 +756,7 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual([o["symbol"] for o in request("/api/plan")[1]["filled"]], ["XYZ"])
                 self.assertEqual(request("/api/plan", dict(dismiss=True, answered=[dict(symbol="XYZ", day=day)]))[0], 200)
                 self.assertEqual(request("/api/plan")[1]["filled"], [])
+                self.assertEqual(request("/api/plan", dict(leave=True, symbol="XYZ"))[0], 400)
             finally:
                 httpd.shutdown()
 
