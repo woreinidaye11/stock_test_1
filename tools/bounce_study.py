@@ -126,12 +126,13 @@ def any_day(plain, fund, first=SINCE, fee=FEE):
     return result
 
 
-def account(pairs, share=bounce.SHARE, first=SINCE, last="9999", fee=FEE, idle=None, trend=True, signal=None, stop=None, above=False, follow=bounce.follow):
+def account(pairs, share=bounce.SHARE, first=SINCE, last="9999", fee=FEE, idle=None, trend=True, signal=None, stop=None, above=False, follow=bounce.follow, extra=None):
     """Value of an account after every close. pairs: name -> (plain fund, 3x fund).
 
     idle is the fund that holds the rest of the money, with trend only above its 200-day average.
     Two changes that were turned down: stop also sells after a close of the 3x fund that far under its purchase,
     and above only buys while the plain fund is over its own 200-day average. Both then wait for the next signal.
+    extra adds day trades of tools/trend_study.py, as day -> change of the account, on days without a 3x fund.
     """
     steps, high, paid = {}, {}, {}
     for name, (plain, _) in pairs.items():
@@ -164,6 +165,8 @@ def account(pairs, share=bounce.SHARE, first=SINCE, last="9999", fee=FEE, idle=N
         if keep and cash > 0:
             rest += cash*(1-fee)/idle[day][0]
             cash = 0.
+        if extra and not shares:                # a loss can leave a small debt until QQQ is next sold
+            cash += extra.get(day, 0.)*(cash+(rest*idle[day][0] if idle else 0))
         value = cash+(rest*idle[day][1] if idle else 0)+sum(n*pairs[name][1][day][1] for name, n in shares.items())
         curve.append((day, value))
     return curve

@@ -460,6 +460,71 @@ function regularPulse(d, clock, now, error) {
   return [tag, note, rising?'up':falling?'down':''];
 }
 
+const localMinutes = clockFmt(undefined, false);
+let trendDrawn = '';
+function renderTrend() {
+  const t = board?.trend, now = Date.now()/1000;
+  $('trend').hidden = !t;
+  if (!t) return;
+  const input = $('dipBudget'), money = input.validity.valid && input.valueAsNumber>0 ? input.valueAsNumber : 0;
+  const quote = board.quotes.find(q=>q.symbol==='QQQ'), price = board.clock.open && quote && !quote.error && !quote.stale ? quote.price : null;
+  const old = offline || now-board.now>90, key = JSON.stringify([{...t,now:0}, money, price, old, board.clock.open]);
+  if (key===trendDrawn) return;
+  trendDrawn = key;
+  const when = s => `美东 ${et.format(s*1000)}（本地 ${localMinutes.format(s*1000)}）`;
+  const dollars = x => x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+  const s = t.signal, first = t.checks[0], next = t.checks.find(c=>c.time===t.next), given = s && t.checks.find(c=>c.time===s.time);
+  const busy = t.busy?.round ? '本轮计划有持仓或没核对的单' : t.busy?.funds?.length ? `急跌反弹手上有 ${t.busy.funds.join('、')}` : '';
+  const state = old ? 'old' : busy && ['waiting','loading','watching','signal'].includes(t.state) ? 'busy' : t.state;
+  const account = s && valid(s.net) ? `按规则的仓位，整个账户 ${pct(100*s.part*s.net)}。` : '';
+  text('trendDay', `美东 ${t.day.slice(5).replace('-','/')} · 10:00–12:00 看五次`);
+  text('trendState', {old:'等待更新', busy:'先不做', short:'今天不做', waiting:'等待开盘', loading:'读取中', watching:'等信号',
+    signal:'现在买 '+s?.fund, late:'已过买入时间', stopped:'已到止损', closed:'今天做完了', none:'今天不做'}[state]);
+  $('trendState').className = 'pill'+(state==='signal' ? ' up' : ['old','busy','late','stopped'].includes(state) ? ' warn' : '');
+  const lead = {
+    old:() => '页面没有更新，先别照着做。',
+    short:() => '今天提前收盘，这一天不做。',
+    busy:() => busy+'，今天不做这一笔。',
+    waiting:() => `下一次看是${localFull.format(first.time*1000)}（本地时间），美东 10:00。开盘头半小时不做。`,
+    loading:() => '正在读取 QQQ 过去 14 天的走势。',
+    watching:() => `${valid(price) ? `QQQ 现在 ${fmt(price)}。` : ''}`+(!next ? '正在算最后一次。' :
+      `下一次看是${when(next.time)}：高于 ${fmt(next.upper)}（也要高于当天均价）就买 TQQQ，低于 ${fmt(next.lower)}（也要低于均价）就买 SQQQ，在中间就不动。到点后几秒，这里会直接写买不买。`),
+    signal:() => `${when(s.time)} QQQ 是 ${fmt(given?.price)}，${s.side>0 ? `高于 ${fmt(given?.upper)}` : `低于 ${fmt(given?.lower)}`}。现在用市价单买 ${s.fund}，最晚到本地 ${localMinutes.format(t.late*1000)}。`,
+    late:() => `${when(s.time)} 给过信号买 ${s.fund}，已经过了半小时，没买就别追。买了的，按下面的价格守住。`,
+    stopped:() => `${s.fund} 在${when(s.at)}碰到止损价。${account}买了的话，去 IBKR 核对止损单有没有成交。今天不再做。`,
+    closed:() => `今天做的是 ${s.fund}，按收盘价算 ${pct(100*s.net)}。${account}`,
+    none:() => '五次都在平时波动以内，今天不做。'
+  };
+  text('trendLead', lead[state]()+(t.warning ? ` 行情读取有问题（${t.warning}），正在重试。` : ''));
+  $('trendOrder').hidden = !s || !['signal','late'].includes(state);
+  if (s) {
+    const shares = money && valid(s.price) ? Math.floor(money*s.part/s.price) : 0;
+    text('trendFund', `${s.fund} ${fmt(s.price)}`);
+    text('trendPart', Math.round(100*s.part)+'%'+(shares ? ` · ${dollars(money*s.part)}，约 ${shares} 股` : ''));
+    text('trendStop', `${fmt(s.stop)}（${pct(100*(s.stop/s.paid-1))}）`);
+    text('trendSell', `本地 ${localMinutes.format(t.sell[0]*1000)}–${localMinutes.format(t.sell[1]*1000)}`);
+    text('trendHow', `买到后立刻挂 ${s.fund} 的止损卖单（STP，当天有效），触发价 ${fmt(s.stop)}，股数和买到的一样。没碰到止损，就在卖出时间里先撤掉止损单，再用市价卖掉，不要过夜。`);
+  }
+  const rows = t.checks.filter(c=>valid(c.upper));
+  $('trendTable').hidden = !rows.length;
+  $('trendRows').replaceChildren(...rows.map(c => {
+    const tr = document.createElement('tr'), small = (tag, main, note) => {
+      const cell = document.createElement(tag);
+      cell.textContent = main;
+      if (note) { const extra = document.createElement('small'); extra.textContent = note; cell.append(extra); }
+      return cell;
+    };
+    const result = small('td', c.side===undefined ? (s || c.time>now ? '—' : '…') : c.side===null ? '没有行情' : c.side ? '买 '+(c.side>0 ? 'TQQQ' : 'SQQQ') : '不动');
+    if (c.side) result.className = 'up';
+    tr.append(small('th', et.format(c.time*1000), '本地 '+localMinutes.format(c.time*1000)), small('td', fmt(c.lower)), small('td', fmt(c.upper)),
+      small('td', fmt(c.price), valid(c.average) ? '均价 '+fmt(c.average) : ''), result);
+    return tr;
+  }));
+  const r = t.record, l = t.last;
+  text('trendRecord', (r.trades ? `上线后 ${r.trades} 次，${r.won} 次赚钱，按规则的仓位整个账户 ${pct(100*r.account)}。` : '上线后还没有做完的一次。')+
+    (l && valid(l.net) ? `上一次是 ${l.day.slice(5).replace('-','/')} 的 ${l.fund}，${pct(100*l.net)}。` : '')+'十年回测 48% 赚钱，赚的比亏的多，最近两个月是亏的，点下面看数字。');
+}
+
 let pairsOpen = false, pairsDrawn = '';
 function renderPairs(d, late) {
   const rows = d.pairs?.rows || [], key = JSON.stringify([d.pairs, late, pairsOpen]);
@@ -546,7 +611,9 @@ $('pairRows').onclick = e => showChart(e.target.closest('button')?.dataset.symbo
 
 function renderDayWatch() {
   const d=board?.intraday;
-  $('intraday').hidden=!d;
+  renderTrend();
+  $('intraday').hidden=!d && !board?.trend;
+  $('oldDay').hidden=!d;
   if (!d) return;
   const stamp = t=>et.format(t*1000);
   const s=d.signal, now=Date.now()/1000;

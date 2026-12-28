@@ -24,6 +24,7 @@ import night_quotes
 import plan
 import screener
 import setups
+import trend
 import watch_bars
 from journal import Journal
 from universe import Universe
@@ -35,7 +36,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 24  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 26  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -436,6 +437,9 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     logging.exception("Intraday observation unavailable")
                     result["intraday"] = None
+            if getattr(self.server, "trend", None):
+                day = result["clock"]["day"] if result["clock"]["open"] else str(market.day_of(result["clock"]["nextOpen"]))
+                result["trend"] = self.server.trend.view(result["now"], occupied(self.server, day))
             result["observation"] = self.server.screen.focus(result["detail"], result["clock"], result["now"])
             result["behind"] = self.server.screen.behind(result["detail"])
             if getattr(self.server, "mobile_url", None):
@@ -520,6 +524,15 @@ class Handler(BaseHTTPRequestHandler):
         self.server.updates.publish("plan")
 
 
+def occupied(server, day):
+    """What already uses the account today: funds of the dip rule, or the round. The morning trend then has no room."""
+    rows = (server.screen.bounce or {}).get("rows", [])
+    funds = [r["fund"] for r in rows if r.get("next") == day and r.get("action") in ("buy", "hold")]
+    with server.plan.lock:
+        data = server.plan.data
+    return dict(funds=funds, round=bool(data and (data["positions"] or data["open"])))
+
+
 def running(stop=False):
     """Version of the service on this port, or 0. With stop, ask it to end."""
     conn = http.client.HTTPConnection(HOST, PORT, timeout=2)
@@ -577,6 +590,7 @@ def main():
             server.screen = screener.Screener(LOCAL/"screen.json", server.journal, server.updates, Universe(LOCAL/"names.json"))
             server.plan = plan.Plan(LOCAL/"plan.json")
             server.watch.intraday = daytrade.Observer(LOCAL/"daytrade.json", server.screen, server.plan)
+            server.trend = trend.Trend(LOCAL/"trend.json", server.updates)
             try:
                 server.watch.archive = watch_bars.Archive(LOCAL/"watch-bars.sqlite3")
             except Exception:
@@ -593,6 +607,7 @@ def main():
                     private.plan = server.plan
                     private.korea = server.korea
                     private.updates = server.updates
+                    private.trend = server.trend
                     threading.Thread(target=private.serve_forever, daemon=True).start()
                     stack.callback(private.shutdown)
                     server.mobile_url = f'http://{phone["name"]}:{PORT}/'
@@ -607,6 +622,7 @@ def main():
             threading.Thread(target=server.screen.run, daemon=True).start()
             threading.Thread(target=server.screen.universe.run, daemon=True).start()
             threading.Thread(target=server.korea.run, daemon=True).start()
+            threading.Thread(target=server.trend.run, daemon=True).start()
             if args.open:
                 webbrowser.open(URL)
             server.serve_forever()

@@ -220,6 +220,19 @@ class ReplayTests(unittest.TestCase):
         plain, fund = self.pair([*[120.]*200, *FLAT])           # below the average and quiet again: cash
         self.assertEqual(study.account(dict(A=(plain, fund)), first=DAYS[215], fee=0, idle=plain)[-1][1], 1)
 
+    def test_day_trades_on_top_wait_while_a_fund_is_held(self):
+        closes = [*FLAT, 97, 94, 91, 92, 93, 97, 98]
+        plain, fund = self.pair(closes)
+        k, pairs = len(FLAT), dict(A=(plain, fund))
+        value = lambda extra, **kw: study.account(pairs, first="2025", fee=0, extra=extra, **kw)[-1][1]
+        self.assertAlmostEqual(value({DAYS[5]: .02}), 1.02*value(None))
+        self.assertEqual(value({DAYS[k+3]: .5}), value(None))                   # the fund uses the money on that day
+        plain, fund = self.pair([100+i*.05 for i in range(230)])                # money in the plain fund: borrowed on top
+        args = dict(first=DAYS[210], fee=0, idle=plain)
+        alone, both = (study.account(dict(A=(plain, fund)), extra=x, **args) for x in (None, {DAYS[215]: -.01}))
+        self.assertAlmostEqual(both[5][1], alone[5][1]-.01*alone[4][1])
+        self.assertLess(both[-1][1], alone[-1][1])
+
     def test_modelled_funds_cost_money(self):
         plain = {d: (100., 100.) for d in DAYS[:253]}
         fund = study.modelled(plain, {DAYS[0]: (0, 5.)})

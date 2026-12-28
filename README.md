@@ -77,9 +77,13 @@ After caching the daily snapshot below, run `python tools/replay_signals.py` for
 
 **次日观察** is an additional filter on the automatic list described below. It counts confirmed rebounds over the last three completed trading sessions, including separate dates for the same ticker. At least three occurrences qualify the final day's rebounds for observation. Only the following regular session can touch the signal high. The watchlist tracks qualifying names between scans. Extended quotes never trigger it. Expand the rules to review the latest completed session. Touching both levels does not reveal their order in daily data.
 
-### Intraday watch on quiet days
+### Morning trend
 
-[日内观察](http://127.0.0.1:8765/#intraday) looks for a VWAP pullback or an opening-range breakout on the US watchlist. It needs a complete scan with no next-session candidates, both dip rules waiting, and no conflicting round or recorded position. Keep QQQ in the watchlist. The server records at most one setup per session even with the browser closed. The PC and phone share up to 90 records in `.kantu-local/daytrade.json`. The feature sends no orders or trade alerts.
+[早盘顺势](http://127.0.0.1:8765/#intraday) checks QQQ every half hour from 10:00 to 12:00 New York time. When it has left its usual range the panel names the 3x fund, the size, the stop and the time to sell. There is at most one trade a day, never overnight, and a full loss costs about 1% of the account. From January 2015 to July 2025 there were 1,245 trades, 48% of them profitable, with a mean of +2.2% a quarter and −3.3% in the worst one. The last two months lost money. See the [rule, its limits and how to replay it](docs/trend.md) (Chinese).
+
+### Older intraday watch on quiet days
+
+A [folded part of the same panel](http://127.0.0.1:8765/#intraday) looks for a VWAP pullback or an opening-range breakout on the US watchlist. It needs a complete scan with no next-session candidates, both dip rules waiting, and no conflicting round or recorded position. Keep QQQ in the watchlist. The server records at most one setup per session even with the browser closed. The PC and phone share up to 90 records in `.kantu-local/daytrade.json`. The feature sends no orders or trade alerts.
 
 The same panel shows for every listed name whether the last closed 1-minute and 5-minute candles point the same way, with the low that would serve as a stop. It is a reading of the moment and not an entry. Over ten years, buying a 3x Nasdaq fund at the first agreement of each day gave 2,396 trades, 44% of them profitable, with a mean of −0.04% after costs.
 
