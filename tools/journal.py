@@ -148,12 +148,15 @@ class Journal:
             self.minutes(name, data["day"], phase, data["minutes"], cutoff, start,
                          source=data.get("source", "Yahoo Finance"))
 
-    def report(self, origin="live", frame="", side="", symbol="", page=0, size=12, outcome="", phase=""):
+    def report(self, origin="live", frame="", side="", symbol="", page=0, size=12, outcome="", phase="", names=None):
         if origin not in ("live", "replay") or frame not in ("", "1d", "1m", "5m") or side not in ("", "long", "short"):
             raise ValueError("Invalid filter")
         if phase not in ("", "regular", "post", "night", "pre"):
             raise ValueError("Invalid session")
         where, args = "origin=?", [origin]
+        if names is not None:
+            where += " AND symbol IN ("+",".join("?" for _ in names)+")" if names else " AND 0"
+            args.extend(names)
         for key, val in (("frame", frame), ("side", side), ("symbol", symbol), ("phase", phase)):
             if val:
                 where += " AND "+key+"=?"

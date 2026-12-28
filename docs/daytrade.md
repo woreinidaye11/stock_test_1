@@ -29,6 +29,17 @@
 
 ## 复算
 
+当前自选可以单独复算。以下命令从本机行情库读取最近最多 60 个已结束的常规交易日，排除未收完的当日和盘外采样。需要自选中保留 QQQ。输出的 `sessions_by_symbol` 列出每只股票有行情的交易日数，`partial` 标出筛选期间自选行情不足的日期。
+
+```powershell
+python tools/daytrade_study.py --watch
+python tools/daytrade_study.py --watch --daily D:\market\data --save-summary
+```
+
+第一条不筛选主策略空档。第二条需要自选之外的批量名单日线快照和下方说明的 QQQ、SMH 收盘数据，将空档日结果保存到 `.kantu-local/watch-study.json`。看板只在当前自选与复算名单一致时显示这份带日期的摘要。实时行情独立更新，历史摘要保持在复算时点。
+
+以下命令用于默认 12 只标的的对照。
+
 ```powershell
 python tools/daytrade_study.py --fetch
 python tools/bounce_study.py --fetch

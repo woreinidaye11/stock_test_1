@@ -292,6 +292,14 @@ td button {color: var(--blue); padding: 3px 10px}
 .fundRow small {flex-basis: 100%}
 .fundRow button,#themeReset {color: var(--blue); flex-shrink: 0}
 #themeReset {margin: 0 0 8px; background: var(--accent); border-color: transparent}
+#barFrames {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:10px 0 14px}
+#barFrames button {color:var(--soft); text-align:left; background:var(--bg); border:1px solid transparent; padding:10px 14px}
+#barFrames button[aria-pressed=true] {background:var(--accent); border-color:var(--blue); color:var(--blue)}
+#barFrames b {display:block; font-size:20px; line-height:1.5; color:var(--ink)}
+#barFrames small {font-weight:400; font-size:12px}
+#barNote {margin:10px 0}
+#barRows button {font-weight:700; padding:3px 6px}
+#barRows td small {overflow-wrap:anywhere}
 #journalStats {display: grid; grid-template-columns: repeat(5,1fr); gap: 10px; margin: 14px 0 9px}
 #journalStats div {display: grid; gap: 3px; padding: 11px 14px; background: var(--bg); border-radius: 8px}
 #journalStats small {color: var(--soft); font-size: 12px}
@@ -318,6 +326,14 @@ td button {color: var(--blue); padding: 3px 10px}
   .bar {gap: 0}
   nav {gap: 10px}
   #journalStats {grid-template-columns: repeat(6,1fr); gap: 6px}
+  #barFrames {gap:6px}
+  #barFrames button {padding:8px}
+  #barFrames b {font-size:17px}
+  #barFrames small {font-size:10px}
+  #barPanel .journalOptions {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+  #barPanel .journalOptions input {grid-column:auto}
+  #origins {max-width:100%}
+  #origins button {padding:6px 9px}
   #journalStats div {padding: 8px; grid-column: span 2}
   #journalStats div:nth-child(n+4) {grid-column: span 3}
   #journalStats b {font-size: 16px}

@@ -1,9 +1,11 @@
 """Replay the single intraday observation. Only the daily archive and fixed pool can approximate old empty scans."""
 import argparse
 from collections import defaultdict
+from contextlib import closing
 from datetime import date
 import json
 from pathlib import Path
+import sqlite3
 import statistics
 import time
 
@@ -92,13 +94,35 @@ def eligibility(days, daily, pool, etfs):
     return result
 
 
-def replay(day, bars, mode="either"):
+def watch_sessions(local, now):
+    """Read only completed regular sessions for the current watchlist. Never use samples or change the archive."""
+    path = local/"watchlist.json"
+    names = json.loads(path.read_bytes()) if path.exists() else market.DEFAULT
+    names = market.symbols(names, max(1,len(names)))
+    if "QQQ" not in names:
+        raise ValueError("The intraday study requires QQQ in the current watchlist")
+    history = defaultdict(lambda: defaultdict(list))
+    uri = (local/"watch-bars.sqlite3").resolve().as_uri()+"?mode=ro"
+    with closing(sqlite3.connect(uri,uri=True)) as conn:
+        conn.execute("BEGIN")
+        for name in names:
+            for d,t,o,h,l,c,v in conn.execute("""SELECT day,stamp,o,h,l,c,v FROM bars
+                    WHERE symbol=? AND frame='5m' AND phase='regular' AND kind!='sample'
+                    ORDER BY stamp""",(name,)):
+                history[d][name].append((t-daytrade.STEP,o,h,l,c,v or 0))
+    days = [d for d in sorted(history) if market.session(date.fromisoformat(d))[1] <= now][-60:]
+    if not days:
+        raise ValueError("No completed sessions in the watchlist archive")
+    return names, {d:history[d] for d in days}
+
+
+def replay(day, bars, mode="either", names=None):
     start = market.session(date.fromisoformat(day))[0]
     first, last = daytrade.hours(day)
     incomplete = False
     for end in range(first, last+1, daytrade.STEP):
         sample = {n: [b for b in series if b[0] < end] for n, series in bars.items()}
-        if any(not daytrade.usable(sample.get(n, []), start, end) for n in market.DEFAULT):
+        if any(not daytrade.usable(sample.get(n, []), start, end) for n in (names or market.DEFAULT)):
             incomplete = True
         signal = daytrade.pick(day, end, sample, mode=mode)
         if signal:
@@ -122,11 +146,12 @@ def stats(rows):
     return result
 
 
-def run(folder, daily=None, pool=LOCAL/"names.json", etfs=bounce_study.FOLDER, mode="either"):
-    history = sessions(folder)
+def run(folder, daily=None, pool=LOCAL/"names.json", etfs=bounce_study.FOLDER, mode="either", watch=False):
+    names, history = watch_sessions(LOCAL,time.time()) if watch else (market.DEFAULT,sessions(folder))
     selection = eligibility(history, daily, pool, etfs) if daily else {}
-    rows = [dict(replay(d, bars, mode), gate=selection.get(d)) for d,bars in history.items()]
-    result = dict(first=min(history), last=max(history), mode=mode, unconditional=stats(rows), rows=rows)
+    rows = [dict(replay(d, bars, mode, names), gate=selection.get(d)) for d,bars in history.items()]
+    coverage = {name:sum(name in bars for bars in history.values()) for name in names}
+    result = dict(first=min(history), last=max(history), mode=mode, sessions_by_symbol=coverage, unconditional=stats(rows), rows=rows)
     if daily:
         empty = [r for r in rows if r["gate"] == "empty"]
         result.update(pool_size=len(json.loads(pool.read_bytes())["names"]),
@@ -135,15 +160,32 @@ def run(folder, daily=None, pool=LOCAL/"names.json", etfs=bounce_study.FOLDER, m
     return result
 
 
+def save_summary(result, local=LOCAL):
+    """Only a dated, aggregate comparison is needed by the dashboard."""
+    summary = {k:result[k] for k in ("first","last","sessions_by_symbol","empty","empty_complete")}
+    path = local/"watch-study.json"
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(summary,allow_nan=False),encoding="utf-8")
+    temp.replace(path)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--folder", type=Path, default=FOLDER)
-    parser.add_argument("--fetch", action="store_true", help="refresh the 60-day Yahoo Finance 5-minute sample")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--fetch", action="store_true", help="refresh the 60-day Yahoo Finance 5-minute sample")
+    source.add_argument("--watch", action="store_true", help="use the local watchlist and archived regular 5-minute bars")
+    parser.add_argument("--save-summary", action="store_true", help="save a dated watchlist comparison for the dashboard")
     parser.add_argument("--mode", choices=("either", "breakout", "pullback"), default="either")
     parser.add_argument("--daily", type=Path, help="CSV snapshot matching --pool for the approximate empty-day subset")
     parser.add_argument("--pool", type=Path, default=LOCAL/"names.json")
     parser.add_argument("--etfs", type=Path, default=bounce_study.FOLDER)
     args = parser.parse_args()
+    if args.save_summary and not (args.watch and args.daily and args.mode=="either"):
+        parser.error("--save-summary requires --watch, --daily and the combined rule")
     if args.fetch:
         fetch(args.folder)
-    print(json.dumps(run(args.folder, args.daily, args.pool, args.etfs, args.mode), allow_nan=False, indent=2))
+    result = run(args.folder, args.daily, args.pool, args.etfs, args.mode, args.watch)
+    if args.save_summary:
+        save_summary(result)
+    print(json.dumps(result, allow_nan=False, indent=2))

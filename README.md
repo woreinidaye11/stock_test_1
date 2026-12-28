@@ -57,7 +57,11 @@ Expand [海外参考](http://127.0.0.1:8765/#korea) below the US results to comp
 
 Run `python tools/korea_study.py --fetch` to cache Yahoo Finance daily data and compare US opening gaps and open-to-close changes after both Korean stocks gap down and underperform KOSPI at the open. Repeat without `--fetch` for offline use. It matches current and prior session dates across markets. A US opening gap includes time before the Korean open. See [the sample and limitations](README.zh-CN.md#韩股与半导体方向).
 
-### Signal history
+### Watchlist candles and signal history
+
+[自选行情](http://127.0.0.1:8765/#journal) displays the latest completed 1-minute, 5-minute or daily bar for each watchlist symbol. Select a ticker for its history, with filters for Eastern trading day and session. Missing volume is marked. Minutes with no data break the moving averages and RSI. Overnight price samples are listed separately from candles and excluded from indicator calculations.
+
+The local service keeps collecting while browsers are closed. It stores bars in `.kantu-local/watch-bars.sqlite3` by symbol, frame, session and close time. Adding a ticker schedules a backfill. Removing one preserves its history. The service also refreshes history after the close. It requests roughly five days of minute bars, 60 days of 5-minute bars and one year of daily bars, subject to availability. A complete run of five closed 1-minute bars takes priority over the historical 5-minute feed. Reconstructed signals go to replay. Both signal tabs default to the current watchlist and can show the entire universe.
 
 [信号追踪](http://127.0.0.1:8765/#journal) reads the local `.kantu-local/signals.sqlite3` database. **上线后记录** captures confirmed daily patterns and fresh watchlist reversals while the service is running. **历史回放** holds historical observations, including delayed BOATS data when configured. Use the filters for symbol, direction, timeframe, session and stop or loss outcomes. These records do not send notifications or orders.
 

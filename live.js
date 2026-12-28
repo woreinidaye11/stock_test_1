@@ -466,6 +466,15 @@ function renderDayWatch() {
   if (!d) return;
   const stamp = t=>et.format(t*1000);
   const s=d.signal, now=Date.now()/1000;
+  const study=d.study, sample=study?.empty;
+  $('dayCoverage').hidden=!sample;
+  text('dayStudy', sample ?
+    `自选 ${Object.keys(study.sessions_by_symbol).length} 只 · 截至 ${study.last} 的 ${sample.days} 个估计空档日，${sample.trades} 次触价，${sample.winners} 次盈利，扣费后平均 ${pct(sample.mean*100)}。仅供观察。` :
+    '仅作观察 · 暂无匹配当前自选的日内回测，尚未证明有稳定优势。');
+  if (sample) {
+    const counts=Object.values(study.sessions_by_symbol);
+    text('dayCoverage', `当前自选对照从 ${study.first} 至 ${study.last}。各标的有 ${Math.min(...counts)}–${Math.max(...counts)} 个交易日的行情。估计空档日中有 ${sample.incomplete} 天存在部分分钟数据缺口。单边成本升至 0.10% 时平均 ${pct(sample.high_cost_mean*100)}。本机记录另列。`);
+  }
   const late=offline || now-board.now>90 || (s && valid(d.asOf) && now-d.asOf>90) ||
     (d.state==='prepare' && now>=s.fromTime) || (d.state==='retest' && now>=s.until) ||
     (d.state==='tracking' && now>=s.exitBy);

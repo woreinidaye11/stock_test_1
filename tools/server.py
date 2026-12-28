@@ -24,6 +24,7 @@ import night_quotes
 import plan
 import screener
 import setups
+import watch_bars
 from journal import Journal
 from universe import Universe
 from updates import Updates
@@ -34,7 +35,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 20  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 22  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -57,6 +58,7 @@ class Watch:
         self.feed = feed
         self.journal = journal
         self.intraday = None
+        self.archive = None
         self.updates = updates or Updates()
         self.lock = threading.RLock()
         self.wake = threading.Event()
@@ -93,6 +95,8 @@ class Watch:
             self.due = 0
             self.saved = 0
             self.wake.set()
+        if self.archive:
+            self.archive.wake.set()
         self.updates.publish("board")
 
     def request(self):
@@ -377,14 +381,30 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(self.server.korea.snapshot())
         if path == "/api/news":
             return self.reply(self.server.watch.news.snapshot(self.server.watch, self.server.screen))
+        if path == "/api/bars":
+            watch = self.server.watch
+            if not watch.archive:
+                return self.reply({}, status=503)
+            query = parse_qs(route.query)
+            with watch.lock:
+                names = list(watch.names)
+            try:
+                report = watch.archive.report(names, frame=query.get("frame", ["5m"])[0],
+                    phase=query.get("phase", [""])[0], symbol=query.get("symbol", [""])[0].upper(),
+                    day=query.get("day", [""])[0], page=int(query.get("page", ["0"])[0]))
+            except ValueError:
+                return self.reply({}, status=400)
+            return self.reply(report)
         if path == "/api/journal":
             query = parse_qs(route.query)
+            with self.server.watch.lock:
+                names = list(self.server.watch.names) if query.get("scope")==["watch"] else None
             try:
                 report = self.server.journal.report(
                     origin=query.get("origin", ["live"])[0], frame=query.get("frame", [""])[0],
                     side=query.get("side", [""])[0], symbol=query.get("symbol", [""])[0].upper(),
                     outcome=query.get("outcome", [""])[0], phase=query.get("phase", [""])[0],
-                    page=int(query.get("page", ["0"])[0]))
+                    page=int(query.get("page", ["0"])[0]), names=names)
             except ValueError:
                 return self.reply({}, status=400)
             return self.reply(report)
@@ -402,6 +422,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.watch.intraday:
                 try:
                     result["intraday"] = self.server.watch.intraday.view(self.server.watch, result["now"])
+                    if self.server.watch.archive:
+                        result["intraday"]["study"] = self.server.watch.archive.comparison([q["symbol"] for q in result["quotes"]])
                 except Exception:
                     logging.exception("Intraday observation unavailable")
                     result["intraday"] = None
@@ -546,6 +568,10 @@ def main():
             server.screen = screener.Screener(LOCAL/"screen.json", server.journal, server.updates, Universe(LOCAL/"names.json"))
             server.plan = plan.Plan(LOCAL/"plan.json")
             server.watch.intraday = daytrade.Observer(LOCAL/"daytrade.json", server.screen, server.plan)
+            try:
+                server.watch.archive = watch_bars.Archive(LOCAL/"watch-bars.sqlite3")
+            except Exception:
+                logging.exception("Cannot open the watchlist archive")
             config = LOCAL / "phone.json"
             if config.exists():
                 try:
@@ -564,6 +590,9 @@ def main():
                 except (OSError, ValueError, AttributeError):
                     logging.exception("Tailscale listener not started")
             threading.Thread(target=server.watch.run, daemon=True).start()
+            if server.watch.archive:
+                for task in (server.watch.archive.run, server.watch.archive.warm):
+                    threading.Thread(target=task, args=(server.watch,), daemon=True).start()
             threading.Thread(target=server.watch.nights.run, args=(server.watch,), daemon=True).start()
             threading.Thread(target=server.watch.news.run, args=(server.watch, server.screen), daemon=True).start()
             threading.Thread(target=server.screen.run, daemon=True).start()
