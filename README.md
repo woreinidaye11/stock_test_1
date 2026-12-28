@@ -36,6 +36,14 @@ Select one of eight overlapping [theme baskets](tools/setups.py) to inspect its 
 
 **分钟反转** shows completed one- and five-minute candles from the selected session. A reversal must close past the previous opposite candle's extreme, trade at least 1.5 times the preceding five candles' mean volume and close on the corresponding side of the anchored VWAP. Each line starts at the latest low or high of the last 30 complete minutes. Missing minutes or volume suspend confirmation. Select a period to see the anchors.
 
+### Korea and US semiconductor context
+
+[韩国存储股](http://127.0.0.1:8765/#korea) tracks SK hynix, Samsung Electronics and KOSPI independently of US trading hours. Naver Finance quotes show Seoul timestamps, the opening gap, change since the open and performance relative to KOSPI. The service normally polls every 30 seconds on Korean weekdays during the day. It suppresses intraday comparisons for missing, failed, stale or unsynchronized quotes.
+
+Either an SOXL bearish pattern or an SOXS bullish pattern can indicate sector weakness. The opposite patterns indicate strength. Conflicting signs have no preferred observation symbol. These [opposite daily exposures](https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs) count as one sector observation. Each ETF retains its own signal and price levels. Korean data never triggers US alerts or orders.
+
+Run `python tools/korea_study.py --fetch` to cache Yahoo Finance daily data and compare US opening gaps and open-to-close changes after both Korean stocks gap down and underperform KOSPI at the open. Repeat without `--fetch` for offline use. It matches current and prior session dates across markets. A US opening gap includes time before the Korean open. See [the sample and limitations](README.zh-CN.md#韩股与半导体方向).
+
 ### Signal history
 
 [信号追踪](http://127.0.0.1:8765/#journal) reads the local `.kantu-local/signals.sqlite3` database. **上线后记录** captures confirmed daily patterns and fresh watchlist reversals while the service is running. **历史回放** holds historical observations, including delayed BOATS data when configured. Use the filters for symbol, direction, timeframe, session and stop or loss outcomes. These records do not send notifications or orders.

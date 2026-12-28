@@ -35,6 +35,14 @@ python tools/server.py --open
 
 板块榜使用[八组可重叠的主题名单](tools/setups.py)，按当日等权涨跌减去全体有效原名单股票等权涨跌排序，5 日相对强度同理，单位为百分点。额比是各股当日估算成交额与此前 20 日均值之比的等权平均。盘中和半日市会影响额比，不能据此判断净流入。至少 3 只且覆盖半数成分股才排名。点击板块可筛选成分股。
 
+### 韩股与半导体方向
+
+[打开跨市场观察](http://127.0.0.1:8765/#korea)。每只基金单独判断，SOXL 偏空或 SOXS 偏多任一出现，即显示板块偏弱，对应观察 SOXS。反向时对应观察 SOXL。方向冲突时显示分歧，不指定观察标的。两只基金追踪[同一指数的每日正反方向](https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs)，不重复计票，也不把一只的信号、参考价或止损位套用到另一只。
+
+韩国行情独立于美股交易时钟。Naver Finance 提供 [SK 海力士](https://m.stock.naver.com/domestic/stock/000660/total)、[三星电子](https://m.stock.naver.com/domestic/stock/005930/total)和 [KOSPI](https://stock.naver.com/domestic/index/KOSPI/price)。韩国工作日日间通常每 30 秒请求，按报价标注首尔时间。分别显示较昨收、开盘缺口、开盘后涨跌和相对大盘的百分点差。盘中报价超过 120 秒、相差超过 60 秒或更新失败时暂停比较。收盘数据仅供回看。韩股强弱不改写美股筛选、信号记录或推送。
+
+用 `python tools/korea_study.py --fetch` 缓存 Yahoo Finance 日线，之后用 `python tools/korea_study.py` 离线复算。2022 年初至 2026-12-24，两地当日和前一交易日都匹配的 1,081 天中，267 天两只韩股均低开且开盘涨跌低于 KOSPI。当天 [SOXX](https://www.ishares.com/us/products/239705/ishares-phlx-semiconductor-etf) 从前收至开盘平均 −0.307%，开盘至收盘平均 +0.175%。SOXS 开盘至收盘平均 −0.568%，其中 150 天下跌。前收至美股开盘包含韩国开盘之前的时段。统计只描述同日关联，不代表因果或可实现收益。
+
 ### 分钟反转与锚定 VWAP
 
 自选页的「分钟反转」分别检查本时段已收完的 1 分钟和 5 分钟 K 线。前一根收阴，本根收阳并收在前高之上，成交量至少达到前 5 根同周期均量的 1.5 倍，收盘价高于低点锚线，才确认向上反转。向下反转使用相反的价格条件和高点锚线。点击卡片切换图表。

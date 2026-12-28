@@ -114,6 +114,7 @@ class Screener:
         with self.lock:
             return dict(total=len(today.NAMES), scanTotal=len(today.NAMES)+len(setups.FUNDS),
                         busy=self.busy, progress=self.progress, latest=self.latest,
+                        chips=setups.chip_context((self.latest or {}).get("funds", [])),
                         due=int(self.due), retry=int(self.started+180), warning=self.warning)
 
     def focus(self, detail, clock, now):

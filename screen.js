@@ -17,7 +17,74 @@
     return el;
   }
 
+  const seoul = new Intl.DateTimeFormat('zh-CN', {
+    timeZone:'Asia/Seoul', hourCycle:'h23', hour:'2-digit', minute:'2-digit', second:'2-digit'
+  });
+  const won = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2});
+  function renderKorea(info) {
+    const {rows,state,direction:pair,meanRelative}=info;
+    const live=state==='open';
+    const stateLabel={open:'盘中',closed:'收盘回看',stale:'行情滞后或不同步',missing:'暂无完整报价'};
+    text('krState',[rows[0]?.day,stateLabel[state]].filter(Boolean).join(' · '));
+    $('krState').className='pill'+(live?' match':'');
+    const cards=$('krCards');
+    cards.replaceChildren();
+    for (const r of rows) {
+      const box=element('div','','krQuote');
+      const title=element('div','','title');
+      title.append(element('b',r.name),element('small',seoul.format(r.asOf*1000),'hint'));
+      const price=element('div','','title');
+      price.append(element('strong',won.format(r.price)+(r.symbol==='KOSPI'?' 点':'')),element('b',pct(r.change),direction(r.change)));
+      const gap=element('span','开盘 '+won.format(r.open)+' ('+pct(r.gap)+')');
+      const ref=element('span','开盘至今 '+pct(r.rebound));
+      const range=element('span','区间 '+won.format(r.low)+' – '+won.format(r.high));
+      const rel=valid(r.relative) ? '较大盘 '+signed(r.relative)+' 个百分点' :
+        r.symbol==='KOSPI' ? '韩国大盘基准' : '相对强度暂停';
+      box.append(title,price,gap,ref,range,element('b',rel,direction(r.relative)));
+      cards.append(box);
+    }
+    const summary = {weaker:'两股均弱于 KOSPI',stronger:'两股均强于 KOSPI',mixed:'两股相对表现分化或持平'}[pair];
+    text('krNote',(summary ? summary+'，平均相差 '+signed(meanRelative)+' 个百分点。' : '等待时间一致的有效报价。')+
+      'Naver Finance · 韩国日盘独立刷新，行情可能延迟。这里只比较存储股表现。');
+  }
+
+  let krTimer, krRequest;
+  async function updateKorea() {
+    clearTimeout(krTimer);
+    krRequest?.abort();
+    const request=krRequest=new AbortController();
+    const timeout=setTimeout(()=>request.abort(),6000);
+    try {
+      const response=await fetch('api/korea',{cache:'no-store',signal:request.signal});
+      if (!response.ok) throw Error();
+      const info=await response.json();
+      if (request===krRequest) renderKorea(info);
+    } catch {
+      if (request===krRequest) {
+        renderKorea({rows:[],state:'missing'});
+        text('krNote','暂时无法读取韩国行情，稍后自动重试。');
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (request===krRequest) krTimer=setTimeout(updateKorea,15000);
+    }
+  }
+
+  function renderChips(last, chips) {
+    const box=$('chipContext');
+    box.hidden=!chips || !last;
+    if (box.hidden) return;
+    const directionLabel={up:'偏强',down:'偏弱',mixed:'两只方向冲突',none:'未触发'};
+    const label='美股日线 · '+last.day+' · 半导体'+directionLabel[chips.state];
+    const names=chips.signals.map(s=>s.symbol+(s.side==='long'?' 偏多':' 偏空')+(s.confirmed?'':'（暂估）'));
+    const from=names.length ? names.join('、') : '未出现回踩回升或反弹失败';
+    const target=chips.focus ? ' · 对应观察 '+chips.focus : '';
+    box.replaceChildren(element('b',label),element('span',from+target));
+  }
+
   function renderMarket(last, names) {
+    renderChips(last,data?.chips);
+    text('themeDate',last ? '美东 '+last.day+' · 点击查看成分' : '等待美股扫描');
     const panel = $('themes'), funds = $('funds');
     panel.replaceChildren();
     funds.replaceChildren();
@@ -50,7 +117,7 @@
       const box=element('div','','fundRow');
       const info = element('div','');
       const label = code==='SOXL'?' +3×':' −3×';
-      const trend = r?.side==='short'?'反弹失败':r?.side==='long'?'回踩回升':r?.bearTrend?'空头排列':r?.trend?'多头排列':'均线分歧';
+      const trend = r?.side==='short'?'偏空 · 反弹失败':r?.side==='long'?'偏多 · 回踩回升':'自身无信号';
       info.append(element('b',code+label),element('strong',fmt(r?.price)+'　'+pct(r?.change),direction(r?.change)));
       info.append(element('small',r ? (r.confirmed?'收盘':'暂估')+' · '+trend+' · 美东 '+et.format(r.asOf*1000) : '等待有效报价'));
       if (r?.outer) info.append(element('small',sessions[r.outer.phase]+' '+fmt(r.outer.price)+'　'+pct(r.outer.change)+' · '+et.format(r.outer.asOf*1000)));
@@ -251,6 +318,7 @@
     finally { e.target.disabled=false; }
   };
   document.addEventListener('watchchange',render);
-  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) update(); });
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) {update();updateKorea();} });
+  updateKorea();
   update();
 })();

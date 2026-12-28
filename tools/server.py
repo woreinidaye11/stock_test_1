@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 import market
+import korea
 import screener
 from journal import Journal
 
@@ -219,7 +220,9 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path)
         path = route.path
         if path == "/api/health":
-            return self.reply({"service": "kantu-watch", "version": 5})
+            return self.reply({"service": "kantu-watch", "version": 6})
+        if path == "/api/korea":
+            return self.reply(self.server.korea.snapshot())
         if path == "/api/journal":
             query = parse_qs(route.query)
             try:
@@ -316,6 +319,7 @@ def main():
         with ExitStack() as stack:
             server = stack.enter_context(ThreadingHTTPServer((HOST, PORT), Handler))
             server.journal = Journal(LOCAL/"signals.sqlite3")
+            server.korea = korea.KoreaFeed()
             server.watch = Watch(LOCAL, market.Feed(), server.journal)
             server.screen = screener.Screener(LOCAL/"screen.json", server.journal)
             config = LOCAL / "phone.json"
@@ -327,6 +331,7 @@ def main():
                     private = stack.enter_context(ThreadingHTTPServer((HOST, PHONE_PORT), Handler))
                     private.phone, private.watch, private.screen = phone, server.watch, server.screen
                     private.journal = server.journal
+                    private.korea = server.korea
                     threading.Thread(target=private.serve_forever, daemon=True).start()
                     stack.callback(private.shutdown)
                     server.mobile_url = f'http://{phone["name"]}:{PORT}/'
@@ -334,6 +339,7 @@ def main():
                     logging.exception("Tailscale listener not started")
             threading.Thread(target=server.watch.run, daemon=True).start()
             threading.Thread(target=server.screen.run, daemon=True).start()
+            threading.Thread(target=server.korea.run, daemon=True).start()
             if args.open:
                 webbrowser.open(URL)
             server.serve_forever()

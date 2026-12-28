@@ -17,6 +17,21 @@ THEMES = {
 }
 
 
+def chip_context(funds):
+    """Translate each fund's price pattern to the underlying sector exactly once."""
+    signals = []
+    for row in funds:
+        if row["symbol"] not in FUNDS or row.get("side") not in ("long", "short"):
+            continue
+        rising = row["side"] == "long"
+        up = rising if row["symbol"] == "SOXL" else not rising
+        signals.append(dict(symbol=row["symbol"], side=row["side"], up=up,
+                            confirmed=row.get("confirmed", False)))
+    directions = {s["up"] for s in signals}
+    state = "none" if not signals else "mixed" if len(directions) > 1 else "up" if signals[0]["up"] else "down"
+    return dict(state=state, signals=signals, focus={"up":"SOXL", "down":"SOXS"}.get(state))
+
+
 def weak_bounce(bars, closes, nine, twenty_one, fifty, i):
     """Bearish daily condition. Liquidity is checked separately by the caller."""
     if i < 130 or not nine[i] < twenty_one[i] < fifty[i]:

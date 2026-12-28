@@ -44,7 +44,7 @@
             </div>
             <div class="meta"><span id="name"></span><span id="stamp"></span></div>
             <div id="caution" hidden></div>
-            <div id="fund" hidden>每日杠杆目标，连续持有的涨跌幅可能偏离指数累计涨跌幅的三倍。<a href="https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs" target="_blank" rel="noopener noreferrer">基金说明 ↗</a></div>
+            <div id="fund" hidden>每日杠杆目标，连续持有的涨跌幅可能偏离指数累计涨跌幅的三倍。<a href="https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs" target="_blank" rel="noopener noreferrer">基金说明 ↗</a>　<a href="#korea">查看韩股与半导体方向 ↓</a></div>
             <div id="sessions" role="group" aria-label="交易时段"></div>
             <p id="sessionNote" hidden></p>
             <div class="options">
@@ -112,16 +112,22 @@
       <div id="scanStatus" role="status">正在读取扫描结果…</div>
       <progress id="progress" aria-label="批量筛选进度" hidden></progress>
       <p id="scanWarning" class="warn" hidden></p>
+      <div id="korea">
+        <div class="title"><h2>韩国存储股 <small class="hint">首尔时间 · 股价为韩元</small></h2><span class="pill" id="krState">读取中</span></div>
+        <div id="krCards"></div>
+        <p id="krNote" class="hint" role="status"></p>
+      </div>
       <div class="marketGrid">
         <div>
-          <div class="title"><h2>板块相对强度</h2><span class="hint">点击板块查看成分股</span></div>
+          <div class="title"><h2>美股板块相对强度</h2><span class="hint" id="themeDate">点击板块查看成分股</span></div>
           <div id="themes"></div>
           <details><summary>相对强度与成交额怎么算</summary><p>按主题内个股当日涨跌等权平均，减去本轮全部有效原名单股票的等权平均，单位为百分点。5 日同理。额比为当日成交额估算值与此前 20 日均值之比，再按成分股等权平均。盘中成交额尚未累积完整。主题是预设的观察名单，允许重叠，额比无法反映净流入。至少 3 只且覆盖半数才排名。</p></details>
         </div>
         <div>
           <div class="title"><h2>半导体双向观察</h2><span class="hint">每日目标</span></div>
+          <div id="chipContext" class="hint"></div>
           <div id="funds"></div>
-          <p class="note">方向均指 ETF 自身价格。SOXS 上涨通常对应半导体指数走弱。两只 ETF 不计入原名单和板块排名。</p>
+          <p class="note">一只即可提示方向，同时出现也不重复计数。SOXS 与指数方向相反。观察标的不代表买入、持仓或下单。韩股强弱不参与美股信号判定。</p>
           <details><summary>日线偏空条件</summary><p>1、3、6 个月至少一个区间跌幅达 30%，EMA9 &lt; EMA21 &lt; EMA50。距近 21 日最低收盘 3–7 个交易日，反弹触及下行的 EMA9 或 EMA21 的 99.5%，收阴且收回该线下方。沿用回踩的量价门槛。收盘前均为暂估。</p></details>
         </div>
       </div>
