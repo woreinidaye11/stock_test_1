@@ -1,5 +1,4 @@
 """Batched daily pullback screen, independent of the faster intraday watchlist."""
-from collections import Counter
 from datetime import date
 import json
 import logging
@@ -133,18 +132,24 @@ class Screener:
                 raise
             except Exception as exc:            # whatever is wrong with one answer must not cost the other
                 logging.warning("%s: %s", index, exc if isinstance(exc, market.FeedError) else repr(exc))
-        # The source sometimes leaves a session empty, which would shift the rule by a day. At least half of all
-        # histories read for this day have to agree that there was one.
-        recent = [sorted(bars)[-40:] for newest, bars, *_ in list(self.history.values()) if newest == day]
-        held = Counter(d for days in recent for d in days)
+        stocks = [bars for name, (newest, bars, *_) in list(self.history.items()) if newest == day and name not in bounce.PAIRS]
         for index, (bars, stamp) in read.items():
             fund = bounce.PAIRS[index]
             days = [d for d in sorted(bars) if d < day or not clock["open"] and stamp >= clock["close"]]
             if len(days) < 31 or index in rows and days[-1] < rows[index]["day"]:
                 continue
-            lost = sorted(d for d, n in held.items() if 2*n >= len(recent) and days[-30] < d <= max(days[-1], strategy.previous(day)) and d not in bars)
+            # The source sometimes leaves a session empty, which would shift the rule by a day. The calendar decides.
+            # Only an older gap that many stocks share was a closure nobody could plan for.
+            lost, end = [], max(days[-1], strategy.previous(day))
+            for a, b in zip(days[-16:], [*days[-15:], str(today.after(date.fromisoformat(end)))]):
+                d = str(today.after(date.fromisoformat(a)))
+                while d < b:
+                    if d >= days[-3] or sum(d not in bars for bars in stocks) < 20:
+                        lost.append(d)
+                    d = str(today.after(date.fromisoformat(d)))
             if lost:
                 logging.warning("%s: no bar for %s", index, ", ".join(lost))
+                self.history.pop(index, None)           # the next try reads the whole year again
                 continue
             closes = [bars[d][4] for d in days]
             rows[index] = dict(bounce.state(days, closes), index=index, fund=fund, next=str(today.after(date.fromisoformat(days[-1]))))

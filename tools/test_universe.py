@@ -122,11 +122,32 @@ class UniverseTests(unittest.TestCase):
                 with self.assertRaises(market.FeedError):
                     book.find_funds(pause=0)
             online = True
-            for _ in range(2):
+            for run in range(1, 12):
                 with self.assertRaises(market.FeedError):
                     book.find_funds(pause=0)
+                self.assertEqual(book.fund("MU"), "MUU" if run >= 3 else None)      # suggested meanwhile, and MULL is asked again
             book.find_funds(pause=0)
-        self.assertEqual(book.fund("MU"), "MUU")
+            self.assertEqual((book.fund("MU"), book.data["searched"]), ("MUU", "2026Q4"))
+            calls = market.fetch.call_count
+            book.find_funds(pause=0)
+            self.assertEqual(market.fetch.call_count, calls)                        # given up until the next quarter
+
+    def test_a_fund_that_answers_late_still_gets_its_place(self):
+        book, *_ = self.make(listing("MU,x,Technology,1,60000000\n"))
+        asked = []
+
+        def fetch(symbol, *_):
+            asked.append(symbol)
+            if symbol == "MULL" and asked.count("MULL") < 5:
+                raise market.FeedError("HTTP 500")
+            return dict(timestamp=[1], indicators=dict(quote=[{k: [9e6 if k == "volume" and symbol == "MULL" else 3e6 if k == "volume" else 1] for k in ("open", "high", "low", "close", "volume")}]))
+        with patch.object(universe, "read", return_value=FUNDS), patch.object(market, "fetch", side_effect=fetch):
+            for _ in range(4):
+                with self.assertRaises(market.FeedError):
+                    book.find_funds(pause=0)
+            self.assertEqual(book.fund("MU"), "MUU")
+            book.find_funds(pause=0)
+        self.assertEqual((book.fund("MU"), book.data["searched"], asked.count("MUU")), ("MULL", "2026Q4", 1))
 
     def test_a_new_quarter_asks_every_fund_again(self):
         book, *_ = self.make(listing("MU,x,Technology,1,60000000\n"))

@@ -681,11 +681,11 @@ class PlanTests(unittest.TestCase):
         self.save(8700, *held, now=now, undo=True)                       # the owner says that the close was wrong
         self.assertEqual(self.view(None, now)["state"], "open")
 
-    def risen(self, **more):
+    def risen(self, protect=True, **more):
         """Four positions of 冲刺 with the raised line chosen, up 10% on the evening of 28 December, additions offered."""
         held = [self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"]
         self.four((100,), "2026-12-24")
-        self.save(10000, *held, way="strong", protect=True, **more)
+        self.save(10000, *held, way="strong", protect=protect, **more)
         self.four((100, 110), "2026-12-24", "2026-12-28")
         self.assertEqual([o["shares"] for o in self.view(signals(target="2026-12-29"), AFTER)["orders"]], [25]*4)
         return held
@@ -720,8 +720,41 @@ class PlanTests(unittest.TestCase):
         self.save(11200, dict(held[0], entry=140), *held[1:], now=later)
         self.assertIsNone(self.plan.data["raised"])
         self.plan = plan.Plan(self.path)
-        self.save(11200, dict(held[0], shares=26, entry=100.38), *held[1:], now=later)
-        self.assertEqual(self.plan.data["raised"], "2026-12-29")
+        self.save(11200, dict(held[0], shares=26, entry=100.38), *held[1:], now=later)         # a correction or a reinvested dividend
+        self.assertEqual((self.plan.data["raised"], self.view(None, later)["lowAt"]), (None, 8500))
+        self.save(11200, dict(held[0], shares=50, entry=105), *held[1:], now=later)             # one of the four additions filled
+        self.assertEqual((self.plan.data["raised"], self.view(None, later)["lowAt"]), ("2026-12-29", 10000))
+
+    def test_the_account_is_enlarged_only_once(self):
+        for protect in (True, False):
+            with self.subTest(protect=protect):
+                self.path.unlink(missing_ok=True)
+                self.plan = plan.Plan(self.path)
+                held, later = self.risen(protect=protect), at("2026-12-30T22:00")
+                self.four((100, 110, 112, 113), "2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30")
+                self.view(None, later)
+                self.save(11300, *(dict(p, shares=50, entry=105) for p in held), now=later)
+                self.save(11300, *(dict(p, shares=50, entry=105) for p in held[2:]), now=later)       # two of them were sold, for a takeover
+                self.plan = plan.Plan(self.path)
+                view = self.view(signals(target="2026-12-31"), later)
+                self.assertEqual((view["state"], [o for o in view["orders"] if o["add"]], view["lowAt"]), ("open", [], 10000 if protect else 8500))
+
+    def test_purchases_recorded_the_evening_before_are_not_cancelled(self):
+        self.four((100,), "2026-12-24")
+        self.save(10000, way="strong")
+        offered = self.view(signals(strongest="ABCDE"))["orders"]
+        self.save(10000, *(self.hold(symbol=o["symbol"], shares=o["shares"], stop=None) for o in offered))
+        view = self.view(signals(strongest="ABCDE"))
+        self.assertEqual((len(view["positions"]), view["orders"], view["cancel"]), (4, [], []))
+
+    def test_a_new_round_does_not_cancel_what_it_lists(self):
+        self.save(10000, way="strong")
+        self.view(signals(strongest="ABCDE"))
+        self.plan.leave_out(dict(symbol="D"))
+        self.view(signals(strongest="ABCDE"))
+        self.save(10000, begin=True, way="strong", protect=True)
+        view = self.view(signals(strongest="ABCDE"))
+        self.assertEqual((self.names(view), view["cancel"]), (list("ABCD"), ["E"]))
 
     def test_a_corrected_mistake_lowers_the_line_again(self):
         held, later = self.risen(), at("2026-12-29T22:00")

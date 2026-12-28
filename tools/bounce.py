@@ -80,10 +80,10 @@ def state(days, closes):
     steps = follow(closes)
     action, held = steps[-1]
     result = dict(day=days[-1], close=round(closes[-1], 2), rsi=round(rsi(closes)[-1], 2), action=action, held=held)
+    sales = [i for i in range(max(1, len(steps)-MOST), len(steps)) if steps[i-1][0] == "sell"]
+    if sales and not held:          # still worth saying to an owner who missed that open
+        result["sold"] = days[sales[-1]]
     if action == "wait":
-        sales = [i for i in range(max(1, len(steps)-MOST), len(steps)) if steps[i-1][0] == "sell"]
-        if sales:           # still worth saying to an owner who missed that open
-            result["sold"] = days[sales[-1]]
         level = threshold(closes)
         if level is not None:
             result.update(buyAt=level, fall=round(100*(level/closes[-1]-1), 1))

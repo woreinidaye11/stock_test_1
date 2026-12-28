@@ -164,6 +164,11 @@ def upgrade(data):
     data.setdefault("protect", False)
     data.setdefault("raised", None)
     data.setdefault("lift", None)
+    if data["lift"]:
+        base = data["lift"]
+        base.setdefault("shares", {p["symbol"]: p["shares"] for p in data["positions"] if p["symbol"] in base["cost"]})
+        base.setdefault("offer", sum(base["cost"].values()))
+        base.setdefault("done", data["raised"] is not None)
     if "ended" not in data:
         reached = data.pop("reached")
         data["ended"] = [reached, "goal"] if reached else None
@@ -185,11 +190,13 @@ def restore(data):
             raise ValueError("raised")
     if data["lift"] is not None:
         date.fromisoformat(data["lift"]["day"])
+        number(data["lift"]["offer"], "lift", 0, 1e12)
+        if not isinstance(data["lift"]["done"], bool):
+            raise ValueError("lift")
         for symbol, cost in data["lift"]["cost"].items():
             market.symbols([symbol])
             number(cost, "lift", 0, 1e12)
-            if "shares" in data["lift"]:
-                number(data["lift"]["shares"][symbol], "lift", 0, 1e12)
+            number(data["lift"]["shares"].get(symbol, 0), "lift", 0, 1e12)
     for key in ("rounds", "revision", "updated"):
         if isinstance(data[key], bool) or not isinstance(data[key], int):
             raise ValueError(key)
@@ -357,15 +364,16 @@ class Plan:
             # A suggested purchase or an overnight move is not a fill. The line goes by what is recorded: it rises with
             # the cost of the positions after an addition was offered, in whatever order the owner answers, and comes
             # down again when that was a mistake. A split changes the share count but not the cost.
-            if data["protect"] and data["lift"] and held and not data["ended"]:
-                # Even a partial fill counts. A corrected entry price alone must not arm the exit.
-                base = data["lift"]
-                grown = any(
-                    p["symbol"] in base["cost"] and
-                    p["shares"] > base.get("shares", {}).get(p["symbol"], 0) and
-                    p["shares"]*p["entry"] > base["cost"][p["symbol"]] + .005*p["shares"]
-                    for p in held)
-                data["raised"] = (data["raised"] or max(clock["day"], data["lift"]["day"])) if grown else None
+            if data["lift"] and held and not data["ended"]:
+                # A partial fill counts from a fifth of what was offered. A corrected price or a few shares do not.
+                base, now_held = data["lift"], {p["symbol"]: p for p in held}
+                more = sum(max(0, now_held[s]["shares"]*now_held[s]["entry"]-paid) for s, paid in base["cost"].items()
+                           if s in now_held and now_held[s]["shares"] > base["shares"].get(s, 0))
+                if more >= .2*base["offer"]:
+                    base["done"] = True
+                elif all(s in now_held for s in base["cost"]):      # nothing was sold, so it was a mistake
+                    base["done"] = False
+                data["raised"] = (data["raised"] or max(clock["day"], base["day"])) if base["done"] and data["protect"] else None
             self.answer(data, payload.get("answered"), larger)
             self.write(data)
 
@@ -499,11 +507,11 @@ class Plan:
                         was = max((given.get(o["symbol"]) or {}).get(k) or 0 for k in ("shares", "was"))
                         o["was"] = was if o["shares"] < .9*was else None
                     data["offered"] = dict(target=target, items=dict(given, **{o["symbol"]: o for o in data["orders"]["items"]}), left=(offered or {}).get("left", []))
-                    adds = {o["symbol"] for o in data["orders"]["items"] if o["add"]}
-                    if adds and data["protect"]:
-                        positions = [p for p in data["positions"] if p["symbol"] in adds]
-                        data["lift"] = dict(day=target, cost={p["symbol"]: p["shares"]*p["entry"] for p in positions},
-                                            shares={p["symbol"]: p["shares"] for p in positions})
+                    adds = {o["symbol"]: o["cost"] for o in data["orders"]["items"] if o["add"]}
+                    if adds:
+                        base = [p for p in data["positions"] if p["symbol"] in adds]
+                        data["lift"] = dict(day=target, offer=sum(adds.values()), done=False, cost={p["symbol"]: p["shares"]*p["entry"] for p in base},
+                                            shares={p["symbol"]: p["shares"] for p in base})
             if data != self.data:
                 try:
                     self.write(data)
@@ -526,7 +534,9 @@ class Plan:
         result.update(protect=data["protect"], raised=data["raised"])
         given, gone = data["offered"] or {}, []
         if given and not clock["open"]:         # placed the evening before by a list that no longer holds
-            gone = [*given.get("left", []), *(s for s in given["items"] if state != "open" or data["orders"] and s not in listed)]
+            typed_in = {p["stock"] for p in data["positions"]}      # purchases recorded before they filled are still wanted
+            gone = [*(s for s in given.get("left", []) if s not in listed),
+                    *(s for s, o in given["items"].items() if (o["add"] or s not in typed_in) and (state != "open" or data["orders"] and s not in listed))]
         result.update(state=state, ready=ready, pending=pending, cancel=gone,
                       reason=None if state != "quit" else "loss" if min(closing, data["start"]) <= data["first"]*(1-way.ruin) else "rounds",
                       way=data["way"], revision=data["revision"], updated=data["updated"], leverage=data["leverage"], entered=data["equity"],
@@ -554,7 +564,7 @@ class Plan:
             names, leverage = [(s["symbol"], s["close"], None) for s in strongest if s["symbol"] not in data["left"]], min(1., data["leverage"])
             names = names if free and session <= sprint.DAYS else []
             gains = {s["symbol"]: s["gain"] for s in strongest}
-            more = 0. if names or data.get("raised") else sprint.lift(data["start"], closing, sum(exposure.values()), data["leverage"])
+            more = 0. if names or (data["lift"] or {}).get("done") else sprint.lift(data["start"], closing, sum(exposure.values()), data["leverage"])
             if more:
                 for p, i in zip(data["positions"], items):
                     shares = int(p["shares"]*more+1e-9)

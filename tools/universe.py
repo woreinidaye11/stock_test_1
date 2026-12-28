@@ -113,7 +113,7 @@ class Universe:
         """Once per list: the most traded 2x fund on each stock. Some hundred slow requests, in the background.
 
         The result is only saved when every fund was read. After an interruption the next run goes on from there.
-        A fund without a usable history is left out after three runs, so that it does not hold up the others.
+        A fund that cannot be read holds up the others for three runs, and is asked for again until the twelfth.
         """
         if not self.path or self.data["quarter"] is None or self.data["funds"] is not None and self.data.get("searched") == self.data["quarter"]:
             return
@@ -134,13 +134,17 @@ class Universe:
         if failed:
             market.fetch("QQQ", "1d", "5d")         # raises when it is the source that fails, and then nothing counts
             self.tries.update(failed)
-            self.answers.update({f: 0 for f in failed if self.tries[f] >= 3})
-            if left := [f for f in failed if f not in self.answers]:
-                raise market.FeedError(f"{len(left)} funds could not be read")
-        best = {stock: max(group, key=self.answers.get) for stock, group in funds.items()}
+        left = [f for f in failed if self.tries[f] < 12]
+        if any(self.tries[f] < 3 for f in left):
+            raise market.FeedError(f"{len(left)} funds could not be read")
+        volume = lambda f: self.answers.get(f, 0)
+        best = {stock: max(group, key=volume) for stock, group in funds.items()}
         if self.data is data:
-            self.save(dict(data, funds={s: f for s, f in sorted(best.items()) if self.answers[f] >= THIN}, searched=data["quarter"]))
-            self.answers = {}
+            self.save(dict(data, funds={s: f for s, f in sorted(best.items()) if volume(f) >= THIN}, searched=None if left else data["quarter"]))
+            if not left:
+                self.answers = {}
+        if left:
+            raise market.FeedError(f"{len(left)} funds are still missing")
 
     def fund(self, stock):
         return (self.data["funds"] or {}).get(stock)

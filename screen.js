@@ -151,10 +151,10 @@
     const old = !board || offline || rows.length!==2 || !valid(idle.average) || idle.day!==last ||
       rows.some(r=>r.day!==last || (board.clock.open ? r.next!==board.clock.day : r.day!==board.clock.day));
     text('bounceDay',`按美东 ${day(last)} 收盘`);
-    text('bounceState', old ? '等收盘价' : change ? '要换仓' : '不用动');
+    text('bounceState', old ? '等收盘价' : change ? '要换仓' : '没有新买卖');
     $('bounceState').className = 'pill'+(old || change ? ' warn' : ' match');
     text('bounceLead', old ? '等待 QQQ 和 SMH 同一交易日的确认收盘价，暂不显示换仓计划。' :
-      change ? `模型计划在${when(rows[0].next)}调为 ${next}。` : `模型配置为 ${next}。${when(rows[0].next)}无需换仓。`);
+      change ? `模型计划在${when(rows[0].next)}调为 ${next}。` : `模型配置为 ${next}。${when(rows[0].next)}没有新的买卖。${rows.some(r=>r.sold) ? '最近刚卖过，漏卖的看下面。' : ''}`);
     const worst = {2:36,3:27,4:25};
     const risk = .05*(active.length*3+(idle.hold?left:0))/divisor;
     text('bounceStress', !budget.validity.valid ? '请填 1 到 10 亿之间的美元数，或者留空。' :
@@ -179,7 +179,7 @@
     $('bounceRows').replaceChildren(...rows.map(r => row(r.fund, '看 '+r.index, [
       [r.index+' 收盘', fmt(r.close)], ['两日 RSI', fmt(r.rsi), '低于 5 才买'], line(r),
       ['模型计划', {wait:r.sold ? `等待。模型在 ${day(r.sold)} 开盘已经卖出。按模型买的，IBKR 里还有就在下一个开盘卖` : '等待',
-        buy:`${when(r.next)}买入 ${r.fund}，计划比例 ${part(1)}`, hold:`持有。到 ${day(r.day)} 收盘共 ${r.held} 天，最多 10 天。当时没买的，没有新的买入信号`,
+        buy:`${when(r.next)}买入 ${r.fund}，计划比例 ${part(1)}`+(r.sold ? '。手上还有上次没卖的，就只补到这个比例' : ''), hold:`持有。到 ${day(r.day)} 收盘共 ${r.held} 天，最多 10 天。当时没买的别补，那一份先按闲钱放`,
         sell:board.clock.open ? `模型计划在今天开盘卖出 ${r.fund}。在 IBKR 核对，还没卖就现在卖` : `${when(r.next)}卖出 ${r.fund}`}[r.action], '', 'say']
     ])), row('闲钱', '看 QQQ', [['QQQ 收盘', fmt(idle.close)], ['200 日均线', fmt(idle.average)],
       ['离均线', pct(100*(idle.close/idle.average-1))], ['放在哪', !left ? '模型满仓，没有闲钱' : (idle.hold?'QQQ ':'现金 ')+part(left), '', 'say']]));

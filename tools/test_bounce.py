@@ -54,6 +54,9 @@ class RuleTests(unittest.TestCase):
         k = len(closes)-1                               # the open at which the rule sold
         self.assertEqual(bounce.state(DAYS[:k+1], closes)["sold"], DAYS[k])
         self.assertNotIn("sold", bounce.state(DAYS[:k], closes[:k]))        # the evening before: the page says sell
+        again = [*closes, bounce.threshold(closes)-1]   # the next fall comes before the owner has looked
+        self.assertEqual([bounce.state(DAYS[:k+2], again).get(x) for x in ("action", "sold")], ["buy", DAYS[k]])
+        self.assertNotIn("sold", bounce.state(DAYS[:k+3], [*again, again[-1]-1]))        # held again
         quiet = [*closes, *(98+(i % 2)*.01 for i in range(12))]
         shown = [bounce.state(DAYS[:n], quiet[:n]) for n in range(k+1, len(quiet)+1)]
         self.assertEqual([s.get("sold") for s in shown if s["action"] == "wait"], [DAYS[k]]*10+[None]*(sum(s["action"] == "wait" for s in shown)-10))
@@ -275,12 +278,19 @@ class PageTests(unittest.TestCase):
             shown = self.screen.dips(self.clock, None)
         self.assertEqual([r["index"] for r in shown["rows"]], ["QQQ"])
         self.assertIn("SMH: no bar for 2026-12-22", said.output[0])
-        # Both lack the same day, but the stocks of the list have it.
-        days, daily = self.feed(self.calm, self.clock["close"], drop=[(n, "2026-12-22") for n in self.calm])
-        for n in range(5):
-            self.screen.history[f"S{n}"] = (self.clock["day"], {d: None for d in days}, 0, 0)
-        with patch("time.sleep"), patch.object(self.screen, "daily", side_effect=daily), self.assertLogs(level="WARNING"):
-            self.assertEqual(self.screen.dips(self.clock, None)["rows"], [])
+        self.assertEqual(list(self.screen.history), ["QQQ"])                # the next try reads the whole year again
+        # Both lack the same day and no stock has been read, as after a restart. The calendar knows better.
+        for lost in ("2026-12-22", "2026-12-23", "2026-12-10"):
+            days, daily = self.feed(self.calm, self.clock["close"], drop=[(n, lost) for n in self.calm])
+            with patch("time.sleep"), patch.object(self.screen, "daily", side_effect=daily), self.assertLogs(level="WARNING"):
+                self.assertEqual(self.screen.dips(self.clock, None)["rows"], [])
+        # A closure nobody could plan for: the stocks lack it too. Right after it the rule still waits.
+        for lost, found in (("2026-12-10", 2), ("2026-12-23", 0)):
+            days, daily = self.feed(self.calm, self.clock["close"], drop=[(n, lost) for n in self.calm])
+            for n in range(20):
+                self.screen.history[f"S{n}"] = (self.clock["day"], {d: None for d in days if d != lost}, 0, 0)
+            with patch("time.sleep"), patch.object(self.screen, "daily", side_effect=daily):
+                self.assertEqual(len(self.screen.dips(self.clock, None)["rows"]), found)
 
     def test_a_newer_result_is_never_replaced_by_an_older_one(self):
         _, daily = self.feed(self.calm, self.clock["close"])
