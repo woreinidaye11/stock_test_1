@@ -181,6 +181,8 @@ def restore(data):
     def orders(items):
         for o in items:
             market.symbols([o["symbol"]])
+            if not isinstance(o["add"], bool):
+                raise ValueError("add")
             for key in ORDER[1:8]:
                 if o[key] is not None or key not in ("floor", "loss", "lossShare") or o["floor"] is not None:
                     number(o[key], key, 0, 1e12)
@@ -277,6 +279,7 @@ class Plan:
                 if same and same["stop"] != p["stop"]:       # a moved stop only counts from the next session
                     p["since"] = str(today.after(date.fromisoformat(clock["day"])))
                 note(p, quote)
+            larger = {p["symbol"] for p in held if (p["symbol"], p["day"]) in before and p["shares"] > before[p["symbol"], p["day"]]["shares"]}
             added = any((p["symbol"], p["day"]) not in before for p in held)
             closed = payload.get("closed") is True      # bought and sold again since the last save: part of the old round
             data = copy.deepcopy(old) if old else dict(rounds=1, revision=0, traded=False, ended=None, log=[],
@@ -307,19 +310,24 @@ class Plan:
                     data["first"] = data["start"]
             data.update(equity=equity, leverage=leverage, positions=held, updated=int(now), since=clock["day"],
                         traded=data["traded"] or added or closed, revision=data["revision"]+1)
-            self.answer(data, payload.get("answered"))
+            self.answer(data, payload.get("answered"), larger)
             self.write(data)
 
     @staticmethod
-    def answer(data, answered):
-        """Close the offered orders the owner has dealt with: recorded, not bought, or sold again."""
+    def answer(data, answered, larger=()):
+        """Close the offered orders the owner has dealt with: recorded, not bought, or sold again.
+
+        larger holds the positions whose recorded share count has grown, which answers an offered addition.
+        """
         done = {(p["stock"], p["day"]) for p in data["positions"]}
         if isinstance(answered, list):
             done |= {(a.get("symbol"), a.get("day")) for a in answered if isinstance(a, dict)}
-        data["open"] = [o for o in data["open"] if (o["symbol"], o["day"]) not in done]
+        held = {p["symbol"] for p in data["positions"]}
+        settled = lambda o, day: (o["symbol"], day) in done or o["add"] and (o["symbol"] in larger or o["symbol"] not in held)
+        data["open"] = [o for o in data["open"] if not settled(o, o["day"])]
         offered = data["offered"]
         if offered:         # recorded during the session, and perhaps sold again before it ends
-            offered["items"] = {s: o for s, o in offered["items"].items() if (s, offered["target"]) not in done}
+            offered["items"] = {s: o for s, o in offered["items"].items() if not settled(o, offered["target"])}
 
     def dismiss(self, payload):
         """An offered order was not bought. Nothing else about the account changes."""
@@ -408,12 +416,7 @@ class Plan:
                 if state != "open" or pending or not ready:
                     data["orders"] = None
                 elif settled and not (listed and listed["revision"] == data["revision"]):
-                    if data["way"] == "tight":
-                        names = [(s, c["high"], c["low"]) for s, c in plan["candidates"].items()]
-                    else:
-                        names = [(s["symbol"], s["close"], None) for s in observation["strongest"]] if session <= sprint.DAYS else []
-                    gains = {s["symbol"]: s["gain"] for s in observation["strongest"]}
-                    data["orders"] = self.offer(data, items, closing, names, target, fund, gains)
+                    data["orders"] = self.offer(data, items, closing, plan, observation["strongest"], session, target, fund)
                     data["offered"] = dict(target=target, items=dict((offered or {}).get("items", {}),
                                                                      **{o["symbol"]: o for o in data["orders"]["items"]}))
             if data != self.data:
@@ -428,35 +431,51 @@ class Plan:
             status = None
             if clock["open"]:
                 q, c = quote(order["symbol"]), plan["candidates"].get(order["symbol"]) if fresh else None
-                recorded = any(p["stock"] == order["symbol"] and p["day"] == target for p in data["positions"])
+                recorded = (order["symbol"] not in (data["offered"] or {}).get("items", {}) if order["add"] else
+                            any(p["stock"] == order["symbol"] and p["day"] == target for p in data["positions"]))
                 status = ("recorded" if recorded else "sent" if order["floor"] is None else strategy.outcome(*q["range"], order["trigger"], order["floor"], False)
                           if q and q["day"] == target and q["range"] and not q["late"] else c["state"] if c else "unknown")
             result["orders"].append(dict(order, status=status))
         way = sprint.WAYS[data["way"]]
-        low = sprint.bottom(data["start"], data["first"], data["way"]) or data["start"]*(1-way.pause)
+        low = sprint.bottom(data["start"], data["way"])
         result.update(state=state, ready=ready, pending=pending, reason=None if state != "quit" else "rounds" if data["rounds"] > sprint.ROUNDS else "loss",
                       way=data["way"], revision=data["revision"], updated=data["updated"], leverage=data["leverage"], entered=data["equity"],
                       ended=ended and ended[0],
                       typed=typed, closed=done, closing=round(closing, 2), live=round(live, 2), start=data["start"], first=data["first"],
                       change=round(100*(closing/data["start"]-1), 2), goalAt=round(data["start"]*(1+sprint.GOAL), 2),
-                      lowAt=round(low, 2), quitAt=round(data["first"]*(1-way.ruin), 2),
+                      lowAt=round(low, 2), liftAt=round(data["start"]*(1+sprint.LIFT), 2) if way.floor else None,
+                      borrowed=round(sum(p["shares"]*(i["base"] or 0)*p["multiple"] for p, i in zip(data["positions"], items))/closing, 2) if closing else None,
+                      quitAt=round(data["first"]*(1-way.ruin), 2),
                       round=data["rounds"], traded=data["traded"], began=data["began"], ends=last_session(data["began"]),
                       session=session, skipped=(data["orders"] or {}).get("skipped", {}), listed=bool(data["orders"]), log=data["log"][-4:],
                       warning=self.warning)
         return result
 
     @staticmethod
-    def offer(data, items, closing, names, target, fund, gains):
+    def offer(data, items, closing, plan, strongest, session, target, fund):
         """The order list for one session. It is stored and not touched again unless the account is saved."""
-        exposure = {}
+        exposure, way = {}, sprint.WAYS[data["way"]]
         for p, i in zip(data["positions"], items):
             exposure[p["stock"]] = exposure.get(p["stock"], 0)+p["shares"]*i["base"]*p["multiple"]
-        slots = sprint.WAYS[data["way"]].slots
-        orders, skipped = sprint.tickets(closing, exposure, names, data["leverage"], slots-len(data["positions"]), slots)
+        free, gains, result = way.slots-len(data["positions"]), {}, dict(target=target, revision=data["revision"], items=[], skipped={})
+        if data["way"] == "tight":
+            names, leverage = [(s, c["high"], c["low"]) for s, c in plan["candidates"].items()], data["leverage"]
+        else:                       # own money first, borrowed money only after a gain
+            names, leverage = [(s["symbol"], s["close"], None) for s in strongest] if free and session <= sprint.DAYS else [], min(1., data["leverage"])
+            gains = {s["symbol"]: s["gain"] for s in strongest}
+            more = 0. if names else sprint.lift(data["start"], closing, sum(exposure.values()), data["leverage"])
+            if more:
+                for p, i in zip(data["positions"], items):
+                    shares = int(p["shares"]*more+.01)
+                    result["items"].append(dict(symbol=p["symbol"], add=True, trigger=round(i["base"], 2), limit=round(i["base"], 2), floor=None, shares=shares,
+                                                cost=round(shares*i["base"], 2), loss=None, lossShare=None, gain=None, fund=dict(symbol=None, cost=0, loss=None)))
+                return result
+        orders, result["skipped"] = sprint.tickets(closing, exposure, names, leverage, free, way.slots)
         for order in orders:
             floor, money = order["floor"], order.pop("money")
-            order.update({k: round(v, 2) for k, v in order.items() if isinstance(v, float)}, gain=gains.get(order["symbol"]),
+            order.update({k: round(v, 2) for k, v in order.items() if isinstance(v, float)}, add=False, gain=gains.get(order["symbol"]),
                          lossShare=None if floor is None else round(100*order["loss"]/closing, 1),
                          fund=dict(symbol=fund(order["symbol"]), cost=round(money/2, 2),
                                    loss=None if floor is None else round(200*(1-floor/order["trigger"]), 1)))
-        return dict(target=target, revision=data["revision"], items=orders, skipped=skipped)
+        result["items"] = orders
+        return result

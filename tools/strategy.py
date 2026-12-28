@@ -1,6 +1,7 @@
 """Close-confirmed, next-session observation rules shared by the screen and replay."""
 from datetime import date, timedelta
 
+import sprint
 import today
 
 
@@ -68,8 +69,8 @@ def window(histories, signal_day, current_day, is_open):
 
 
 def strongest(rows, clock, count=10):
-    """The largest gains over 126 sessions among stocks from $5 up. Only confirmed closes are ranked."""
-    ready = [r for r in rows if not clock["open"] and r["asOf"] >= clock["close"] and r["price"] >= 5]
+    """The largest gains over 126 sessions among stocks from $5 up that still move. Only confirmed closes are ranked."""
+    ready = [r for r in rows if not clock["open"] and r["asOf"] >= clock["close"] and r["price"] >= 5 and r["adr"] >= 100*sprint.MOVES]
     return [dict(symbol=r["symbol"], close=r["price"], gain=round(r["half"]))
             for r in sorted(ready, key=lambda r: (-r["half"], r["symbol"]))[:count]]
 

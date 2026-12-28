@@ -30,7 +30,7 @@ LOCAL = ROOT / ".kantu-local"
 HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
-VERSION = 12  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 13  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",

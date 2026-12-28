@@ -27,7 +27,7 @@ def summarize(symbol, bars, stamp):
                 signal=signal["k"] if signal else None, ema=round(s[3][-1], 3),
                 strong=p["strong"], trend=p["trend"], liquid=p["liquid"],
                 touch=p["touch"], rebound=p["rebound"], ago=p["ago"],
-                gain=round(max(p["g"]), 2), half=round(p["g"][2], 2), gap=round(p["gap"], 2), **setups.metrics(s, i))
+                gain=round(max(p["g"]), 2), half=round(p["g"][2], 2), adr=round(p["adr"], 2), gap=round(p["gap"], 2), **setups.metrics(s, i))
 
 
 class Screener:

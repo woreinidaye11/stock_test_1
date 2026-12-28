@@ -347,6 +347,7 @@ td button {color: var(--blue); padding: 3px 10px}
 #round details b {color: var(--ink)}
 .track {position: relative; height: 8px; margin: 14px 7px 6px; border-radius: 4px; background: var(--accent)}
 .track i {position: absolute; top: -3px; width: 2px; height: 14px; background: var(--soft)}
+#trackLift {background: var(--up)}
 .track b {position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--blue); border: 3px solid var(--card)}
 .trackLabels {display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--soft)}
 .planRow {display: grid; grid-template-columns: 104px repeat(4,minmax(0,1fr)) auto; gap: 6px 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line)}

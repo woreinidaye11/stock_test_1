@@ -84,7 +84,7 @@ class AnalysisTests(unittest.TestCase):
     def test_two_funds_do_not_qualify_original_breadth(self):
         bars = [(DAY, 90, 100, 80, 95, 500_000)]
         def read(name, clock):
-            return dict(symbol=name, signal="look", asOf=CLOSE, price=95, gain=50, half=40, change=1,
+            return dict(symbol=name, signal="look", asOf=CLOSE, price=95, gain=50, half=40, adr=5, change=1,
                         five=2, turnoverRatio=1, _recent={DAY: (bars[0][2], bars[0][3], True)})
         with tempfile.TemporaryDirectory() as folder, patch.object(today, "NAMES", ["AAA"]), \
                 patch("time.time", return_value=CLOSE+6*3600):

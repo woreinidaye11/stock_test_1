@@ -41,7 +41,7 @@
       <div class="title"><h2>本轮计划 <small class="hint" id="roundSpan"></small></h2><span class="pill" id="roundState" role="status"></span></div>
       <p id="roundLead"></p>
       <div id="roundTrack" hidden>
-        <div class="track"><i id="trackBase"></i><b id="trackNow"></b></div>
+        <div class="track"><i id="trackBase"></i><i id="trackLift" title="涨到这里再借钱加仓"></i><b id="trackNow"></b></div>
         <div class="trackLabels"><span id="trackStop"></span><span id="trackGoal"></span></div>
       </div>
       <p id="roundNote" class="warn" role="status" hidden></p>
@@ -51,11 +51,13 @@
       <details><summary>怎么下单，规则是什么</summary>
         <div data-way="strong">
           <h3>冲刺</h3>
-          <p><b>买什么</b>　自动名单里半年涨幅最大的 4 只，每只四分之一。每轮只在头 5 个交易日买，之后不换也不加。</p>
-          <p><b>怎么买</b>　睡前挂市价买单，有效期选开盘成交（OPG）。买 2 倍 ETF 最省事，不借钱。没有合适的 ETF 才融资买正股。</p>
-          <p><b>什么时候卖</b>　只看账户，不看单只，也不挂止损单。收盘净值翻倍、亏 30%、或满 63 个交易日，下一个开盘全部卖出。</p>
-          <p><b>什么时候停手</b>　只剩第一轮起点的一半就停，通常是连输两轮。交易满 4 轮没翻倍也停。</p>
-          <p><b>亏 30% 不是上限</b>　收盘到线，第二天开盘才卖，跳空时会亏得更多。</p>
+          <p><b>买什么</b>　自动名单里半年涨幅最大的 4 只，每只四分之一。每天几乎不动的不算，那多半是已经谈好价钱的收购。每轮只在头 5 个交易日买，中间不换。</p>
+          <p><b>先用自己的钱</b>　第一步不借钱，买正股。有 2 倍 ETF 的，也可以用一半的钱买 ETF，涨跌一样多。</p>
+          <p><b>涨 10% 再加到两倍</b>　账户收盘涨到 +10%，第二天开盘每只再买一份，借钱加到两倍。只加这一次。</p>
+          <p><b>亏 15% 就全卖</b>　只看账户，不看单只，也不挂止损单。收盘亏到 15%、翻倍、或满 63 个交易日，下一个开盘全部卖出。收盘到线、第二天才卖，所以通常会亏到 18% 左右，跳空时更多。</p>
+          <p><b>什么时候停手</b>　剩下的钱不到第一轮起点的 75% 就停，通常是连输两次。满 4 轮没翻倍也停。</p>
+          <p><b>怎么下单</b>　市价单（MKT），有效期选 OPG，前一晚就能挂，只能买整数股。美东 9:25 前可以改或撤。</p>
+          <p><b>加仓前先看保证金</b>　涨得多、波动大的股票，IBKR 会提高要求，最高到 100%，那就借不到钱。先在下单预览里看。最多只能借到 1.5 倍时，翻倍的机会从 10% 降到 6%。保证金不够时，IBKR 会直接卖掉你的股票，不会先通知。</p>
         </div>
         <div data-way="tight">
           <h3>回踩</h3>
@@ -68,17 +70,18 @@
         </div>
         <h3>两种打法都一样</h3>
         <p><b>股票从哪来</b>　自动名单：日均成交 5,000 万美元以上的科技股，每个季度重选一次，不靠人挑。</p>
-        <p><b>两倍怎么来</b>　用 2 倍 ETF，或者融资买正股。下单前看 IBKR 预览，隔夜保证金高于 50% 的股票借不到两倍。比如要 75%，「总倍数上限」就填 1.33（1 ÷ 0.75）。</p>
+        <p><b>两倍怎么来</b>　融资买正股，或者买 2 倍 ETF。隔夜保证金高于 50% 的股票借不到两倍，比如要 75%，「总倍数上限」就填 1.33（1 ÷ 0.75）。买 2 倍 ETF 要先在 IBKR 开通 Complex or Leveraged Exchange Traded Products 权限，审核约 1 到 2 个工作日。</p>
         <p><b>每天醒来</b>　页面会逐笔问之前给过的单：买到了、没买到，还是买了又卖了。答完才会出新单，免得仓位超过两倍。盘中不出新单。没有交易的轮次不计数。</p>
       </details>
       <details><summary>回测结果：机会有多大，代价是什么</summary>
         <div class="tableWrap"><table class="odds"><thead><tr><th>一轮 63 个交易日</th><th>翻倍</th><th>2023 年前</th><th>2024 年后</th><th>亏 20% 以上</th><th>亏 30% 以上</th><th>最差</th></tr></thead><tbody>
-          <tr><th>冲刺</th><td>16%</td><td>10%</td><td>30%</td><td>48%</td><td>36%</td><td>−69%</td></tr>
+          <tr><th>冲刺</th><td>10%</td><td>6%</td><td>19%</td><td>19%</td><td>3%</td><td>−54%</td></tr>
           <tr><th>回踩</th><td>4%</td><td>1%</td><td>11%</td><td>4%</td><td>0%</td><td>−27%</td></tr>
         </tbody></table></div>
         <p>2016 年 11 月到 2026 年 12 月，每个交易日都当作一次起点。名单按当时的成交额每季度重选，也补回了后来跌到 20 亿美元以下的科技股。已经退市的查不到，实际会比表里差一些。</p>
-        <p><b>冲刺</b>　排在中间的那一轮是亏 17%。翻倍挤在少数几段行情里，2022 年一次都没有。把选中股票的平均涨幅全部去掉，仍有 12% 的起点翻倍，所以机会主要来自波动，选股只加了一点。同一份名单里随机拿 4 只是 3%。</p>
-        <p><b>连着试一年</b>　冲刺有三分之一的起点出现过翻倍的一轮，也有 37% 先亏掉一半左右。</p>
+        <p><b>冲刺</b>　59% 的轮次会亏到线全卖，通常亏 18%。34% 赚钱收场，其中 10% 翻倍。翻倍挤在少数几段行情里，2022 年一次都没有。把选中股票的平均涨幅全部去掉，仍有 7% 翻倍，所以机会主要来自波动。</p>
+        <p><b>连着试</b>　一轮不成就重新选股再来，直到剩下的钱不到 75%，最多 4 轮：21% 的起点出现过翻倍的一轮，51% 亏掉四分之一以上后停手。</p>
+        <p><b>为什么不做空</b>　按同样的规则做空最弱的 4 只，只有 3% 翻倍，平均几乎不赚钱。</p>
         <p><b>回踩不是稳赚</b>　每 100 轮里，18 轮赚钱，39 轮亏钱，43 轮没有交易。连做一年，37% 的起点赚钱，49% 亏钱。同一时期拿着 QQQ 不动，87% 的起点一年后赚钱，但一个季度翻不了倍。</p>
         <p>这个页面以前写的 9.4%，用的是现在手选的名单，等于提前知道哪些股票会涨。</p>
       </details>
@@ -275,7 +278,7 @@
       <p id="accountWarning" class="warn" hidden>现在这一轮会结束，起点、卖出线和 63 天都重新计算，不能撤销。</p>
       <fieldset id="ways"><legend>打法</legend>
         <label class="tick"><input type="radio" name="way" value="tight"><span><b>回踩</b>　强势股跌一段、重新回升才买，最多 2 只，碰止损就卖。亏得少，但不是稳赚：回测 4% 的起点一轮翻倍，18% 赚钱，39% 亏钱，其余没有交易。</span></label>
-        <label class="tick"><input type="radio" name="way" value="strong"><span><b>冲刺</b>　买最强的 4 只，拿满一轮，不设单只止损。回测 16% 的起点一轮翻倍，36% 亏 30% 以上，排在中间的那轮亏 17%。</span></label>
+        <label class="tick"><input type="radio" name="way" value="strong"><span><b>冲刺</b>　用自己的钱买最强的 4 只，涨 10% 再借钱加到两倍，亏 15% 就全卖。回测 10% 的起点一轮翻倍，59% 亏到线，亏到线时通常亏 18%。</span></label>
       </fieldset>
       <div class="fields">
         <label>账户净值（美元）<input id="equity" type="number" min="1" step="any" inputmode="decimal" required></label>
@@ -283,6 +286,7 @@
         <label>总倍数上限<input id="leverage" type="number" min="1" max="2" step="any" inputmode="decimal" required></label>
       </div>
       <p>净值填 IBKR 现在的 Net Liquidation Value。股数和买入价填实际成交。净值、股数和价格只存在这台电脑，只有代码会用来查行情。</p>
+      <p id="guessHint" class="warn" hidden>买入价先按收盘价填好了，请改成 IBKR 的实际成交均价。股数不一样也改掉。</p>
       <details id="heldNow"><summary>已有的持仓（没有就跳过）</summary><div id="holdings"></div></details>
       <template id="holding">
         <fieldset><legend></legend><div class="fields">

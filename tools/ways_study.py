@@ -31,8 +31,8 @@ import today
 import universe
 
 
-SIDE = .002         # buying or selling a 2x fund
-COST = .20          # yearly, against twice the stock's daily move. The median of 35 real funds was 17%
+FEE = sprint_study.FEE              # of every purchase and sale
+INTEREST = sprint_study.INTEREST    # yearly, on borrowed money
 HISTORY = 131       # sessions a stock needs before it can be ranked, as in the scan
 HALF_YEAR = 126
 LISTING = "https://raw.githubusercontent.com/rreichel3/US-Stock-Symbols/main/{0}/{0}_full_tickers.json"
@@ -59,12 +59,23 @@ def fetch(folder, known):
             f"{market.day_of(t)},{o},{h},{l},{c},{c},{v}\n" for t, o, h, l, c, v in bars), encoding="utf-8")
 
 
+def history(path):
+    """Like backtest.history, but one impossible bar is skipped instead of losing the whole stock."""
+    previous = ""
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            try:
+                o, h, l, c, adj, v = (float(row[k]) for k in ("open", "high", "low", "close", "adj_close", "volume"))
+            except (TypeError, ValueError):
+                continue
+            if row["date"] > previous and 0 < min(o, h, l, c, adj) and l <= min(o, c) and max(o, c) <= h and v >= 0:
+                previous = row["date"]
+                yield previous, o, h, l, c, v, adj
+
+
 def load(path):
     """Bars with EMA10, signal days and, for every quarter, whether the stock is on the list."""
-    try:
-        records = list(backtest.history(path))
-    except (ValueError, KeyError):
-        return path.stem, None
+    records = list(history(path))
     if len(records) < HISTORY+1:
         return path.stem, {}
     study = today.study([r[:6] for r in records])
@@ -87,18 +98,13 @@ def read(folders):
     for folder in folders:
         table = folder/"_universe.csv"
         chosen = None
-        if table.exists():
+        if table.exists():      # a stock without a label here can still come from the other folder
             chosen = {r["symbol"] for r in csv.DictReader(io.StringIO(table.read_text(encoding="utf-8-sig"))) if r["sector"] == universe.SECTOR}
         for path in sorted(folder.glob("*.csv")):
             if path.stem[0] not in "_^" and (chosen is None or path.stem in chosen):
                 paths.setdefault(path.stem, path)
-    stocks, unreadable = {}, 0
     with ProcessPoolExecutor(8) as pool:
-        for name, stock in pool.map(load, paths.values(), chunksize=8):
-            unreadable += stock is None
-            if stock:
-                stocks[name] = stock
-    return stocks, unreadable
+        return {name: stock for name, stock in pool.map(load, paths.values(), chunksize=8) if stock}
 
 
 class Market:
@@ -106,69 +112,85 @@ class Market:
     def __init__(self, stocks, dates):
         self.dates = dates
         at = {d: i for i, d in enumerate(dates)}
-        self.prices = {n: {at[d]: (b[0], b[3]) for d, b in s["bars"].items() if d in at} for n, s in stocks.items()}
+        self.prices = {n: {at[d]: (b[0], b[3], b[1]/b[2]-1) for d, b in s["bars"].items() if d in at} for n, s in stocks.items()}
         self.first = {n: s["first"] for n, s in stocks.items()}
         self.lists = defaultdict(set)
         for name, stock in stocks.items():
             for quarter in stock["quarters"]:
                 self.lists[quarter].add(name)
 
-    def ranked(self, i, seed=None):
+    def ranked(self, i, seed=None, weakest=False):
         """Names for purchases after the close of session i, strongest first, or shuffled for the control."""
-        pool = [n for n in sorted(self.lists[universe.quarter(self.dates[i+1])])
-                if i in (p := self.prices[n]) and i+1 in p and i-HALF_YEAR in p and p[i][1] >= 5 and self.first[n] <= self.dates[i]]
+        pool = []
+        for name in sorted(self.lists[universe.quarter(self.dates[i+1])]):
+            p = self.prices[name]
+            if (i in p and i+1 in p and i-HALF_YEAR in p and p[i][1] >= 5 and self.first[name] <= self.dates[i]
+                    and statistics.mean(p[j][2] for j in range(i-19, i+1) if j in p) >= sprint.MOVES):
+                pool.append(name)
         if seed is None:
-            return sorted(pool, key=lambda n: -self.prices[n][i][1]/self.prices[n][i-HALF_YEAR][1])
+            return sorted(pool, key=lambda n: self.prices[n][i][1]/self.prices[n][i-HALF_YEAR][1]*(1 if weakest else -1))
         random.Random(f"{universe.quarter(self.dates[i+1])}{seed}").shuffle(pool)
         return pool
 
-    def round(self, i, seed=None, drift=0., start=1., first=1.):
-        """One round of "strong" in 2x daily funds, bought at the open of session i+1.
+    def round(self, i, seed=None, drift=0., start=1., leverage=sprint.LEVERAGE, short=False):
+        """One round of "strong", bought at the open of session i+1 with own money, enlarged once after the gain.
 
-        Returns (doubled, end value, session it ended, daily moves of the stocks held). drift is taken off
-        every daily move, to see what is left without any average gain.
+        Returns (doubled, end value, session it ended, daily moves, whether the floor was hit). drift is taken off
+        every daily move. short sells the weakest names instead, by the same rule in the mirror.
         """
-        slots = sprint.WAYS["strong"].slots
-        names = self.ranked(i, seed)[:slots]
-        legs = {n: start/slots*(1-SIDE) for n in names}
-        cash, moves, state = start-start/slots*len(names), [], "open"
+        slots, side = sprint.WAYS["strong"].slots, -1 if short else 1
+        names = self.ranked(i, seed, short)[:slots]
+        shares, price = {}, {n: self.prices[n][i+1][0] for n in names}
+        cash = start
+        for name in names:
+            shares[name] = side*start/slots/price[name]
+            cash -= side*start/slots+start/slots*FEE
+        moves, state, more, lifted = [], "open", 0., False
         for j in range(i+1, min(i+1+sprint.SESSIONS, len(self.dates))):
-            for name in list(legs):
-                before, bar = self.prices[name].get(j-1), self.prices[name].get(j)
-                if not before or not bar:           # no more data: value it at the last close
-                    cash += legs.pop(name)*(1-SIDE)
-                    continue
-                gap = max(0., 1+2*(bar[0]/before[1]-1-.3*drift))
+            bars = {n: self.prices[n].get(j) for n in names}
+            if j > i+1:
+                opening = {n: price[n]*(bars[n][0]/before[n]*(1-.3*drift) if bars[n] else 1) for n in names}
+                worth = sum(shares[n]*opening[n] for n in names)
                 if state != "open":
-                    cash += legs.pop(name)*gap*(1-SIDE)
-                    continue
-                move = bar[1]/before[1]-1
-                moves.append(move)
-                growth = max(0., 1+2*(move-drift))*(1-COST/252)
-                legs[name] *= growth/max(.01, gap) if j == i+1 else growth
-            if state != "open":
-                return state == "goal", cash, j, moves
-            state = sprint.state(start, cash+sum(legs.values()), first=first, way="strong")     # what the broker shows
-        return state == "goal", cash+sum(legs.values())*(1-SIDE), j, moves
+                    return state == "goal", max(0., cash+worth-abs(worth)*FEE), j, moves, state == "floor"
+                if more:
+                    cash -= worth*more+abs(worth)*more*FEE
+                    shares = {n: x*(1+more) for n, x in shares.items()}
+                    more = 0.
+                for n in names:
+                    if bars[n]:
+                        moves.append(bars[n][1]/before[n]-1)
+                        price[n] *= bars[n][1]/before[n]*(1-drift)
+            else:
+                price = {n: price[n]*bars[n][1]/bars[n][0]*(1-.7*drift) for n in names}
+            before = {n: bars[n][1] if bars[n] else before[n] for n in names}
+            worth = sum(shares[n]*price[n] for n in names)
+            value = cash+worth
+            cash -= max(0., abs(worth)-value)*INTEREST/252
+            state = sprint.state(start, value, way="strong")
+            if state == "open" and not lifted:
+                more = sprint.lift(start, value, abs(worth), leverage)
+                lifted = more > 0
+        return state == "goal", max(0., value-abs(worth)*FEE), j, moves, state == "floor"
 
-    def year(self, i, drift=0.):
-        """Rounds back to back with the same money for at most a year. Returns (a round doubled, what is left)."""
-        start, rounds, last = 1., 0, i+4*sprint.SESSIONS
-        while i+sprint.SESSIONS+1 < min(last+2, len(self.dates)) and rounds < sprint.ROUNDS:
-            doubled, value, i, _ = self.round(i, None, drift, start)
+    def attempt(self, i, drift=0., leverage=sprint.LEVERAGE):
+        """Rounds with the same money until one doubles or the rules say stop. Returns (a round doubled, what is left, rounds)."""
+        start, rounds = 1., 0
+        while rounds < sprint.ROUNDS and sprint.state(start, start, first=1., way="strong") == "open":
+            doubled, start, i, *_ = self.round(i, None, drift, start, leverage)
+            rounds += 1
             if doubled:
-                return True, value
-            start, rounds = value, rounds+1
-            if sprint.state(start, start, first=1., way="strong") == "quit":
-                break
-        return False, start
+                return True, start, rounds
+        return False, start, rounds
 
 
 def describe(rows):
-    """rows: (first session, doubled, end as a gain)"""
+    """rows: (first session, doubled, end as a gain, floor hit)"""
     def part(chosen):
         ends = [r[2] for r in chosen]
-        return dict(rounds=len(chosen), doubled=sprint_study.share(chosen, lambda r: r[1]), **{f"down_{k}": sprint_study.share(ends, lambda x: x <= -k/100) for k in (10, 20, 30, 50)},
+        sold = [r[2] for r in chosen if r[3]]
+        return dict(rounds=len(chosen), doubled=sprint_study.share(chosen, lambda r: r[1]), floor_hit=sprint_study.share(chosen, lambda r: r[3]),
+                    floor_median=round(statistics.median(sold), 4) if sold else None, up=sprint_study.share(ends, lambda x: x > 0), **{f"down_{k}": sprint_study.share(ends, lambda x: x <= -k/100) for k in (10, 20, 30, 50)},
                     median=round(statistics.median(ends), 4), mean=round(statistics.mean(ends), 4), worst=round(min(ends), 4))
     starts = {}
     for r in rows:
@@ -188,18 +210,19 @@ def setup(stocks, dates):
 
 
 def job(task):
-    what, option = task
+    what, option, leverage = task
     board = BOARD
     starts = range(HISTORY, len(board.dates)-sprint.SESSIONS-1)
     drift = 0.
     if option == "no drift":
-        drift = statistics.mean(m for i in starts[::21] for m in board.round(i)[3])
-    if what == "year":
-        rows = [board.year(i, drift) for i in range(HISTORY, len(board.dates)-4*sprint.SESSIONS-2, 3)]
-        return dict(starts=len(rows), a_round_doubled=sprint_study.share(rows, lambda r: r[0]), half_gone=sprint_study.share(rows, lambda r: r[1] <= .55),
-                    median_left=round(statistics.median(r[1] for r in rows), 3))
+        drift = statistics.mean(m for i in starts[::21] for m in board.round(i, leverage=1.)[3])
+    if what == "attempt":
+        rows = [board.attempt(i, drift, leverage) for i in range(HISTORY, len(board.dates)-sprint.ROUNDS*(sprint.SESSIONS+1)-1, 3)]
+        return dict(starts=len(rows), a_round_doubled=sprint_study.share(rows, lambda r: r[0]), quarter_gone=sprint_study.share(rows, lambda r: r[1] <= .75),
+                    half_gone=sprint_study.share(rows, lambda r: r[1] <= .55), up=sprint_study.share(rows, lambda r: r[1] > 1), median_left=round(statistics.median(r[1] for r in rows), 3))
     seed = option if isinstance(option, int) else None
-    return describe([(board.dates[i+1], r[0], r[1]-1) for i in (starts if seed is None else starts[::3]) for r in [board.round(i, seed, drift)]])
+    results = [(i, board.round(i, seed, drift, 1., leverage, option == "short")) for i in (starts if seed is None else starts[::3])]
+    return describe([(board.dates[i+1], r[0], r[1]-1, r[4]) for i, r in results])
 
 
 def tight(stocks, dates):
@@ -242,19 +265,20 @@ def holding(folder, dates):
 
 
 def run(full, small=None):
-    stocks, unreadable = read([full, *([small] if small else [])])
+    stocks = read([full, *([small] if small else [])])
     dates = [r[0] for r in backtest.history(full/"QQQ.csv") if r[0] >= backtest.START]
-    tasks = [("round", None), ("round", "no drift"), ("year", None), ("year", "no drift"), *(("round", seed) for seed in range(12))]
+    tasks = [("round", None, 2.), ("round", "no drift", 2.), ("attempt", None, 2.), ("attempt", "no drift", 2.), ("round", None, 1.5), ("round", None, 1.), ("round", "short", 2.),
+             *(("round", seed, 2.) for seed in range(12))]
     with ProcessPoolExecutor(7, initializer=setup, initargs=(stocks, dates)) as pool:
         steady = pool.submit(tight, stocks, dates)
-        strong, flat, year, flat_year, *drawn = pool.map(job, tasks)
+        strong, flat, attempt, flat_attempt, less, none, short, *drawn = pool.map(job, tasks)
         steady = steady.result()
     chances = sorted(r["all"]["doubled"] for r in drawn)
-    sizes = {q: len(v) for q, v in sorted(Market(stocks, dates).lists.items())}
-    return dict(start=dates[0], end=dates[-1], stocks=len(stocks), unreadable=unreadable, list_sizes=sizes, strong=strong, strong_without_average_gain=flat,
+    return dict(start=dates[0], end=dates[-1], stocks=len(stocks), list_sizes={q: len(v) for q, v in sorted(Market(stocks, dates).lists.items())},
+                strong=strong, strong_without_average_gain=flat, strong_borrowing_to_1_5=less["all"], strong_without_borrowing=none["all"], weakest_sold_short=short,
                 four_at_random=dict(draws=len(drawn), doubled_median=round(statistics.median(chances), 4), doubled_range=[chances[0], chances[-1]],
-                                    down_30_median=statistics.median(r["all"]["down_30"] for r in drawn)),
-                strong_for_a_year=year, strong_for_a_year_without_average_gain=flat_year, tight=steady, qqq=holding(full, dates))
+                                    floor_hit_median=round(statistics.median(r["all"]["floor_hit"] for r in drawn), 4)),
+                attempt=attempt, attempt_without_average_gain=flat_attempt, tight=steady, qqq=holding(full, dates))
 
 
 if __name__ == "__main__":

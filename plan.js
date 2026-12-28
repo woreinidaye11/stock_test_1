@@ -35,17 +35,19 @@
     const lines = {
       open: p.pending ? '先把下面的成交或卖出记好，再看新单。' :
         strong && p.session>r.days && !held ? `每轮只在头 ${r.days} 个交易日买，这一轮没买。点「开始新一轮」重新算。` :
-        strong ? (p.session<=r.days && free>0 ? `买最强的 ${w.slots} 只，还差 ${free} 只。` : '拿住，中间不换也不加。')+
+        strong && p.orders.some(o=>o.add) ? `账户涨过了 10%。下一个开盘每只再买一份，借钱加到 ${p.leverage} 倍。` :
+        strong && p.session<=r.days && free>0 ? `先用自己的钱买最强的 ${w.slots} 只，还差 ${free} 只，不借钱。收盘跌到 ${money.format(p.lowAt)} 就全部卖出。` :
+        strong ? (p.borrowed>=1.3 ? `已经加到约 ${p.borrowed} 倍。拿住，` : `拿住。收盘到 ${money.format(p.liftAt)} 就加到 ${p.leverage} 倍，`)+
           `收盘到 ${money.format(p.goalAt)} 或 ${money.format(p.lowAt)}，下一个开盘全部卖出。` :
         free<=0 ? `已经拿满 ${w.slots} 只。` : `还能再买 ${free} 只。`,
       pause: `收盘净值在 ${money.format(p.lowAt)} 或以下，不开新仓，回到上面再恢复。手上的按各自的卖出规则走。`,
       goal: `${p.ended ? day(p.ended)+' ' : ''}收盘已经翻倍。`+(held ? when(p,'全部') : '这一轮完成了。可以把赚到的转出来，再决定要不要开始新一轮。')+
         (p.closing<p.goalAt ? wrong : ''),
-      floor: `${p.ended ? day(p.ended)+' ' : ''}收盘到了 ${money.format(p.lowAt)} 这条线。`+(held ? when(p,'全部') : `这一轮结束了。要不要再来一轮，先看看还能不能承受再亏三成。`)+
+      floor: `${p.ended ? day(p.ended)+' ' : ''}收盘到了 ${money.format(p.lowAt)} 这条线。`+(held ? when(p,'全部') : `这一轮结束了。想再试一次就点「开始新一轮」，名单会重新选。`)+
         (p.closing>p.lowAt ? wrong : ''),
       over: strong && held ? `${r.sessions} 个交易日到了。下一个开盘全部卖出，再更新净值，开始下一轮。` :
         `${r.sessions} 个交易日到了。更新净值，开始下一轮。`+(strong ? '' : '没到卖出条件的持仓可以带过去。'),
-      quit: (p.reason==='rounds' ? `已经交易满 ${r.rounds} 轮没有翻倍。` : `比第一轮起点少了 ${percent(w.ruin)} 左右。`)+
+      quit: (p.reason==='rounds' ? `已经交易满 ${r.rounds} 轮没有翻倍。` : strong ? `剩下的钱不到第一轮起点的 ${percent(1-w.ruin)}。` : `比第一轮起点少了 ${percent(w.ruin)} 以上。`)+
         '按规则到此为止，不再买新的，也别加钱。'+(held ? strong ? '手上的下一个开盘卖出。' : '手上的按各自的卖出规则卖完。' : '')
     };
     const near = p.state!=='goal' && p.live>=p.goalAt ? `最新报价已到翻倍线。收盘还在 ${money.format(p.goalAt)} 以上，才在下一个开盘全部卖出。` : '';
@@ -82,11 +84,15 @@
       ['止损', fmt(o.floor), `按触发价买入，碰到约亏 ${money.format(o.loss)}（${o.lossShare}%）`],
       ['融资买正股', o.shares+' 股', '约 '+money.format(o.cost)],
       ['或买 '+fund, '约 '+money.format(o.fund.cost), missing || `碰到止损约跌 ${o.fund.loss}%`]
+    ] : o.add ? [
+      ['收盘价', fmt(o.trigger)],
+      ['再买', o.shares+' 股', '约 '+money.format(o.cost)],
+      ['现在有', (p.positions.find(x=>x.symbol===o.symbol)?.shares ?? '—')+' 股']
     ] : [
       ['半年涨幅', valid(o.gain) ? '+'+o.gain+'%' : '—'],
       ['收盘价', fmt(o.trigger)],
-      ['买 '+fund, '约 '+money.format(o.fund.cost), missing],
-      o.shares ? ['或融资买正股', o.shares+' 股', '约 '+money.format(o.cost)] : ['或融资买正股', '一股就超过额度']
+      o.shares ? ['买正股', o.shares+' 股', '约 '+money.format(o.cost)] : ['买正股', '一股就超过额度'],
+      ...(o.fund.symbol ? [['或买 '+fund, '约 '+money.format(o.fund.cost), '一半的钱，涨跌一样多']] : [])
     ];
   }
 
@@ -115,6 +121,13 @@
     return box;
   }
 
+  function together(kind, list) {
+    const box = element('div','','roundActions'), button = element('button', kind==='sold' ? '都卖了，一起记' : list.every(o=>o.add) ? '都加好了，一起记' : '都买了正股，一起记');
+    button.dataset.all = kind;
+    box.append(button);
+    return box;
+  }
+
   function render(p) {
     $('round').hidden = $('roundLink').hidden = false;
     $('round').classList.remove('lost');
@@ -132,6 +145,8 @@
       const low = 1-p.lowAt/p.start, spot = change => Math.max(0,Math.min(100,(change/100+low)/(p.rules.goal+low)*100))+'%';
       $('trackNow').style.left = spot(p.change);
       $('trackBase').style.left = spot(0);
+      $('trackLift').hidden = !strong || p.borrowed>=1.3;
+      $('trackLift').style.left = spot(100*(p.liftAt/p.start-1));
       text('trackStop',(strong ? '全卖 ' : '暂停 ')+money.format(p.lowAt));
       text('trackGoal','翻倍 '+money.format(p.goalAt));
     }
@@ -139,6 +154,7 @@
     held.replaceChildren();
     orders.replaceChildren();
     if (p.positions.length) held.append(element('h3','持仓'));
+    if (selling(p) && p.positions.length>1) held.append(together('sold', p.positions));
     p.positions.forEach((item,i) => {
       const [say, cls] = advice(p,item);
       held.append(row(item.symbol, kinds[item.multiple], [
@@ -152,20 +168,24 @@
       orders.append(element('h3','之前给过的单，逐笔确认'));
       orders.append(element('p','以 IBKR 的成交记录为准。全部答完才会出新单。','hint'));
       const notes = {hit:['碰到过触发价',''], both:['触发价和止损价都碰过','warn'], unknown:['还没拿到那天的行情','warn'], sent:['开盘市价单，应该已经成交','']};
+      if (p.filled.length>1 && p.filled.every(o=>!valid(o.floor))) orders.append(together('filled', p.filled));
       p.filled.forEach((o,i) => orders.append(row(o.symbol, `美东 ${day(o.day)}`, [
-        ...(valid(o.floor) ? [['触发价',fmt(o.trigger)], ['止损',fmt(o.floor)]] : [['计划买 '+(o.fund.symbol || '2 倍 ETF'),'约 '+money.format(o.fund.cost)], ['或正股',o.shares ? o.shares+' 股' : '—']]),
+        ...(valid(o.floor) ? [['触发价',fmt(o.trigger)], ['止损',fmt(o.floor)]] : [[o.add ? '计划再买' : '计划买正股', o.shares+' 股', '约 '+money.format(o.cost)]]),
         ['那天的行情', ...[notes[o.state][0],'',notes[o.state][1]]]
-      ], [['买了正股','filled',i+':1'],['买了 2 倍 ETF','filled',i+':2'],['没买到','missed',i],['买了又卖了','closed',i]])));
+      ], o.add ? [['加好了','filled',i+':1'],['没加','missed',i]] :
+        [['买了正股','filled',i+':1'],['买了 2 倍 ETF','filled',i+':2'],['没买到','missed',i],['买了又卖了','closed',i]])));
     }
     if (p.state==='open' && (p.orders.length || !full && !late)) {
       orders.append(element('h3',`美东 ${day(p.target)} 常规盘的单`));
       if (!p.listed) orders.append(element('p', p.open ? '盘中不出新单，收盘后再算下一场的。' : p.pending ? '先确认上面的成交和卖出，再算新单。' :
         !p.ready ? '等持仓的收盘价确认后再算。' : !p.scan ? '等最近一次收盘扫描完成。' : `还有 ${p.scan.incomplete} 只的收盘价没确认，等下一轮扫描。`,'hint'));
+      else if (p.open && p.orders.length>1 && strong && p.orders.every(o=>o.status!=='recorded')) orders.append(together('bought', p.orders));
       else if (!p.orders.length) orders.append(element('p', !strong && p.scan && p.scan.count<p.scan.minimum ?
         `没有。近三日回升 ${p.scan.count} 次，不到 ${p.scan.minimum} 次，规则是不买。` : '没有能挂的单。','hint'));
       p.orders.forEach((o,i) => {
         const [note, cls] = p.open ? status[o.status] || ['收盘后已定好',''] : [strong ? '挂开盘市价单' : '开盘前挂好，当天有效',''];
-        orders.append(row(o.symbol, note, order(p,o), !p.open || o.status==='recorded' ? [] : [['买了正股','bought',i+':1'],['买了 2 倍 ETF','bought',i+':2']], cls));
+        orders.append(row(o.symbol, note, order(p,o), !p.open || o.status==='recorded' ? [] : o.add ? [['加好了','bought',i+':1']] :
+          [['买了正股','bought',i+':1'],['买了 2 倍 ETF','bought',i+':2']], cls));
       });
       const groups = {};
       for (const [symbol, why] of Object.entries(p.skipped || {})) (groups[why] ||= []).push(symbol);
@@ -237,7 +257,7 @@
     $('stopHint').hidden = way==='strong';
   }
 
-  function open(positions, fresh, answers=[], sold=false) {
+  function open(positions, fresh, answers=[], sold=false, guessed=false) {
     const slots = data.rules.ways[data.way || 'tight'].slots;
     if (positions.length>slots) return notify(`已经记了 ${slots} 只。先点「已卖出」清掉一只，再记这一只。`);
     answered = answers;
@@ -261,10 +281,11 @@
       const p = positions[i];
       for (const name of ['symbol','stock','shares','entry','stop','day']) field(box,name).value = p?.[name] ?? '';
       if (p && p.stock===p.symbol) field(box,'stock').value = '';
-      field(box,'multiple').value = p?.multiple ?? (data.way==='strong' && !begin ? 2 : 1);
+      field(box,'multiple').value = p?.multiple ?? 1;
     });
     play(data.way || 'tight');
     $('heldNow').open = !begin || positions.length>0;
+    $('guessHint').hidden = !guessed;
     text('accountError','');
     $('account').showModal();
   }
@@ -293,9 +314,17 @@
   }
 
   // A fund is bought at its own price and share count, so only the stock and its stop can be filled in.
-  function record(o, multiple, bought) {
-    open([...data.positions, multiple==='1' ? {symbol:o.symbol, stock:o.symbol, shares:o.shares, entry:o.trigger, stop:o.floor, day:bought, multiple:1} :
-      {symbol:o.fund.symbol, stock:o.symbol, stop:o.floor, day:bought, multiple:2}], false, [{symbol:o.symbol, day:bought}]);
+  function record(list, multiple, bought) {
+    const held = data.positions.map(p => ({...p}));
+    for (const o of list) {
+      const old = o.add && held.find(p => p.symbol===o.symbol);
+      if (old) {
+        old.entry = Number(((old.entry*old.shares+o.trigger*o.shares)/(old.shares+o.shares)).toFixed(2));
+        old.shares += o.shares;
+      } else held.push(multiple==='1' ? {symbol:o.symbol, stock:o.symbol, shares:o.shares, entry:o.trigger, stop:o.floor, day:o.day || bought, multiple:1} :
+        {symbol:o.fund.symbol, stock:o.symbol, stop:o.floor, day:o.day || bought, multiple:2});
+    }
+    open(held, false, list.map(o => ({symbol:o.symbol, day:o.day || bought})), false, true);
   }
 
   function notify(message) {
@@ -311,11 +340,13 @@
   $('roundEdit').onclick = () => open(data.positions,false);
   $('roundBegin').onclick = () => open(data.positions,true);
   $('round').addEventListener('click', e => {
-    const {sold, bought, filled, missed:none, closed} = e.target.dataset;
+    const {sold, bought, filled, missed:none, closed, all} = e.target.dataset;
     if (e.target.closest('button')) notify('');
     if (sold!==undefined) open(data.positions.filter((_,i)=>i!==Number(sold)),false);
-    if (bought!==undefined) { const [i,m] = bought.split(':'); record(data.orders[i],m,data.target); }
-    if (filled!==undefined) { const [i,m] = filled.split(':'); record(data.filled[i],m,data.filled[i].day); }
+    if (bought!==undefined) { const [i,m] = bought.split(':'); record([data.orders[i]],m,data.target); }
+    if (filled!==undefined) { const [i,m] = filled.split(':'); record([data.filled[i]],m); }
+    if (all==='sold') open([],false);
+    else if (all!==undefined) record((all==='filled' ? data.filled : data.orders).filter(o=>o.shares),'1',data.target);
     if (none!==undefined) missed(data.filled[none]);
     if (closed!==undefined) { const o = data.filled[closed]; open(data.positions,false,[{symbol:o.symbol, day:o.day}],true); }
   });

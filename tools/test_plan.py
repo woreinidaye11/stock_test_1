@@ -48,8 +48,8 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(sprint.state(10000, equity, session, rounds, first), expected, (equity, session, rounds, first))
 
     def test_the_strong_way_has_a_floor_and_no_pause(self):
-        for equity, rounds, first, expected in ((20000, 1, None, "goal"), (7001, 1, None, "open"), (7000, 1, None, "floor"), (8000, 5, None, "quit"),
-                                                (7200, 2, 14000, "open"), (7001, 2, 14286, "floor"), (9000, 3, 20000, "quit")):
+        for equity, rounds, first, expected in ((20000, 1, None, "goal"), (8501, 1, None, "open"), (8500, 1, None, "floor"), (9000, 5, None, "quit"),
+                                                (8600, 2, 13000, "open"), (8400, 2, 13000, "floor"), (9900, 3, 13400, "quit")):
             self.assertEqual(sprint.state(10000, equity, 1, rounds, first, "strong"), expected, (equity, rounds, first))
 
     def test_orders_never_exceed_the_cap_and_say_why_others_are_left_out(self):
@@ -66,6 +66,16 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(sprint.tickets(50, {}, names[:1]), ([], {"A": "price"}))
         self.assertEqual(sprint.tickets(10000, {"X": 20000}, names[:1], free=0), ([], {"A": "full"}))
         self.assertTrue(all(o["cost"] <= 5000 for o in sprint.tickets(10000, {}, names, 1)[0]))
+
+    def test_borrowing_starts_after_a_gain_and_only_once(self):
+        self.assertEqual(sprint.lift(10000, 10999, 10999), 0)
+        self.assertAlmostEqual(sprint.lift(10000, 11000, 11000), 1)
+        self.assertEqual((sprint.lift(1, 1.0999, 1.0999), round(sprint.lift(1, 1.1, 1.1), 6)), (0, 1))      # the replay counts in units of one
+        self.assertAlmostEqual(sprint.lift(10000, 11000, 8000), 1.75)          # only three of the four were bought
+        self.assertAlmostEqual(sprint.lift(10000, 11000, 11000, 1.5), .5)
+        self.assertEqual(sprint.lift(10000, 11000, 10600, 1.), 0)               # no borrowing at all
+        self.assertEqual(sprint.lift(10000, 15000, 20000), 0)
+        self.assertEqual(sprint.lift(10000, 11000, 0), 0)
 
     def test_exit_advice(self):
         bars = [("22", 90, 99, 95), ("23", 96, 101, 98), ("24", 97, 97.5, 98)]
@@ -455,31 +465,69 @@ class PlanTests(unittest.TestCase):
         for n in names:
             self.quotes.put(n, *[(d, c, c, c) for d, c in zip(days, close)], **quote)
 
-    def test_strongest_four_are_bought_at_the_open(self):
+    def test_strongest_four_are_bought_at_the_open_with_own_money(self):
         self.save(10000, way="strong")
         info = signals("X", strongest=("MU", "B", "C", "D", "E"))
         view = self.view(info)
         self.assertEqual((view["way"], self.names(view), view["skipped"]), ("strong", ["MU", "B", "C", "D"], {"E": "full"}))
         order = view["orders"][0]
-        self.assertEqual([order[k] for k in ("shares", "cost", "gain", "floor", "loss", "lossShare", "fund")],
-                         [48, 4800, 50, None, None, None, dict(symbol="MUU", cost=round(2500/1.03, 2), loss=None)])
-        self.assertEqual((view["lowAt"], view["goalAt"], view["quitAt"]), (7000, 20000, 5000))
+        self.assertEqual([order[k] for k in ("shares", "cost", "gain", "add", "floor", "loss", "lossShare", "fund")],
+                         [24, 2400, 50, False, None, None, None, dict(symbol="MUU", cost=round(1250/1.03, 2), loss=None)])
+        self.assertEqual((view["lowAt"], view["liftAt"], view["goalAt"], view["quitAt"], view["borrowed"]), (8500, 11000, 20000, 7500, 0))
         self.assertEqual({o["status"] for o in self.view(info, DURING)["orders"]}, {"sent"})
         self.assertEqual(plan.Plan(self.path).data, self.plan.data)
         view = self.view(None, AFTER)
         self.assertEqual((self.asked(view)[0], len(view["filled"]), view["pending"]), (("MU", "2026-12-28", "sent"), 4, True))
         self.four((100, 100), "2026-12-24", "2026-12-28", names=["MU", "B", "C"])
-        self.save(10000, *(self.hold(symbol=n, day="2026-12-28", shares=48, stop=None) for n in ("MU", "B", "C")), now=AFTER,
+        self.save(10000, *(self.hold(symbol=n, day="2026-12-28", shares=24, stop=None) for n in ("MU", "B", "C")), now=AFTER,
                   answered=[dict(symbol="D", day="2026-12-28")])
         view = self.view(signals(target="2026-12-29", strongest=("MU", "D", "E")), AFTER)
         self.assertEqual((self.names(view), view["skipped"]), (["D"], {"MU": "held", "E": "full"}))
         self.assertEqual([i["action"] for i in view["positions"]], ["hold"]*3)
 
+    def test_a_gain_doubles_the_positions_once(self):
+        held = [self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"]
+        self.four((100,), "2026-12-24")
+        self.save(10000, *held, way="strong")
+        before = self.path.read_bytes()
+        self.four((100, 109.9), "2026-12-24", "2026-12-28", price=130)
+        self.assertEqual(self.view(signals(target="2026-12-29"), AFTER)["orders"], [])           # 10,990 at the close
+        self.path.write_bytes(before)
+        self.plan = plan.Plan(self.path)
+        self.four((100, 110), "2026-12-24", "2026-12-28", price=90)
+        view = self.view(signals(target="2026-12-29", strongest=("E",)), AFTER)
+        self.assertEqual([(o["symbol"], o["add"], o["shares"], o["cost"]) for o in view["orders"]], [(n, True, 25, 2750) for n in "ABCD"])
+        self.assertEqual((view["borrowed"], plan.Plan(self.path).data == self.plan.data), (1, True))
+        self.assertEqual({o["status"] for o in self.view(None, at("2026-12-29T16:00"))["orders"]}, {"sent"})
+        later = at("2026-12-29T22:00")
+        self.four((100, 110, 111), "2026-12-24", "2026-12-28", "2026-12-29")
+        view = self.view(signals(target="2026-12-30"), later)
+        self.assertEqual((self.asked(view)[0], len(view["filled"]), view["orders"]), (("A", "2026-12-29", "sent"), 4, []))
+        bigger = [dict(p, shares=50, entry=105) for p in held]
+        self.save(11100, *bigger[:3], held[3], now=later)                       # D was not enlarged
+        self.assertEqual(self.asked(self.view(signals(target="2026-12-30"), later)), [("D", "2026-12-29", "sent")])
+        self.save(11100, *bigger, now=later)
+        view = self.view(signals(target="2026-12-30", strongest=("E",)), later)
+        self.assertEqual((view["filled"], view["orders"], view["borrowed"], view["pending"]), ([], [], 2, False))
+
+    def test_a_declined_addition_is_offered_again_while_the_gain_lasts(self):
+        self.four((100,), "2026-12-24")
+        self.save(10000, *(self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"), way="strong")
+        self.four((100, 110), "2026-12-24", "2026-12-28")
+        self.assertEqual(len(self.view(signals(target="2026-12-29"), AFTER)["orders"]), 4)
+        later = at("2026-12-29T22:00")
+        self.four((100, 110, 112), "2026-12-24", "2026-12-28", "2026-12-29")
+        self.view(None, later)
+        self.plan.dismiss(dict(answered=[dict(symbol=n, day="2026-12-29") for n in "ABCD"]))
+        self.assertEqual(len(self.view(signals(target="2026-12-30"), later)["orders"]), 4)
+        self.save(10000, *(self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"), leverage=1, now=later)
+        self.assertEqual(self.view(signals(target="2026-12-30"), later)["orders"], [])
+
     def test_a_share_may_cost_more_than_its_part(self):
         self.save(1000, way="strong")
         view = self.view(dict(signals(), strongest=[dict(symbol="MU", close=760., gain=90)]))
         order = view["orders"][0]
-        self.assertEqual((order["shares"], order["cost"], order["fund"]["cost"], view["skipped"]), (0, 0, round(250/1.03, 2), {}))
+        self.assertEqual((order["shares"], order["cost"], order["fund"]["cost"], view["skipped"]), (0, 0, round(125/1.03, 2), {}))
 
     def test_strongest_are_only_bought_early_in_a_round(self):
         self.save(10000, way="strong")
@@ -489,22 +537,22 @@ class PlanTests(unittest.TestCase):
             self.plan.data["offered"] = None
 
     def test_the_strong_way_sells_everything_at_its_floor(self):
-        held = [self.hold(symbol=n, shares=50, stop=None) for n in "ABCD"]
+        held = [self.hold(symbol=n, shares=25, stop=None) for n in "ABCD"]
         self.four((100,), "2026-12-24")
         self.save(10000, *held, way="strong")
-        self.four((100, 85.1), "2026-12-24", "2026-12-28", price=84)
-        self.assertEqual(self.view(None, AFTER)["state"], "open")            # 7,020 at the close, less only at night
+        self.four((100, 85.1), "2026-12-24", "2026-12-28", price=80)
+        self.assertEqual(self.view(None, AFTER)["state"], "open")               # 8,510 at the close, less only at night
         self.four((100, 85, 99), "2026-12-24", "2026-12-28", "2026-12-29")
         later = at("2026-12-29T22:00")
         view = self.view(signals(target="2026-12-30", strongest=("E",)), later)
         self.assertEqual((view["state"], view["ended"], view["orders"]), ("floor", "2026-12-28", []))
-        self.save(7000, now=later)
+        self.save(8300, now=later)
         self.assertEqual(self.view(None, later)["state"], "floor")
-        self.save(7000, now=later, begin=True, way="strong")
+        self.save(8300, now=later, begin=True, way="strong")
         self.assertEqual((self.plan.data["rounds"], self.plan.data["first"]), (2, 10000))
         view = self.view(None, later)
-        self.assertEqual((view["state"], view["lowAt"], view["quitAt"]), ("open", 5000, 5000))
-        self.save(4900, now=later, begin=True, way="strong")
+        self.assertEqual((view["state"], view["lowAt"], view["quitAt"]), ("open", 7055, 7500))
+        self.save(6900, now=later, begin=True, way="strong")
         view = self.view(signals(target="2026-12-30", strongest=("E",)), later)
         self.assertEqual((view["state"], view["reason"], view["orders"]), ("quit", "loss", []))
 
@@ -689,7 +737,7 @@ class ServiceTests(unittest.TestCase):
                 httpd.watch.edit([n for n in today.NAMES if n not in ("COHR", "CRDO")][:market.MAX_SYMBOLS])
                 status, reply = request("/api/plan", body("COHR", view["revision"]+2))
                 self.assertEqual((status, "COHR" in reply["error"]), (400, True))
-                item = dict(symbol="XYZ", day=day, trigger=1, limit=1, floor=1, shares=1, cost=1, loss=0, lossShare=0, fund=dict(symbol=None, cost=1, loss=0))
+                item = dict(symbol="XYZ", day=day, trigger=1, limit=1, floor=1, shares=1, cost=1, loss=0, lossShare=0, add=False, fund=dict(symbol=None, cost=1, loss=0))
                 httpd.plan.data["open"] = [item]
                 self.assertEqual([o["symbol"] for o in request("/api/plan")[1]["filled"]], ["XYZ"])
                 self.assertEqual(request("/api/plan", dict(dismiss=True, answered=[dict(symbol="XYZ", day=day)]))[0], 200)

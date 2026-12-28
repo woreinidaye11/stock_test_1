@@ -1,10 +1,10 @@
 """Rules for one round of about a quarter, up to 2x. No orders, no account access.
 
 There are two ways to play a round. "tight" buys strong stocks as they turn up after a dip and sells each one
-at its stop: small losses, and seldom a double. "strong" buys the four strongest stocks and holds them for the
-whole round: several times the chance of a double, and often a loss of about 30%. Both take their names from
-the quarterly list in tools/universe.py. The dashboard (tools/plan.py) and the replays (tools/sprint_study.py)
-both use this module, so the page asks for exactly what was replayed.
+at its stop. "strong" buys the four strongest stocks with the owner's own money, borrows to twice the size only
+after the account is up 10%, and sells everything at once after a double or a loss of 15%. Both take their names
+from the quarterly list in tools/universe.py. The dashboard (tools/plan.py) and the replays (tools/ways_study.py
+and tools/sprint_study.py) use this module, so the page asks for exactly what was replayed.
 """
 from typing import NamedTuple
 
@@ -13,23 +13,25 @@ LEVERAGE = 2.0   # largest total position value as a multiple of equity
 CHASE = .03      # room for a gap: limit price above the trigger, and share counts of purchases at the open
 GOAL = 1.0       # +100% since the round began: sell everything at the next open
 ROUNDS = 4       # give up after this many rounds with a trade and no double
-DAYS = 5         # "strong" only buys in the first sessions of a round
+DAYS = 5         # "strong" only buys new names in the first sessions of a round
+LIFT = .10       # "strong" borrows after a close this far up
+MOVES = .02      # and leaves out stocks with a smaller average daily range: takeover targets no longer move
 
 
 class Way(NamedTuple):
     slots: int          # positions at the same time, each with an equal share of the allowed total
     pause: float | None     # this far down: open nothing new, open positions keep their own exits
     floor: float | None     # this far down at a close: sell everything at the next open
-    ruin: float         # give up once this share of the first round's money is gone
+    ruin: float         # give up once this share of the first round's money is gone. "strong" asks before a new round
 
 
-WAYS = {"tight": Way(2, .10, None, .3), "strong": Way(4, None, .30, .5)}
+WAYS = {"tight": Way(2, .10, None, .3), "strong": Way(4, None, .15, .25)}
 
 
-def bottom(start, first, way):
-    """The closing value at which "strong" sells everything: its own floor, or the end of the whole attempt."""
+def bottom(start, way):
+    """The closing value at which "strong" sells everything, and at which "tight" stops opening positions."""
     w = WAYS[way]
-    return max(start*(1-w.floor), first*(1-w.ruin)) if w.floor else None
+    return start*(1-(w.floor or w.pause))
 
 
 def state(start, equity, session=1, rounds=1, first=None, way="tight"):
@@ -39,11 +41,18 @@ def state(start, equity, session=1, rounds=1, first=None, way="tight"):
         return "goal"
     if start <= first*(1-w.ruin) or rounds > ROUNDS or (not w.floor and equity <= first*(1-w.ruin)):
         return "quit"
-    if w.floor and equity <= bottom(start, first, way):
+    if w.floor and equity <= bottom(start, way):
         return "floor"
     if session > SESSIONS:
         return "over"
-    return "pause" if w.pause and equity <= start*(1-w.pause) else "open"
+    return "pause" if w.pause and equity <= bottom(start, way) else "open"
+
+
+def lift(start, equity, exposure, leverage=LEVERAGE):
+    """By which share "strong" enlarges its positions at the next open: 0 before the gain, and once it has borrowed."""
+    if leverage < 1.1 or equity < start*(1+LIFT)*(1-1e-9) or not 0 < exposure < equity*(1+.3*(leverage-1)):
+        return 0.
+    return leverage*equity/exposure-1
 
 
 def tickets(equity, held, candidates, leverage=LEVERAGE, free=None, slots=WAYS["tight"].slots):

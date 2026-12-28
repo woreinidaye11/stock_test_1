@@ -71,15 +71,15 @@ After caching the daily snapshot below, run `python tools/replay_signals.py` for
 
 A round lasts 63 sessions, about a quarter, with up to twice the equity invested and a double as the goal. Both ways pick from an automatic list: technology stocks that trade at least $50 million a day, chosen again every quarter by [tools/universe.py](tools/universe.py). The panel also names the 2x fund for each stock.
 
-| Way | What it does | Rounds that doubled | Lost 30% or more | Median |
+| Way | What it does | Rounds that doubled | Lost 20% or more | Median |
 |---|---|---:|---:|---:|
-| 回踩 | Buys up to two strong stocks as they turn up after a dip, sells at their stops | 4% | 0% | 0% |
-| 冲刺 | Buys the four largest half-year gains and holds them for the round, no single stops | 16% | 36% | −17% |
+| 回踩 | Buys up to two strong stocks as they turn up after a dip, sells at their stops | 4% | 4% | 0% |
+| 冲刺 | Buys the four largest half-year gains with the owner's money, borrows to twice the size after a 10% gain, sells all at −15% | 10% | 19% | −14% |
 
-- **冲刺** buys at the open during the first five sessions of a round. After a close at a double, at −30%, or after 63 sessions, everything is sold at the next open.
+- **冲刺** buys at the open during the first five sessions of a round. After the first close at +10% the panel lists the shares to add. After a close at a double, at −15%, or after 63 sessions, everything is sold at the next open.
 - **回踩** lists the trigger, limit, stop and share count after the close. It asks for no purchase when fewer than three rebounds appeared over three sessions. It sells at the stop, after a close below EMA10, or after a double, and pauses new purchases at −10%.
 - Every listed order has to be answered before new ones appear: bought, not bought, or already sold again. That also holds after days without opening the page. Nothing new appears during a session.
-- The plan gives up after four traded rounds without a double, or once 30% (回踩) or half (冲刺) of the first round's money is gone.
+- The plan gives up after four traded rounds without a double, or once 30% (回踩) or 25% (冲刺) of the first round's money is gone.
 - Recorded positions join the watchlist, a fund together with its stock. Correct the equity from the broker after deposits, distributions or fees. Advice pauses when prices look rescaled by a split.
 
 Neither way earns steadily. A year of 回踩 made money from 37% of the starting days and lost it from 49%. Doubles cluster in a few market episodes and mostly come from volatility, not from stock picking. The [research note in Chinese](docs/round-plan.md) covers results, costs, limits and how to reproduce them.

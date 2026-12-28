@@ -118,7 +118,7 @@ class UniverseTests(unittest.TestCase):
         book, *_ = self.make(listing())
 
         def read(name, clock):
-            return dict(symbol=name, signal="look", asOf=close, price=95, gain=50, half=len(name), change=1, five=2, turnoverRatio=1,
+            return dict(symbol=name, signal="look", asOf=close, price=95, gain=50, half=len(name), adr=5, change=1, five=2, turnoverRatio=1,
                         _recent={day: (100, 80, True)})
         with patch.object(today, "NAMES", ["MU", "SNDK", "WDC"]), patch("time.time", return_value=close+6*3600), patch("time.sleep"):
             screen = screener.Screener(self.path.with_name("screen.json"), universe=book)
@@ -134,7 +134,8 @@ class UniverseTests(unittest.TestCase):
 
     def test_only_confirmed_closes_from_five_dollars_are_ranked(self):
         clock = dict(open=False, close=100)
-        rows = [dict(symbol=n, price=p, half=h, asOf=t) for n, p, h, t in (("A", 9, 10, 100), ("B", 4.99, 90, 100), ("C", 9, 80, 99), ("D", 9, 10, 100), ("E", 9, 20.4, 101))]
+        rows = [dict(symbol=n, price=p, half=h, asOf=t, adr=a) for n, p, h, t, a in (("A", 9, 10, 100, 2), ("B", 4.99, 90, 100, 5), ("C", 9, 80, 99, 5), ("D", 9, 10, 100, 5),
+                                                                                     ("E", 9, 20.4, 101, 5), ("BOUGHT", 9, 120, 100, 1.9))]
         self.assertEqual([(r["symbol"], r["gain"]) for r in strategy.strongest(rows, clock)], [("E", 20), ("A", 10), ("D", 10)])
         self.assertEqual(len(strategy.strongest(rows, clock, 1)), 1)
         self.assertEqual(strategy.strongest(rows, dict(clock, open=True)), [])
