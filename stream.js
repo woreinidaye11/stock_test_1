@@ -2,7 +2,7 @@
 
 (() => {
   const status = $('feedStatus');
-  const channels = ['board','korea','screen','journal','progress'];
+  const channels = ['board','korea','screen','journal','plan','progress'];
   let source, retry, watchdog, retune, subscription, failures = 0;
   const selection = () => new URLSearchParams({
     symbol:selected, korea:$('korea').open?'1':'0'
@@ -32,7 +32,7 @@
   function lost() {
     const wasLive = streaming;
     close();
-    if (wasLive) notify(['board','korea','screen','journal']);
+    if (wasLive) notify(['board','korea','screen','journal','plan']);
     if (!navigator.onLine) {
       report('offline','网络中断 · 等待重连');
       return;

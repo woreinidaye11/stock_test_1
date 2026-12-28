@@ -23,8 +23,9 @@ def touched(high, trigger):
 
 
 def recent(study):
+    """High, low, whether it rebounded, and the strongest gain, for each of the last days."""
     bars = study[0]
-    return {bars[i][0]: (bars[i][2], bars[i][3], rebound(study, i))
+    return {bars[i][0]: (bars[i][2], bars[i][3], rebound(study, i), round(max(today.pullback(study, i)["g"]), 2))
             for i in range(max(130, len(bars)-WINDOW-1), len(bars))}
 
 
@@ -51,11 +52,12 @@ def window(histories, signal_day, current_day, is_open):
     total = sum(counts)
     candidates = {}
     if qualified(total):
-        for symbol, bars in histories.items():
-            source = bars.get(signal_day)
-            if not source or not source[2]:
-                continue
-            high, low, _ = source
+        ranked = [(-(bars[signal_day][3] if len(bars[signal_day]) > 3 else 0), symbol) for symbol, bars in histories.items()
+                  if signal_day in bars and bars[signal_day][2]]
+        # The replay's order: strongest gain on the signal day, whatever the price has done since.
+        for _, symbol in sorted(ranked):
+            bars = histories[symbol]
+            high, low = bars[signal_day][:2]
             state = "next"
             if target == current_day:
                 bar = bars.get(target)

@@ -96,6 +96,10 @@ class RateLimited(FeedError):
     pass
 
 
+class UnknownSymbol(FeedError):
+    pass
+
+
 def fetch(symbol, interval, period=None, extended=False):
     period = period or ("1d" if interval == "1m" else "1y")
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={period}&interval={interval}"
@@ -112,7 +116,7 @@ def fetch(symbol, interval, period=None, extended=False):
         if exc.code == 429:
             raise RateLimited("行情源限流，稍后重试") from exc
         if exc.code == 404:
-            raise FeedError("未找到代码或暂无行情") from exc
+            raise UnknownSymbol("未找到代码或暂无行情") from exc
         raise FeedError(f"行情源返回 HTTP {exc.code}") from exc
     except OSError as exc:
         raise FeedError("行情源连接失败") from exc
@@ -189,6 +193,23 @@ def minute_study(bars, start=None):
                 vwap=points[-1][-1], volume=volume)
 
 
+def leveraged(meta):
+    """Multiple, direction and, for a single-stock fund, the stock in our list. None for ordinary shares.
+
+    Read from the full name. Yahoo cuts the short one, which can leave the first letter of a ticker.
+    """
+    name = meta.get("longName") or ""
+    if meta.get("instrumentType") != "ETF":
+        return None
+    found = re.search(r"\b([1-4](?:\.\d+)?)x\b", name, re.I)
+    multiple = float(found[1]) if found else 3. if re.search(r"\bUltraPro\b", name) else 2. if re.search(r"\bUltra", name) else None
+    if not multiple:
+        return None
+    stock = next((w.upper() for w in re.findall(r"[A-Za-z]+", name) if w.upper() in today.NAMES
+                  and (len(w) > 2 or w.isupper())), None) if found else None
+    return dict(multiple=multiple, inverse=bool(re.search(r"\b(bear|short|inverse)\b|UltraShort", name, re.I)), stock=stock)
+
+
 def analyze(symbol, minute, history):
     m = minute["meta"]
     stamp, price = m.get("regularMarketTime"), m.get("regularMarketPrice")
@@ -221,6 +242,7 @@ def analyze(symbol, minute, history):
                 change=round(100*(price/yesterday-1), 3) if positive(yesterday) else None,
                 check=test, signal=match["k"] if match else None, daily=chart[-100:], regularRange=[high, low],
                 side=levels.get("side"), levels=levels,
+                leveraged=leveraged(m), ma200=round(sum(study[1][-200:])/200, 4) if len(daily) >= 200 else None,
                 fetched=int(time.time()), **minute_info)
 
 

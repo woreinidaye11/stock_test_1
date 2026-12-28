@@ -312,6 +312,8 @@ function analysis(d, provisional) {
   $('signal').className = 'pill' + (d.side || d.signal ? ' match' : '');
   const m = d.levels;
   text('bearCheck',valid(m?.ema9) ? `偏空 · ${m.bearTrend?'空头排列':'未呈空头排列'}，EMA9 ${fmt(m.ema9)}，距低点 ${m.troughAge} 天，1 / 3 / 6 月最低涨幅 ${pct(m.worst)}。` : '');
+  $('longTerm').hidden = !valid(d.ma200) || !!board.behind || !!labels[d.symbol];
+  if (valid(d.ma200)) text('longTerm',`长线参考 · ${provisional?'盘中暂估，':'收盘'}${d.price>=d.ma200?'高于':'低于'} 200 日均线 ${fmt(d.ma200)}（${pct(100*(d.price/d.ma200-1))}）。`);
   const checks = $('checks');
   checks.replaceChildren();
   if (p) {
@@ -363,6 +365,16 @@ function renderDetail() {
   text('change', valid(latest.change) ? `${signed(latest.price-ref)} (${pct(latest.change)})` : '—');
   $('change').className = direction(latest.change);
   $('fund').hidden = !labels[d.symbol];
+  const stock = board.behind;
+  $('behind').hidden = !stock || !!labels[d.symbol];
+  if (stock) {
+    const names = {strong:'强度',trend:'均线',liquid:'量价',touch:'回踩位置',rebound:'回升'};
+    const reset = '这只 ETF 每天重置，不要长期拿。';
+    text('behind', !stock.failed ? (stock.symbol ? `它跟踪 ${stock.symbol}，买卖看正股。` : '')+reset : stock.failed.length ?
+      `按 ${stock.day.slice(5).replace('-','/')} 日线，${stock.symbol} 没有买入信号（没过：${stock.failed.map(k=>names[k]).join('、')}），所以 ${d.symbol} 也不买。${reset}` :
+      `按 ${stock.day.slice(5).replace('-','/')} 日线，${stock.symbol} 符合回踩条件。${reset}`);
+    $('behind').className = stock.failed?.length ? 'warn' : '';
+  }
   $('tv').href = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(d.symbol.replace('-','.'));
   const open = board.clock.open && board.clock.day === d.day;
   const quoteTime = etSeconds.format(latest.asOf*1000);
@@ -456,6 +468,9 @@ function renderMonitor(now) {
   text('pulse',label);
   text('pulseNote',note);
   $('pulse').className = 'pill '+(cls||'');
+  const d = board.detail, swing = d.check?.adr;
+  $('dayTrade').hidden = !valid(swing);
+  if (valid(swing)) text('dayTrade',`日内仓位 · 追踪止损参考 ${(swing/3).toFixed(1)}%（日均振幅 ${swing.toFixed(1)}% 的三分之一）。`);
   const item = board.observation;
   $('watchPlan').hidden = !item || offline || now>=board.clock.boundary;
   if (item) {
@@ -505,10 +520,13 @@ function statusLine() {
   text('sync', [info,c.phase===activePhase && board.detail ? `报价距今 ${age} 秒` : '',state].filter(Boolean).join(' · '));
 }
 
-async function send(path,data) {
-  const r = await fetch('api/'+path,{method:'POST',headers:{'X-Kantu':'watch','Content-Type':'application/json'},
-    body:JSON.stringify(data ?? {}), signal:AbortSignal.timeout(5000)});
-  if (!r.ok) throw new Error((await r.json()).error || '操作失败');
+async function send(path,data,limit=5000) {
+  let r;
+  try {
+    r = await fetch('api/'+path,{method:'POST',headers:{'X-Kantu':'watch','Content-Type':'application/json'},
+      body:JSON.stringify(data ?? {}), signal:AbortSignal.timeout(limit)});
+  } catch { throw new Error('没有保存。连不上本机服务，请重试。'); }
+  if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || '操作失败，请重试。');
 }
 
 async function load() {

@@ -65,6 +65,20 @@ After caching the daily snapshot below, run `python tools/replay_signals.py` for
 
 **次日观察** is an additional filter on the 261-stock screen. It counts confirmed rebounds over the last three completed trading sessions, including separate dates for the same ticker. At least three occurrences qualify the final day's rebounds for observation. Only the following regular session can touch the signal high. The watchlist tracks qualifying names between scans. Extended quotes never trigger it. Expand the rules to review the latest completed session. Touching both levels does not reveal their order in daily data.
 
+### The current round
+
+**本轮计划**, above the watchlist, turns next-session observations into orders a person can place. Choose **开始第一轮** and enter the net liquidation value shown by the broker. Equity, share counts and prices stay in `.kantu-local/plan.json`, shared by the PC and phone. Only ticker symbols are used to request quotes. The dashboard still has no broker connection.
+
+- A round lasts 63 sessions, about a quarter. Hold at most two positions and at most twice the account's equity, either by borrowing or by putting half the equity into each 2x fund on the stock.
+- Before the open, the panel lists the trigger, limit, stop and share count for the next regular session. The list stays fixed during the session. It asks for no purchase when fewer than three rebounds appeared over three sessions.
+- Sell at the stop, at the next open after a close under EMA10, or at the next open after the account closes at twice its starting value. A 2x fund follows the price of its stock.
+- Open nothing new while the closing equity is 10% or more below the start of the round. Stop altogether after four rounds with trades and no double, or 30% below the first round's start.
+- Recorded positions join the watchlist, a fund together with its stock. The panel says whether to hold or sell each one. Correct the equity from the broker after deposits, distributions or fees. Advice pauses when prices look rescaled by a split.
+
+Over ten years, 9.4% of starting days on our list doubled within a round and 20% lost 10% or more. On other stocks 3% to 4% doubled. The successes come from a few market episodes. The [research note in Chinese](docs/round-plan.md) covers results and limits. Run `python tools/sprint_study.py` to reproduce the part on our list offline. The other stocks need `--full DIR` with the data folder of the complete snapshot.
+
+For day trades, **实盘参考** suggests a trailing stop of one third of the average daily range. It trades more small losses for fewer large ones and does not raise the average. Single-stock leveraged funds show whether the underlying stock has a buy signal, and the daily panel shows the 200-day average. Run `python tools/holding_study.py --fetch` for the evidence.
+
 ### Replaying the daily signals
 
 Run `python tools/backtest.py --fetch` once to cache the [pinned public snapshot](https://github.com/jiaren19/market-data/tree/23e004a0bcba936f5ca2c73b89a6a44110330f78) in `.kantu-local/`. Run `python tools/backtest.py` offline thereafter. Use `--data DIR` for the same CSVs in another folder or `--fee-bps 25` for a 0.25% one-way cost. The script emits JSON with fractional returns, drawdowns, closed trades and overlapping two-month results. It runs separately from the dashboard.

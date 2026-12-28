@@ -337,3 +337,50 @@ td button {color: var(--blue); padding: 3px 10px}
   #journal td:nth-child(10) {grid-column: span 2; text-align: right}
   #journal td:nth-child(10)::before {display: none}
 }
+.pill.warn {background: var(--wash); color: var(--warn)}
+.pill.up {background: var(--accent); color: var(--up)}
+#round {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
+#round.lost #roundHeld,#round.lost #roundOrders,#round.lost #roundTrack {opacity: .5}
+#roundLead {font-size: 14px}
+#round h3 {margin: 14px 0 2px; font-size: 13px; font-weight: 600; color: var(--soft)}
+#round details p {max-width: 78ch}
+#round details b {color: var(--ink)}
+.track {position: relative; height: 8px; margin: 14px 7px 6px; border-radius: 4px; background: var(--accent)}
+.track i {position: absolute; top: -3px; width: 2px; height: 14px; background: var(--soft)}
+.track b {position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--blue); border: 3px solid var(--card)}
+.trackLabels {display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--soft)}
+.planRow {display: grid; grid-template-columns: 104px repeat(4,minmax(0,1fr)) auto; gap: 6px 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line)}
+.planRow > div {display: grid; gap: 1px}
+.planRow b {font-size: 16px}
+.planRow small {font-size: 12px; color: var(--soft)}
+.planRow small.up {color: var(--up)}
+.planRow small.warn {color: var(--warn)}
+.planRow > .rowActions {display: flex; gap: 6px; flex-wrap: wrap; grid-column: -2; justify-content: flex-end}
+.planRow button,.roundActions button {color: var(--blue)}
+.roundActions {display: flex; gap: 10px; margin-top: 14px}
+#behind {margin-top: 10px; padding: 9px 14px; font-size: 13px; border-radius: 8px; background: var(--accent)}
+#behind.warn {background: var(--wash)}
+#dayTrade {margin-top: 8px}
+#shortNote {margin: 0 0 8px; font-size: 13px}
+#account {width: min(620px, 94vw)}
+#account fieldset {margin: 12px 0 0; padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: 9px}
+#account legend {padding: 0 6px; font-size: 13px; color: var(--soft)}
+#account label {margin: 0; font-size: 13px}
+#account select,#account input:not([type=checkbox]) {display: block; width: 100%; margin-top: 4px; padding: 7px 9px; font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 7px}
+#account .tick {display: flex; align-items: center; gap: 7px; margin-top: 10px}
+#account form > p {margin-top: 10px}
+#account form > p.warn {color: var(--warn)}
+#accountError {color: var(--down); min-height: 22px}
+#accountSave {background: #235ab5; color: white}
+.fields {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px 12px; align-items: end}
+#accountForm > .fields {margin-top: 14px}
+@media(max-width: 1050px) {
+  .planRow {grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px 12px}
+  .planRow > .rowActions {grid-column: 1 / -1; justify-content: flex-start}
+}
+@media(max-width: 540px) {
+  #round {padding: 14px}
+  .planRow {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .fields {grid-template-columns: repeat(2,minmax(0,1fr))}
+  dialog {padding: 18px}
+}

@@ -10,6 +10,7 @@
   <script defer src="live.js"></script>
   <script defer src="screen.js"></script>
   <script defer src="journal.js"></script>
+  <script defer src="plan.js"></script>
   <script defer src="stream.js"></script>
 </head>
 <body>
@@ -19,7 +20,7 @@
         <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5be0bb"/><path d="M8 24l7-9 6 5 7-10M21 10h7v7" fill="none" stroke="#10293b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         看图五步
       </div>
-      <nav><a class="active" href="#watch">自选看板</a><a href="#screen">批量筛选</a><a href="#journal">信号追踪</a><a href="practice/">看图练习 ↗</a></nav>
+      <nav><a class="active" href="#watch">自选看板</a><a href="#round" id="roundLink" hidden>本轮计划</a><a href="#screen">批量筛选</a><a href="#journal">信号追踪</a><a href="practice/">看图练习 ↗</a></nav>
       <div class="session"><span id="market">正在连接</span><span id="next"></span></div>
     </div>
   </header>
@@ -36,6 +37,30 @@
       <a href="#turns">分钟反转</a>
       <a href="#semis">半导体方向</a>
     </div>
+    <section id="round" hidden>
+      <div class="title"><h2>本轮计划 <small class="hint" id="roundSpan"></small></h2><span class="pill" id="roundState" role="status"></span></div>
+      <p id="roundLead"></p>
+      <div id="roundTrack" hidden>
+        <div class="track"><i id="trackBase"></i><b id="trackNow"></b></div>
+        <div class="trackLabels"><span id="trackStop"></span><span id="trackGoal"></span></div>
+      </div>
+      <div id="roundHeld"></div>
+      <div id="roundOrders"></div>
+      <div class="roundActions"><button id="roundEdit">更新净值和持仓</button><button id="roundBegin">开始第一轮</button></div>
+      <details><summary>怎么下单，规则是什么</summary>
+        <p><b>买入</b>　睡前按上面的数字挂止损限价买单（Stop Limit），有效期选当天（DAY）。同时附上一张止损卖单（Attach → Stop），有效期选 GTC，买到后自动生效。止损卖单不要选 Stop Limit，跳空时可能卖不掉。</p>
+        <p><b>两倍怎么来</b>　可以融资买正股，每只最多用一倍净值。也可以买正股的 2 倍 ETF，每只用一半净值，不借钱。用 ETF 时，买入和止损都看正股的价格，要在电脑版 TWS 里设条件单（Conditional → Price）。不会设就买正股。</p>
+        <p><b>卖出</b>　三种情况：正股碰到止损价；正股收盘低于 EMA10，次日开盘卖；账户按收盘算翻倍，次日开盘全部卖出。</p>
+        <p><b>暂停和停手</b>　按收盘算亏 10% 或更多时不开新仓，回到线上再恢复。交易满 4 轮没翻倍，或比第一轮起点少 30%，就到此为止。没有交易的轮次不算。</p>
+        <p><b>下单前看 IBKR 预览</b>　隔夜保证金高于 50% 的股票借不到两倍。比如要 75%，「总倍数上限」就填 1.33（1 ÷ 0.75）。</p>
+        <p><b>止损挡不住跳空</b>　一只满仓的股票跳空跌 25%，账户就少约四分之一，两只一起跌就少一半。看板不知道财报日期，请自己查，别满仓过财报。</p>
+      </details>
+      <details><summary>回测结果：机会有多大，代价是什么</summary>
+        <p>2016 年 11 月到 2026 年 11 月，每个交易日都当作一次起点，每次跑 63 个交易日。用我们的 261 只名单，9.4% 的起点翻倍，14% 小赚，13% 小亏，20% 亏 10% 以上，43% 整轮没有交易。亏 10% 以上的轮次，中位数是 −14%，最差 −26%。</p>
+        <p>翻倍集中在很少几段行情。2024 年以前只有 3.0%，之后是 26.5%，但之后也有 35% 的起点亏 10% 以上。按自然季度算，39 个季度里 4 个翻倍（2020Q2、2024Q4、2025Q3、2026Q2），7 个亏 10% 以上，包括最近的 2026Q3。</p>
+        <p>名单是现在选的，回看过去会偏好看。换成名单以外的股票，只有 3% 到 4% 翻倍。更该按 3% 到 9% 来预期。不用杠杆时是 1.2%。</p>
+      </details>
+    </section>
     <div class="layout" id="watch">
       <aside>
         <div class="toolbar"><h2>美股自选 <small id="count"></small></h2>
@@ -56,6 +81,7 @@
             <div class="meta"><span id="name"></span><span id="stamp"></span></div>
             <div id="caution" hidden></div>
             <div id="fund" hidden>每日杠杆目标，连续持有的涨跌幅可能偏离指数累计涨跌幅的三倍。<a href="https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs" target="_blank" rel="noopener noreferrer">基金说明 ↗</a>　<a href="#semis">半导体双向观察 ↓</a></div>
+            <div id="behind" hidden></div>
             <div id="sessions" role="group" aria-label="交易时段"></div>
             <p id="sessionNote" hidden></p>
             <div class="options">
@@ -83,6 +109,13 @@
             <div class="title"><h2>实盘参考 · 常规盘</h2><span id="pulse" class="pill" role="status"></span></div>
             <p id="pulseNote"></p>
             <p id="watchPlan" hidden></p>
+            <p id="dayTrade" hidden></p>
+            <details><summary>开盘赚、尾盘亏，怎么办</summary>
+              <p>近三年、我们名单里约 6.5 万个交易日：开盘买、收盘卖，平均是 0，扣掉成本就是亏。第一个小时涨了之后，剩余时间涨跌各半，尾盘跳水事先看不出来。没有信号时，不要因为开盘在涨就追。</p>
+              <p>要做日内，买入时就在 IBKR 挂追踪止损卖单（Trail），幅度取日均振幅的三分之一。平均结果不变，最差的 1% 从 −9.8% 收到 −3.7%，代价是赚钱的天数从五成降到四成。这是正股的数字，2 倍 ETF 的亏损更大。</p>
+              <p>没碰到止损也要在收盘前卖掉，不要把 2 倍 ETF 拿过夜。收盘前没法盯的话，就别做日内。</p>
+              <p>「本轮计划」里的波段仓位不适用这一条。试过“买入当天收盘低于买入价就卖”，在我们的名单上翻倍机会从 9.4% 降到约 5%。</p>
+            </details>
             <details>
               <summary>仓位压力测试 · 组合、单股与三倍 ETF</summary>
               <div id="stress">
@@ -101,10 +134,15 @@
           <div class="analysis">
             <section>
               <div class="title"><h2>常规盘日线 · 多空</h2><span class="pill" id="signal"></span></div>
+              <p id="longTerm" class="hint" hidden></p>
               <p id="bearCheck" class="hint"></p>
               <h3 class="hint">偏多 · 回踩条件</h3>
               <div id="checks"></div>
               <details><summary>查看筛选条件</summary><p id="rule"></p></details>
+              <details><summary>长线怎么用 200 日均线</summary>
+                <p>长线拿指数或正股，不拿 2 倍、3 倍单日 ETF。它们每天重置，来回波动会一直损耗。2026 年 1 月 27 日到 12 月 24 日，LITE 涨 71%，它的 2 倍 ETF LITX 把分红算回去仍亏约 4%。</p>
+                <p>规则是收盘高于 200 日均线，次日才持有，低于就空仓。QQQ 从 2006 年起一直拿着，年化 15.2%，中途最多跌 53%。按这条规则，年化降到 11.6%，最多跌 25%。它用来减小回撤，不会多赚。</p>
+              </details>
             </section>
             <section>
               <div class="title"><h2 id="minuteTitle">分钟走势</h2><span id="minuteStamp"></span></div>
@@ -134,7 +172,7 @@
           <div id="chipContext" class="hint"></div>
           <div id="nightChips" hidden><b></b><span></span></div>
           <div id="funds"></div>
-          <p class="note">一只即可提示方向，同时出现也不重复计数。SOXS 与指数方向相反。观察标的不代表买入、持仓或下单。</p>
+          <p class="note">一只即可提示方向，同时出现也不重复计数。SOXS 与指数方向相反。观察标的不代表买入、持仓或下单。SOXL 过去 36 次偏空信号之后，拿 SOXS 10 天平均亏 9%，同期随便哪天买平均亏 4%，别当作买入理由。</p>
           <details><summary>隔夜价怎么看</summary><p>SOXX、SMH 和自选股的隔夜价来自 Yahoo 显示的 BOATS 最新成交，定时采样，没有成交量。Yahoo 没有显示 SOXL、SOXS 的隔夜价时，按 SOXX 的隔夜涨跌乘 3 推算，只作参考，不是成交价，也不进入信号判断。你的券商里可能有它们的夜盘报价，以券商为准。</p><p>隔夜涨跌主要告诉你会从哪里开盘。2016 年 12 月到 2026 年 12 月的 2,529 个交易日里，SMH 开盘缺口和开盘后的涨跌几乎无关，相关系数 0.03。</p></details>
           <a class="krLink" href="#korea">辅助参考 · 韩国存储股 ↓</a>
           <details><summary>日线偏空条件</summary><p>1、3、6 个月至少一个区间跌幅达 30%，EMA9 &lt; EMA21 &lt; EMA50。距近 21 日最低收盘 3–7 个交易日，反弹触及下行的 EMA9 或 EMA21 的 99.5%，收阴且收回该线下方。沿用回踩的量价门槛。收盘前均为暂估。</p></details>
@@ -162,6 +200,7 @@
         <input id="search" type="search" placeholder="搜索代码" aria-label="搜索股票代码" maxlength="12" autocomplete="off">
       </div>
       <button id="themeReset" hidden></button>
+      <p id="shortNote" class="warn" hidden>「反弹失败」只供观察，别照它做空。十年日线里，出现后 5 个交易日平均反而涨 0.2%。带止损的做空模拟，2024 到 2026 每年都亏。</p>
       <div class="tableWrap">
         <table>
           <thead><tr><th>股票</th><th id="resultLabel">日线形态</th><th>常规价</th><th>涨跌幅</th><th id="outerPrice">盘外价</th><th id="outerGap">盘外涨跌</th><th>最大涨幅¹</th><th>距高点</th><th>最低涨幅¹</th><th>距低点</th><th>EMA9</th><th>EMA21</th><th>距 EMA21</th><th>常规 · 美东</th><th>自选</th></tr></thead>
@@ -207,6 +246,41 @@
     </section>
     <footer><span>Yahoo Finance · 美元 · 时段以美东为准 · 行情可能延迟 · 仅供参考</span><span id="sync"></span></footer>
   </main>
+  <dialog id="account">
+    <form id="accountForm">
+      <h2 id="accountTitle">更新净值和持仓</h2>
+      <p id="accountWarning" class="warn" hidden>现在这一轮会结束，起点、暂停线和 63 天都重新计算，不能撤销。</p>
+      <div class="fields">
+        <label>账户净值（美元）<input id="equity" type="number" min="1" step="any" inputmode="decimal" required></label>
+        <label>本轮起点<input id="startEquity" type="number" min="1" step="any" inputmode="decimal"></label>
+        <label>总倍数上限<input id="leverage" type="number" min="1" max="2" step="any" inputmode="decimal" required></label>
+      </div>
+      <p>净值填 IBKR 现在的 Net Liquidation Value。股数和买入价填实际成交。净值、股数和价格只存在这台电脑，只有代码会用来查行情。</p>
+      <fieldset><legend>持仓 1</legend><div class="fields">
+        <label>类型<select name="multiple"><option value="1">正股</option><option value="2">2 倍 ETF</option><option value="3">3 倍 ETF</option></select></label>
+        <label>代码<input name="symbol" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+        <label hidden>正股代码<input name="stock" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="指数 ETF 留空"></label>
+        <label>股数<input name="shares" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label>买入价<input name="entry" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label><span class="stopLabel">止损价</span><input name="stop" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label>买入日期（美东）<input name="day" type="date"></label>
+      </div></fieldset>
+      <fieldset><legend>持仓 2</legend><div class="fields">
+        <label>类型<select name="multiple"><option value="1">正股</option><option value="2">2 倍 ETF</option><option value="3">3 倍 ETF</option></select></label>
+        <label>代码<input name="symbol" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+        <label hidden>正股代码<input name="stock" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="指数 ETF 留空"></label>
+        <label>股数<input name="shares" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label>买入价<input name="entry" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label><span class="stopLabel">止损价</span><input name="stop" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label>买入日期（美东）<input name="day" type="date"></label>
+      </div></fieldset>
+      <p>止损价填信号日最低价，之后不用改。卖出后把那一行清空，再填卖出后的净值。</p>
+      <label class="tick"><input id="closedTrade" type="checkbox"> 上次更新之后，还有买入后已经卖掉的</label>
+      <label class="tick" hidden><input id="undoGoal" type="checkbox"> 其实没有翻倍，之前的净值填错了</label>
+      <p id="accountError" role="alert"></p>
+      <div class="actions"><button type="button" id="accountCancel">取消</button><button id="accountSave">保存</button></div>
+    </form>
+  </dialog>
   <dialog id="editor">
     <form id="form">
       <h2>编辑自选股</h2>

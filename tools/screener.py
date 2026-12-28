@@ -119,6 +119,24 @@ class Screener:
                         chips=setups.chip_context((self.latest or {}).get("funds", [])),
                         due=int(self.due), retry=int(self.started+180), warning=self.warning)
 
+    def strategy(self):
+        with self.lock:
+            return (self.latest or {}).get("strategy")
+
+    def behind(self, detail):
+        """Which long conditions the stock under a leveraged fund misses. The fund's own chart can mislead."""
+        fund = detail and detail.get("leveraged")
+        if not fund:
+            return None
+        code = fund["stock"]
+        with self.lock:
+            latest = self.latest or {}
+        row = next((r for r in latest.get("rows", []) if r["symbol"] == code), None)
+        if not row:
+            return dict(symbol=code)
+        return dict(symbol=code, day=latest["day"], provisional=latest["provisional"], signal=row["signal"],
+                    failed=[k for k in ("strong", "trend", "liquid", "touch", "rebound") if not row[k]])
+
     def focus(self, detail, clock, now):
         """Use the faster watch feed for current-day high/low, never for breadth."""
         with self.lock:

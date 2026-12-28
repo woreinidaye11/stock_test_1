@@ -211,6 +211,7 @@
       b.textContent = {hits:'回踩候选',short:'反弹失败',both:'多空信号',plan:'次日观察',look:'已回升',soon:'待回升',all:'全部'}[key] +
         (last ? ' '+all.filter(r=>matches(r,key)).length : '');
     });
+    $('shortNote').hidden = !['short','both'].includes(filter);
     $('results').replaceChildren();
     $('noMatch').hidden = !!rows.length;
     text('noMatch',last ? (term?'没有匹配的代码，请尝试“全部”。':'当前条件下没有匹配的股票。') : '等待首轮完整扫描…');

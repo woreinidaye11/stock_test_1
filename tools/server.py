@@ -18,6 +18,7 @@ from urllib.parse import urlsplit, parse_qs
 import market
 import korea
 import night_quotes
+import plan
 import screener
 import setups
 from journal import Journal
@@ -28,7 +29,7 @@ LOCAL = ROOT / ".kantu-local"
 HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
-VERSION = 9  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 10  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -156,6 +157,37 @@ class Watch:
                         chips=setups.chip_context(funds), funds=funds,
                         selected=selected, detail=market.with_readings(detail, now) if detail else None,
                         warning=self.warning)
+
+    def quote(self, symbol, clock, now):
+        """Latest price and daily bars of one symbol, for the plan."""
+        with self.lock:
+            row = self.rows.get(symbol)
+        if not row or not row.get("daily"):
+            return None
+        extra = market.current_extra(row, clock)
+        newer = extra and extra["asOf"] > row["asOf"]
+        # The last bar is final unless its own session is still running or its close is unconfirmed.
+        final = row["day"] != clock["day"] or (not clock["open"] and row["asOf"] >= clock["close"])
+        late = market.stale(row, clock, now) if clock["open"] else row["day"] < clock["day"] or not final
+        return dict(price=extra["price"] if newer else row["price"], regular=row["price"], day=row["day"],
+                    final=final, late=late, leveraged=row.get("leveraged", False),
+                    bars=[(b[0], b[3], b[4], b[6]) for b in row["daily"]])
+
+    def ensure(self, names):
+        """Read symbols that have no quote yet, before a plan that depends on them is saved."""
+        with self.lock:
+            missing = [n for n in dict.fromkeys(names) if n not in self.rows]
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for name, task in [(n, pool.submit(self.feed.read, n)) for n in missing]:
+                try:
+                    row = task.result()
+                except market.UnknownSymbol:
+                    raise ValueError(f"查不到 {name}，请检查代码") from None
+                except Exception as exc:     # offline or limited: save now, and follow it once quotes return
+                    logging.warning("%s: %s", name, exc)
+                    continue
+                with self.lock:
+                    self.rows.setdefault(name, row)
 
     def update(self):
         with self.lock:
@@ -291,7 +323,7 @@ class Handler(BaseHTTPRequestHandler):
             with updates.subscribe(symbol, show_korea) as cursor:
                 self.server.watch.connected()
                 # A reconnect should read the latest state, never replay stale quotes.
-                topics = ["board", "korea", "screen", "journal"]
+                topics = ["board", "korea", "screen", "journal", "plan"]
                 self.wfile.write(b"retry: 3000\n")
                 while True:
                     if not show_korea and "korea" in topics:
@@ -332,16 +364,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(report)
         if path == "/api/screen":
             return self.reply(self.server.screen.snapshot())
+        if path == "/api/plan":
+            now = time.time()
+            clock = market.market_clock(now)
+            return self.reply(self.server.plan.view(lambda s: self.server.watch.quote(s, clock, now),
+                                                    self.server.screen.strategy(), clock, now))
         if path == "/api/board":
             selected = parse_qs(route.query).get("symbol", [""])[0]
             result = self.server.watch.snapshot(selected)
             result["observation"] = self.server.screen.focus(result["detail"], result["clock"], result["now"])
+            result["behind"] = self.server.screen.behind(result["detail"])
             if getattr(self.server, "mobile_url", None):
                 result["mobile"] = self.server.mobile_url
             return self.reply(result)
         if path == "/":
             name = "live.html"
-        elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/stream.js", "/icon-192.png"):
+        elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/icon-192.png"):
             name = path[1:]
         elif path == "/practice/":
             name = "index.html"
@@ -364,6 +402,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply({}, status=413)
             if self.path == "/api/watchlist":
                 self.server.watch.edit(json.loads(self.rfile.read(size)))
+            elif self.path == "/api/plan":
+                self.save_plan(json.loads(self.rfile.read(size)))
             elif self.path == "/api/refresh":
                 self.server.watch.request()
             elif self.path == "/api/screen":
@@ -373,11 +413,32 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
             else:
                 return self.reply({}, status=404)
+        except plan.Conflict as exc:
+            return self.reply({"error": str(exc)}, status=409)
         except ValueError as exc:
             return self.reply({"error": str(exc)}, status=400)
         except OSError:
-            return self.reply({"error": "自选列表无法写入本机"}, status=500)
+            return self.reply({"error": "无法写入本机文件"}, status=500)
         self.reply({"ok": True})
+
+    def save_plan(self, payload):
+        """Positions are followed through the watchlist. A fund also needs the stock its rules look at."""
+        watch, now = self.server.watch, time.time()
+        clock = market.market_clock(now)
+        held = plan.positions(payload.get("positions", []) if isinstance(payload, dict) else None, plan.upcoming(clock))
+        watch.ensure([p["symbol"] for p in held])
+        for p in held:
+            plan.identify(p, watch.quote(p["symbol"], clock, now))
+        watch.ensure([p["stock"] for p in held])
+        needed = dict.fromkeys(s for p in held for s in (p["symbol"], p["stock"]))
+        new = [s for s in needed if s not in watch.names]
+        if len(watch.names)+len(new) > market.MAX_SYMBOLS:
+            raise ValueError(f"自选最多 {market.MAX_SYMBOLS} 只。请先移除 {len(watch.names)+len(new)-market.MAX_SYMBOLS} 只，"
+                             f"再记录 {'、'.join(new)}")
+        self.server.plan.update(payload, lambda s: watch.quote(s, clock, now), clock, now)
+        if new:
+            watch.edit([*watch.names, *new])
+        self.server.updates.publish("plan")
 
 
 def running(stop=False):
@@ -435,6 +496,7 @@ def main():
             server.korea = korea.KoreaFeed(server.updates)
             server.watch = Watch(LOCAL, market.Feed(), server.journal, server.updates)
             server.screen = screener.Screener(LOCAL/"screen.json", server.journal, server.updates)
+            server.plan = plan.Plan(LOCAL/"plan.json")
             config = LOCAL / "phone.json"
             if config.exists():
                 try:
@@ -444,6 +506,7 @@ def main():
                     private = stack.enter_context(ThreadingHTTPServer((HOST, PHONE_PORT), Handler))
                     private.phone, private.watch, private.screen = phone, server.watch, server.screen
                     private.journal = server.journal
+                    private.plan = server.plan
                     private.korea = server.korea
                     private.updates = server.updates
                     threading.Thread(target=private.serve_forever, daemon=True).start()

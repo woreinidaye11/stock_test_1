@@ -183,7 +183,7 @@ class StreamTests(unittest.TestCase):
         self.assertIn("no-store", response.getheader("Cache-Control"))
         self.assertTrue(response.readline().startswith(b"retry: "))
         initial = self.frame(response)
-        self.assertCountEqual(initial["topics"], ["board","korea","screen","journal"])
+        self.assertCountEqual(initial["topics"], ["board","korea","screen","journal","plan"])
         self.assertEqual(initial["korea"]["state"], "missing")
         self.httpd.updates.publish("progress")
         message = self.frame(response)
