@@ -10,6 +10,7 @@ import market
 import setups
 import strategy
 import today
+from universe import Universe
 from updates import Updates
 
 
@@ -26,15 +27,19 @@ def summarize(symbol, bars, stamp):
                 signal=signal["k"] if signal else None, ema=round(s[3][-1], 3),
                 strong=p["strong"], trend=p["trend"], liquid=p["liquid"],
                 touch=p["touch"], rebound=p["rebound"], ago=p["ago"],
-                gain=round(max(p["g"]), 2), gap=round(p["gap"], 2), **setups.metrics(s, i))
+                gain=round(max(p["g"]), 2), half=round(p["g"][2], 2), gap=round(p["gap"], 2), **setups.metrics(s, i))
 
 
 class Screener:
-    """Re-evaluate regular rules and report other sessions in separate columns."""
-    def __init__(self, path, journal=None, updates=None):
+    """Re-evaluate regular rules and report other sessions in separate columns.
+
+    Both lists are read: the fixed one behind the themes, and the quarterly one the round plan trades.
+    """
+    def __init__(self, path, journal=None, updates=None, universe=None):
         self.path = path
         self.journal = journal
         self.updates = updates or Updates()
+        self.universe = universe or Universe()
         self.lock = threading.Lock()
         self.wake = threading.Event()
         self.history = {}
@@ -46,6 +51,7 @@ class Screener:
             try:
                 self.latest = json.loads(path.read_bytes())
                 clock = market.market_clock(time.time())
+                self.latest["strategy"]["strongest"]        # results of an older version are not reused
                 if ("themes" in self.latest and not self.latest["strategy"]["incomplete"]
                         and clock["phase"] == self.latest.get("phase") == "closed"
                         and self.latest["day"] == clock["day"]):
@@ -113,9 +119,14 @@ class Screener:
             self.wake.set()
             return True
 
+    def stocks(self):
+        return sorted(self.universe.names.union(today.NAMES))
+
     def snapshot(self):
         with self.lock:
-            return dict(total=len(today.NAMES), scanTotal=len(today.NAMES)+len(setups.FUNDS),
+            stocks, chosen = len(self.stocks()), self.universe.data
+            return dict(total=stocks, scanTotal=stocks+len(setups.FUNDS),
+                        list=dict(quarter=chosen["quarter"], size=len(chosen["names"]), added=len(chosen["added"]), dropped=len(chosen["dropped"])),
                         busy=self.busy, progress=self.progress, latest=self.latest,
                         chips=setups.chip_context((self.latest or {}).get("funds", [])),
                         due=int(self.due), retry=int(self.started+180), warning=self.warning)
@@ -177,7 +188,9 @@ class Screener:
         clock = market.market_clock(self.started)
         day = clock["day"]
         rows, funds, missed = [], [], {}
-        universe = [*today.NAMES, *setups.FUNDS]
+        self.universe.refresh(day if clock["open"] else str(market.day_of(clock["nextOpen"])))
+        listed, stocks = self.universe.names, self.stocks()
+        universe = [*stocks, *setups.FUNDS]
         consecutive = 0
         # Only three concurrent downloads. Do not queue the whole list after a rate-limit response.
         with ThreadPoolExecutor(3) as pool:
@@ -199,7 +212,7 @@ class Screener:
                             raise market.FeedError("连续读取失败，暂停扫描") from exc
                 self.progress = i + len(chunk)
                 self.updates.publish("progress")
-        if len(rows) < .8 * len(today.NAMES):
+        if len(rows) < .8 * len(stocks):
             raise market.FeedError(f"仅 {len(rows)} 只有效，未达到 80% 覆盖率")
         rows.sort(key=lambda r: ({"look": 0, "soon": 1, None: 2}[r["signal"]], -r["gain"]))
         end = int(time.time())
@@ -208,9 +221,10 @@ class Screener:
             with self.lock:
                 self.due = end + 2
             return
-        observation = strategy.evaluate(rows, clock)
-        for fund in funds:
-            fund.pop("_recent", None)
+        chosen = [r for r in rows if r["symbol"] in listed]
+        observation = dict(strategy.evaluate(chosen, clock), strongest=strategy.strongest(chosen, clock))
+        for row in rows + funds:
+            row.pop("_recent", None)
         for row in rows + funds:
             confirmed = not clock["open"] and row["asOf"] >= clock["close"]
             row["confirmed"] = confirmed
@@ -221,7 +235,7 @@ class Screener:
                                     {day: row["side"]})
         result = dict(day=day, started=self.started, finished=end, rows=rows, phase=clock["phase"],
                       missing=missed, provisional=clock["open"], strategy=observation,
-                      funds=funds, themes=setups.ranking(rows))
+                      funds=funds, themes=setups.ranking([r for r in rows if r["symbol"] in today.NAMES]))
         with self.lock:
             self.latest = result
             self.due = clock["boundary"]+60

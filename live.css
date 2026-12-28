@@ -366,8 +366,18 @@ td button {color: var(--blue); padding: 3px 10px}
 #account fieldset {margin: 12px 0 0; padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: 9px}
 #account legend {padding: 0 6px; font-size: 13px; color: var(--soft)}
 #account label {margin: 0; font-size: 13px}
-#account select,#account input:not([type=checkbox]) {display: block; width: 100%; margin-top: 4px; padding: 7px 9px; font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 7px}
+#account select,#account input:not([type=checkbox],[type=radio]) {display: block; width: 100%; margin-top: 4px; padding: 7px 9px; font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 7px}
 #account .tick {display: flex; align-items: center; gap: 7px; margin-top: 10px}
+#account #ways {padding: 0; border: 0}
+#account #ways legend {padding: 0}
+#ways .tick {align-items: flex-start; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px}
+#ways .tick:has(:checked) {border-color: var(--blue); background: var(--accent)}
+#ways input {margin-top: 5px; accent-color: var(--blue)}
+#heldNow {margin-top: 14px}
+.odds {margin: 8px 0; font-size: 13px; border-collapse: collapse}
+.odds th,.odds td {padding: 5px 14px 5px 0; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line)}
+.odds th:first-child {text-align: left}
+.odds thead th {font-weight: 400; color: var(--soft)}
 #account form > p {margin-top: 10px}
 #account form > p.warn {color: var(--warn)}
 #accountError {color: var(--down); min-height: 22px}

@@ -2,7 +2,7 @@
 
 [中文说明](README.zh-CN.md)
 
-Follow a U.S. stock watchlist, compare bullish and bearish setups across 261 stocks plus SOXL and SOXS, and review subsequent price moves in a local signal journal. The original practice exercises also work as a static site.
+Follow a U.S. stock watchlist, compare bullish and bearish setups across some 300 stocks plus SOXL and SOXS, and review subsequent price moves in a local signal journal. The original practice exercises also work as a static site.
 
 ## Run the local dashboard
 
@@ -18,7 +18,7 @@ Keep the dashboard open to see updates without reloading. **推送已连接** me
 
 - **美股自选** checks the symbol selected in each connected tab about every 5 seconds. SOXL and SOXS share this priority while on the watchlist. Other watchlist quotes refresh about every 15 seconds. Overnight, the faster interval requires a quote from the current session within two minutes. With no connected pages, checks run about every 30 seconds during active sessions. The header shows current-session coverage and the latest valid US quote time. A previous close shown for reference never enters extended-session breadth.
 - Select a symbol to inspect daily, five-minute or one-minute charts, the pullback checks, RSI and an estimated VWAP. **编辑自选** accepts up to 20 symbols, including entries such as `NASDAQ:NVDA`.
-- **批量筛选** checks the original 261-symbol list every 15 minutes during the session and again after the close. It uses the [same rules as the daily job](tools/today.py). The table lists exclusions and keeps the previous result if coverage drops below 80%. Select **加入自选** to follow a candidate.
+- **批量筛选** checks the original 261 symbols and the automatic list of the round plan every 15 minutes during the session and again after the close. It uses the [same rules as the daily job](tools/today.py). The table lists exclusions and keeps the previous result if coverage drops below 80%. Select **加入自选** to follow a candidate.
 - **看图练习** opens the [practice page](http://127.0.0.1:8765/practice/). Export your records before switching between browser origins.
 
 The dashboard requests public [Yahoo Finance quotes](https://help.yahoo.com/kb/SLN2321.html) without an API key. Quotes can lag or be unavailable. Check the exchange timestamp, missing bars and cache warnings. Refresh intervals describe polling frequency. Session reminders use the computer's time zone, while quotes use New York time. The [NYSE calendar](https://www.nyse.com/trade/hours-calendars) is configured through 2029.
@@ -63,20 +63,26 @@ After caching the daily snapshot below, run `python tools/replay_signals.py` for
 
 **仓位压力测试** estimates the loss and subsequent recovery needed for an adverse move in a portfolio, one stock, or the benchmark of SOXL / SOXS. The 100% weight is a stress scenario. For the ETFs, enter an adverse **one-day index move**. The estimate uses [Direxion's daily targets](https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs), excludes taxes and fees and assumes unchanged FX and other holdings.
 
-**次日观察** is an additional filter on the 261-stock screen. It counts confirmed rebounds over the last three completed trading sessions, including separate dates for the same ticker. At least three occurrences qualify the final day's rebounds for observation. Only the following regular session can touch the signal high. The watchlist tracks qualifying names between scans. Extended quotes never trigger it. Expand the rules to review the latest completed session. Touching both levels does not reveal their order in daily data.
+**次日观察** is an additional filter on the automatic list described below. It counts confirmed rebounds over the last three completed trading sessions, including separate dates for the same ticker. At least three occurrences qualify the final day's rebounds for observation. Only the following regular session can touch the signal high. The watchlist tracks qualifying names between scans. Extended quotes never trigger it. Expand the rules to review the latest completed session. Touching both levels does not reveal their order in daily data.
 
 ### The current round
 
-**本轮计划**, above the watchlist, turns next-session observations into orders a person can place. Choose **开始第一轮** and enter the net liquidation value shown by the broker. Equity, share counts and prices stay in `.kantu-local/plan.json`, shared by the PC and phone. Only ticker symbols are used to request quotes. The dashboard still has no broker connection.
+**本轮计划**, above the watchlist, turns fixed rules into orders a person can place. Choose **开始第一轮**, pick one of two ways, and enter the net liquidation value shown by the broker. Equity, share counts and prices stay in `.kantu-local/plan.json`, shared by the PC and the phone. Only ticker symbols go to the data provider. The service still has no broker connection and places no orders.
 
-- A round lasts 63 sessions, about a quarter. Hold at most two positions and at most twice the account's equity, either by borrowing or by putting half the equity into each 2x fund on the stock.
-- After the close, the panel lists the trigger, limit, stop and share count for the next regular session. Nothing new appears during a session. It asks for no purchase when fewer than three rebounds appeared over three sessions.
-- Every listed order has to be answered before new ones appear: bought, not bought, or already sold again. That also holds after days without opening the page.
-- Sell at the stop, at the next open after a close under EMA10, or at the next open after the account closes at twice its starting value. A 2x fund follows the price of its stock.
-- Open nothing new while the closing equity is 10% or more below the start of the round. Stop altogether after four rounds with trades and no double, or 30% below the first round's start.
-- Recorded positions join the watchlist, a fund together with its stock. The panel says whether to hold or sell each one. Correct the equity from the broker after deposits, distributions or fees. Advice pauses when prices look rescaled by a split.
+A round lasts 63 sessions, about a quarter, with up to twice the equity invested and a double as the goal. Both ways pick from an automatic list: technology stocks that trade at least $50 million a day, chosen again every quarter by [tools/universe.py](tools/universe.py). The panel also names the 2x fund for each stock.
 
-Over ten years, 9.4% of starting days on our list doubled within a round and 20% lost 10% or more. On other stocks 3% to 5% doubled. The successes come from a few market episodes. The [research note in Chinese](docs/round-plan.md) covers results and limits. Run `python tools/sprint_study.py` to reproduce the part on our list offline. The other stocks need `--full DIR` with the data folder of the complete snapshot.
+| Way | What it does | Rounds that doubled | Lost 30% or more | Median |
+|---|---|---:|---:|---:|
+| 稳打 | Buys up to two strong stocks as they turn up after a dip, sells at their stops | 4% | 0% | 0% |
+| 冲刺 | Buys the four largest half-year gains and holds them for the round, no single stops | 16% | 36% | −17% |
+
+- **冲刺** buys at the open during the first five sessions of a round. After a close at a double, at −30%, or after 63 sessions, everything is sold at the next open.
+- **稳打** lists the trigger, limit, stop and share count after the close. It asks for no purchase when fewer than three rebounds appeared over three sessions. It sells at the stop, after a close below EMA10, or after a double, and pauses new purchases at −10%.
+- Every listed order has to be answered before new ones appear: bought, not bought, or already sold again. That also holds after days without opening the page. Nothing new appears during a session.
+- The plan gives up after four traded rounds without a double, or once 30% (稳打) or half (冲刺) of the first round's money is gone.
+- Recorded positions join the watchlist, a fund together with its stock. Correct the equity from the broker after deposits, distributions or fees. Advice pauses when prices look rescaled by a split.
+
+Doubles cluster in a few market episodes and mostly come from volatility, not from stock picking. The [research note in Chinese](docs/round-plan.md) covers results, costs, limits and how to reproduce them.
 
 For day trades, **实盘参考** suggests a trailing stop of one third of the average daily range. It trades more small losses for fewer large ones and does not raise the average. Single-stock leveraged funds show whether the underlying stock has a buy signal, and the daily panel shows the 200-day average. Run `python tools/holding_study.py --fetch` for the evidence.
 

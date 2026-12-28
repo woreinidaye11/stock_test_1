@@ -170,7 +170,9 @@
     $('plan').hidden = !strategy;
     if (!strategy) return;
     const {plan,review,incomplete} = strategy;
-    const count = Object.keys(plan.candidates).length;
+    const count = Object.keys(plan.candidates).length, list = data.list;
+    text('listNote', list?.quarter ? `只看自动名单：${list.quarter.replace('Q',' 年第 ')} 季度，${list.size} 只日均成交 5,000 万美元以上的科技股，每季度重选。` :
+      `自动名单还没取到，暂用原来的 ${list?.size ?? ''} 只。`);
     text('planCount', `三日回升 ${plan.count} 次 · ${count} 只观察`);
     const reason = plan.count < plan.minimum ? `未达到 ${plan.minimum} 次门槛` :
       count ? `观察 ${plan.target} 常规盘高点触及情况` : '最后一日没有已回升股票';

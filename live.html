@@ -49,19 +49,37 @@
       <div id="roundOrders"></div>
       <div class="roundActions"><button id="roundEdit">更新净值和持仓</button><button id="roundBegin">开始第一轮</button></div>
       <details><summary>怎么下单，规则是什么</summary>
-        <p><b>买入</b>　睡前按上面的数字挂止损限价买单（Stop Limit），有效期选当天（DAY）。同时附上一张止损卖单（Attach → Stop），有效期选 GTC，买到后自动生效。止损卖单不要选 Stop Limit，跳空时可能卖不掉。单子在收盘后定好，盘中不出新的。</p>
-        <p><b>两倍怎么来</b>　可以融资买正股，每只最多用一倍净值。也可以买正股的 2 倍 ETF，每只用一半净值，不借钱。用 ETF 时，买入和止损都看正股的价格，要在电脑版 TWS 里设条件单（Conditional → Price）。不会设就买正股。</p>
-        <p><b>卖出</b>　三种情况：正股碰到止损价；正股收盘低于 EMA10，次日开盘卖；账户按收盘算翻倍，次日开盘全部卖出。</p>
-        <p><b>次日开盘卖怎么挂</b>　睡前先撤掉那只股票的 GTC 止损单，再挂市价卖单，有效期选开盘成交（OPG），股数和持仓一致。止损单没撤的话，卖掉以后它还在，跌到止损价会再卖一次，变成做空。</p>
-        <p><b>每天醒来</b>　页面会逐笔问前一晚给过的单：买到了、没买到，还是买入后已经卖了。答完才会出新单，免得仓位超过两倍。</p>
-        <p><b>暂停和停手</b>　按收盘算亏 10% 或更多时不开新仓，回到线上再恢复。交易满 4 轮没翻倍，或比第一轮起点少 30%，就到此为止。没有交易的轮次不算。</p>
-        <p><b>下单前看 IBKR 预览</b>　隔夜保证金高于 50% 的股票借不到两倍。比如要 75%，「总倍数上限」就填 1.33（1 ÷ 0.75）。</p>
-        <p><b>止损挡不住跳空</b>　一只满仓的股票跳空跌 25%，账户就少约四分之一，两只一起跌就少一半。看板不知道财报日期，请自己查，别满仓过财报。</p>
+        <div data-way="strong">
+          <h3>冲刺</h3>
+          <p><b>买什么</b>　自动名单里半年涨幅最大的 4 只，每只四分之一。每轮只在头 5 个交易日买，之后不换也不加。</p>
+          <p><b>怎么买</b>　睡前挂市价买单，有效期选开盘成交（OPG）。买 2 倍 ETF 最省事，不借钱。没有合适的 ETF 才融资买正股。</p>
+          <p><b>什么时候卖</b>　只看账户，不看单只，也不挂止损单。收盘净值翻倍、亏 30%、或满 63 个交易日，下一个开盘全部卖出。</p>
+          <p><b>什么时候停手</b>　只剩第一轮起点的一半就停，通常是连输两轮。交易满 4 轮没翻倍也停。</p>
+          <p><b>亏 30% 不是上限</b>　收盘到线，第二天开盘才卖，跳空时会亏得更多。</p>
+        </div>
+        <div data-way="tight">
+          <h3>稳打</h3>
+          <p><b>买入</b>　睡前按上面的数字挂止损限价买单（Stop Limit），有效期选当天（DAY）。同时附上一张止损卖单（Attach → Stop），有效期选 GTC，买到后自动生效。止损卖单不要选 Stop Limit，跳空时可能卖不掉。</p>
+          <p><b>用 2 倍 ETF 时</b>　买入和止损都看正股的价格，要在电脑版 TWS 里设条件单（Conditional → Price）。不会设就融资买正股。</p>
+          <p><b>卖出</b>　三种情况：正股碰到止损价；正股收盘低于 EMA10，次日开盘卖；账户按收盘算翻倍，次日开盘全部卖出。</p>
+          <p><b>次日开盘卖怎么挂</b>　睡前先撤掉那只股票的 GTC 止损单，再挂市价卖单，有效期选开盘成交（OPG），股数和持仓一致。止损单没撤的话，卖掉以后它还在，跌到止损价会再卖一次，变成做空。</p>
+          <p><b>暂停和停手</b>　按收盘算亏 10% 或更多时不开新仓，回到线上再恢复。交易满 4 轮没翻倍，或比第一轮起点少 30%，就到此为止。</p>
+          <p><b>止损挡不住跳空</b>　一只满仓的股票跳空跌 25%，账户就少约四分之一，两只一起跌就少一半。看板不知道财报日期，请自己查，别满仓过财报。</p>
+        </div>
+        <h3>两种打法都一样</h3>
+        <p><b>股票从哪来</b>　自动名单：日均成交 5,000 万美元以上的科技股，每个季度重选一次，不靠人挑。</p>
+        <p><b>两倍怎么来</b>　用 2 倍 ETF，或者融资买正股。下单前看 IBKR 预览，隔夜保证金高于 50% 的股票借不到两倍。比如要 75%，「总倍数上限」就填 1.33（1 ÷ 0.75）。</p>
+        <p><b>每天醒来</b>　页面会逐笔问之前给过的单：买到了、没买到，还是买了又卖了。答完才会出新单，免得仓位超过两倍。盘中不出新单。没有交易的轮次不计数。</p>
       </details>
       <details><summary>回测结果：机会有多大，代价是什么</summary>
-        <p>2016 年 11 月到 2026 年 11 月，每个交易日都当作一次起点，每次跑 63 个交易日。用我们的 261 只名单，9.4% 的起点翻倍，14% 小赚，13% 小亏，20% 亏 10% 以上，43% 整轮没有交易。亏 10% 以上的轮次，中位数是 −14%，最差 −26%。</p>
-        <p>翻倍集中在很少几段行情。2024 年以前只有 3.0%，之后是 26.5%，但之后也有 35% 的起点亏 10% 以上。按自然季度算，39 个季度里 4 个翻倍（2020Q2、2024Q4、2025Q3、2026Q2），7 个亏 10% 以上，包括最近的 2026Q3。</p>
-        <p>名单是现在选的，回看过去会偏好看。换成名单以外的股票，只有 3% 到 5% 翻倍。更该按 3% 到 9% 来预期。不用杠杆时是 1.2%。</p>
+        <div class="tableWrap"><table class="odds"><thead><tr><th>一轮 63 个交易日</th><th>翻倍</th><th>2023 年前</th><th>2024 年后</th><th>亏 20% 以上</th><th>亏 30% 以上</th><th>最差</th></tr></thead><tbody>
+          <tr><th>冲刺</th><td>16%</td><td>10%</td><td>30%</td><td>48%</td><td>36%</td><td>−69%</td></tr>
+          <tr><th>稳打</th><td>4%</td><td>1%</td><td>11%</td><td>4%</td><td>0%</td><td>−27%</td></tr>
+        </tbody></table></div>
+        <p>2016 年 11 月到 2026 年 12 月，每个交易日都当作一次起点。名单按当时的成交额每季度重选，也补回了后来跌到 20 亿美元以下的科技股。已经退市的查不到，实际会比表里差一些。</p>
+        <p><b>冲刺</b>　排在中间的那一轮是亏 17%。翻倍挤在少数几段行情里，2022 年一次都没有。把选中股票的平均涨幅全部去掉，仍有 12% 的起点翻倍，所以机会主要来自波动，选股只加了一点。同一份名单里随机拿 4 只是 3%。</p>
+        <p><b>连着试一年</b>　冲刺有三分之一的起点出现过翻倍的一轮，也有 37% 先亏掉一半左右。</p>
+        <p><b>稳打</b>　43% 的轮次没有交易，26% 亏 10% 以上。这个页面以前写的 9.4%，用的是现在手选的名单，等于提前知道哪些股票会涨。</p>
       </details>
     </section>
     <div class="layout" id="watch">
@@ -184,9 +202,10 @@
       <div id="plan" hidden>
         <div class="title"><h2>次日观察</h2><span class="pill" id="planCount"></span></div>
         <p id="planSummary"></p>
+        <p id="listNote" class="hint"></p>
         <p class="warn" id="planWarning" hidden></p>
         <details><summary>观察规则与上次结果</summary>
-          <p>统计批量名单最近三个已收盘交易日的回升次数，同一股票不同日期分别计数。累计至少 3 次，只跟踪最后一天已回升的股票。仅下一个常规盘触及信号日高点才算触发。高低点均触及时，日线无法确定先后。盘外价格仅供参考，不会下单。</p>
+          <p>统计自动名单最近三个已收盘交易日的回升次数，同一股票不同日期分别计数。累计至少 3 次，只跟踪最后一天已回升的股票。仅下一个常规盘触及信号日高点才算触发。高低点均触及时，日线无法确定先后。盘外价格仅供参考，不会下单。</p>
           <p id="review"></p>
         </details>
       </div>
@@ -252,34 +271,32 @@
   <dialog id="account">
     <form id="accountForm">
       <h2 id="accountTitle">更新净值和持仓</h2>
-      <p id="accountWarning" class="warn" hidden>现在这一轮会结束，起点、暂停线和 63 天都重新计算，不能撤销。</p>
+      <p id="accountWarning" class="warn" hidden>现在这一轮会结束，起点、卖出线和 63 天都重新计算，不能撤销。</p>
+      <fieldset id="ways"><legend>打法</legend>
+        <label class="tick"><input type="radio" name="way" value="tight"><span><b>稳打</b>　强势股回踩后回升才买，最多 2 只，碰止损就卖。回测 4% 的起点一轮翻倍，26% 亏 10% 以上，很少亏到 20%。</span></label>
+        <label class="tick"><input type="radio" name="way" value="strong"><span><b>冲刺</b>　买最强的 4 只，拿满一轮，不设单只止损。回测 16% 的起点一轮翻倍，36% 亏 30% 以上，排在中间的那轮亏 17%。</span></label>
+      </fieldset>
       <div class="fields">
         <label>账户净值（美元）<input id="equity" type="number" min="1" step="any" inputmode="decimal" required></label>
         <label>本轮起点<input id="startEquity" type="number" min="1" step="any" inputmode="decimal"></label>
         <label>总倍数上限<input id="leverage" type="number" min="1" max="2" step="any" inputmode="decimal" required></label>
       </div>
       <p>净值填 IBKR 现在的 Net Liquidation Value。股数和买入价填实际成交。净值、股数和价格只存在这台电脑，只有代码会用来查行情。</p>
-      <fieldset><legend>持仓 1</legend><div class="fields">
-        <label>类型<select name="multiple"><option value="1">正股</option><option value="2">2 倍 ETF</option><option value="3">3 倍 ETF</option></select></label>
-        <label>代码<input name="symbol" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
-        <label hidden>正股代码<input name="stock" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="指数 ETF 填它自己"></label>
-        <label>股数<input name="shares" type="number" min="0" step="any" inputmode="decimal"></label>
-        <label>买入价<input name="entry" type="number" min="0" step="any" inputmode="decimal"></label>
-        <label><span class="stopLabel">止损价</span><input name="stop" type="number" min="0" step="any" inputmode="decimal"></label>
-        <label>买入日期（美东）<input name="day" type="date"></label>
-      </div></fieldset>
-      <fieldset><legend>持仓 2</legend><div class="fields">
-        <label>类型<select name="multiple"><option value="1">正股</option><option value="2">2 倍 ETF</option><option value="3">3 倍 ETF</option></select></label>
-        <label>代码<input name="symbol" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
-        <label hidden>正股代码<input name="stock" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="指数 ETF 填它自己"></label>
-        <label>股数<input name="shares" type="number" min="0" step="any" inputmode="decimal"></label>
-        <label>买入价<input name="entry" type="number" min="0" step="any" inputmode="decimal"></label>
-        <label><span class="stopLabel">止损价</span><input name="stop" type="number" min="0" step="any" inputmode="decimal"></label>
-        <label>买入日期（美东）<input name="day" type="date"></label>
-      </div></fieldset>
-      <p>止损价填信号日最低价，之后不要改。卖出后把那一行清空，再填卖出后的净值。</p>
+      <details id="heldNow"><summary>已有的持仓（没有就跳过）</summary><div id="holdings"></div></details>
+      <template id="holding">
+        <fieldset><legend></legend><div class="fields">
+          <label>类型<select name="multiple"><option value="1">正股</option><option value="2">2 倍 ETF</option><option value="3">3 倍 ETF</option></select></label>
+          <label>代码<input name="symbol" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+          <label hidden>正股代码<input name="stock" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="指数 ETF 填它自己"></label>
+          <label>股数<input name="shares" type="number" min="0" step="any" inputmode="decimal"></label>
+          <label>买入价<input name="entry" type="number" min="0" step="any" inputmode="decimal"></label>
+          <label><span class="stopLabel">止损价</span><input name="stop" type="number" min="0" step="any" inputmode="decimal"></label>
+          <label>买入日期（美东）<input name="day" type="date"></label>
+        </div></fieldset>
+      </template>
+      <p>卖出后把那一行清空，再填卖出后的净值。<span id="stopHint">止损价填信号日最低价，之后不要改。</span></p>
       <label class="tick"><input id="closedTrade" type="checkbox"> 上次更新之后，还有买入后已经卖掉的</label>
-      <label class="tick" hidden><input id="undoGoal" type="checkbox"> 其实没有翻倍，之前的净值填错了</label>
+      <label class="tick" hidden><input id="undoGoal" type="checkbox"> 其实没有到线，之前的净值填错了</label>
       <p id="accountError" role="alert"></p>
       <div class="actions"><button type="button" id="accountCancel">取消</button><button id="accountSave">保存</button></div>
     </form>

@@ -18,6 +18,7 @@ POLL = 30
 FAST_POLL = 15
 FOCUS_POLL = 5
 UTC = timezone.utc
+SYMBOL = re.compile(r"[A-Z]{1,6}(?:-[A-Z])?")
 
 
 def symbols(values):
@@ -29,7 +30,7 @@ def symbols(values):
             raise ValueError("代码格式不正确")
         name = re.sub(r"^(NASDAQ|NYSE|AMEX|NYSEARCA|BATS):", "", value.strip().upper())
         name = name.replace(".", "-")
-        if not re.fullmatch(r"[A-Z]{1,6}(?:-[A-Z])?", name):
+        if not SYMBOL.fullmatch(name):
             raise ValueError("请输入美股代码，例如 NVDA、BRK.B")
         if name not in result:
             result.append(name)
@@ -193,8 +194,11 @@ def minute_study(bars, start=None):
                 vwap=points[-1][-1], volume=volume)
 
 
+STOCKS = set(today.NAMES)       # tickers to look for in the names of funds. The quarterly list adds its own.
+
+
 def leveraged(meta):
-    """Multiple, direction and, for a single-stock fund, the stock in our list. None for ordinary shares.
+    """Multiple, direction and, for a single-stock fund, the stock if we know it. None for ordinary shares.
 
     Read from the full name. Yahoo cuts the short one, which can leave the first letter of a ticker.
     """
@@ -207,7 +211,7 @@ def leveraged(meta):
     if not multiple:
         return None
     # Short tickers are also ordinary letters, so they only count between the words that surround a ticker.
-    stock = next((w.upper() for before, w, after in zip(["", *words], words, [*words[1:], ""]) if w.upper() in today.NAMES
+    stock = next((w.upper() for before, w, after in zip(["", *words], words, [*words[1:], ""]) if w.upper() in STOCKS
                   and (len(w) > 2 or w.isupper() and before.lower() in ("long", "daily") and after.lower() in ("bull", "daily"))),
                  None) if found else None
     return dict(multiple=multiple, inverse=bool(re.search(r"\b(bear|short|inverse)\b|UltraShort", name, re.I)), stock=stock)

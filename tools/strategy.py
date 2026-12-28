@@ -67,6 +67,13 @@ def window(histories, signal_day, current_day, is_open):
                 minimum=MIN_REBOUNDS, candidates=candidates)
 
 
+def strongest(rows, clock, count=10):
+    """The largest gains over 126 sessions among stocks from $5 up. Only confirmed closes are ranked."""
+    ready = [r for r in rows if not clock["open"] and r["asOf"] >= clock["close"] and r["price"] >= 5]
+    return [dict(symbol=r["symbol"], close=r["price"], gain=round(r["half"]))
+            for r in sorted(ready, key=lambda r: (-r["half"], r["symbol"]))[:count]]
+
+
 def evaluate(rows, clock):
     """During regular hours only yesterday's signals are actionable.
 

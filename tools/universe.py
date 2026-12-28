@@ -1,0 +1,129 @@
+"""The stock list of the round plan. One fixed rule makes it anew for every quarter, so nobody picks names.
+
+The rule: technology stocks that trade at least $50 million a day, by the public data behind the daily bars.
+A quarter's list is made on the evening before its first session. A public symbol directory also names the
+2x funds on each stock, and the most traded one is kept. Everything is saved in .kantu-local/names.json.
+"""
+from collections import defaultdict
+import csv
+import io
+import json
+import logging
+from statistics import mean
+import time
+import urllib.request
+
+import market
+import today
+
+
+STOCKS = today.SOURCE + "_universe.csv"
+SYMBOLS = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
+SECTOR = "Technology"
+TURNOVER = 5e7      # dollars a day, averaged over 63 sessions
+FEWEST = 100        # a shorter list means that the file is damaged
+THIN = 1e6          # a fund that trades less than this is not suggested
+
+
+def quarter(day):
+    return f"{day[:4]}Q{(int(day[5:7])+2)//3}"
+
+
+def read(url):
+    if "://" not in url:
+        with open(url, encoding="utf-8-sig") as f:
+            return f.read()
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r:
+        return r.read(5_000_000).decode("utf-8-sig")
+
+
+def choose(text):
+    """The names that meet the rule, from the daily file of the larger US stocks."""
+    names = sorted(r["symbol"] for r in csv.DictReader(io.StringIO(text)) if r["sector"] == SECTOR
+                   and float(r["avg_dollar_volume_63d"] or 0) >= TURNOVER and market.SYMBOL.fullmatch(r["symbol"]))
+    if len(names) < FEWEST:
+        raise ValueError(f"only {len(names)} names")
+    return names
+
+
+def doubles(text, names):
+    """The 2x long funds on each stock, going by the full names in the symbol directory."""
+    funds = defaultdict(list)
+    for line in text.splitlines()[1:]:
+        x = line.split("|")
+        if len(x) > 7 and x[5] == "Y" and x[7] == "N":      # a fund, and not a test entry
+            fund = market.leveraged(dict(instrumentType="ETF", longName=x[2]))
+            if fund and fund["multiple"] == 2 and not fund["inverse"] and fund["stock"] in names:
+                funds[fund["stock"]].append(x[1])
+    return dict(funds)
+
+
+class Universe:
+    """The list in use and the suggested 2x fund for each stock. Without a path it stays on the fixed list."""
+    def __init__(self, path=None):
+        self.path = path
+        self.data = dict(quarter=None, made=None, names=list(today.NAMES), added=[], dropped=[], funds=None)
+        if path and path.exists():
+            try:
+                data = json.loads(path.read_bytes())
+                if len(data["names"]) < FEWEST or not all(map(market.SYMBOL.fullmatch, data["names"])) or data["quarter"][4] != "Q":
+                    raise ValueError("incomplete list")
+                dict(data["funds"] or {})
+                self.data = data
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                logging.exception("Could not read the stock list")
+        self.names = frozenset(self.data["names"])
+        market.STOCKS.update(self.names)
+
+    def save(self, data):
+        temp = self.path.with_suffix(".tmp")
+        temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        temp.replace(self.path)
+        self.data, self.names = data, frozenset(data["names"])
+        market.STOCKS.update(self.names)
+
+    def refresh(self, session):
+        """Make the list for the quarter of the coming session, once. After a failure the old one stays in use."""
+        now = quarter(session)
+        if not self.path or self.data["quarter"] == now:
+            return False
+        try:
+            names = choose(read(STOCKS))
+            old = set(self.data["names"])
+            self.save(dict(quarter=now, made=session, names=names, funds=None,
+                           added=sorted(set(names)-old), dropped=sorted(old-set(names))))
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            logging.warning("The stock list was not renewed: %s", exc)
+            return False
+        return True
+
+    def find_funds(self, pause=.5):
+        """Once per list: the most traded 2x fund on each stock. Some hundred slow requests, in the background."""
+        if not self.path or self.data["quarter"] is None or self.data["funds"] is not None:
+            return
+        data = self.data
+        best = {}
+        for stock, funds in doubles(read(SYMBOLS), self.names).items():
+            for fund in funds:
+                time.sleep(pause)
+                try:
+                    volume = mean(b[4]*b[5] for b in market.candles(market.fetch(fund, "1d", "1mo")))
+                except market.RateLimited:
+                    raise
+                except (market.FeedError, KeyError, ValueError):
+                    continue
+                if volume >= max(THIN, best.get(stock, ("", 0))[1]):
+                    best[stock] = fund, round(volume)
+        if self.data is data:
+            self.save(dict(data, funds={stock: fund for stock, (fund, _) in sorted(best.items())}))
+
+    def fund(self, stock):
+        return (self.data["funds"] or {}).get(stock)
+
+    def run(self):
+        while True:
+            try:
+                self.find_funds()
+            except Exception as exc:
+                logging.warning("2x funds not found yet: %s", exc)
+            time.sleep(1800)

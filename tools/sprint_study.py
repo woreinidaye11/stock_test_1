@@ -135,7 +135,7 @@ def describe(rows):
     ends = sorted(r[2] for r in rows)
     if not ends:
         return dict(rounds=0)
-    lost = [x for x in ends if x <= -sprint.PAUSE]
+    lost = [x for x in ends if x <= -sprint.WAYS["tight"].pause]
     return dict(rounds=len(ends), doubled=share(rows, lambda r: r[1]), idle=share(ends, lambda x: abs(x) < 1e-9),
                 down_10=share(ends, lambda x: x <= -.1), down_20=share(ends, lambda x: x <= -.2),
                 down_30=share(ends, lambda x: x <= -.3), median=round(statistics.median(ends), 4),

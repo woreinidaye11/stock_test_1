@@ -22,6 +22,7 @@ import plan
 import screener
 import setups
 from journal import Journal
+from universe import Universe
 from updates import Updates
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,7 +30,7 @@ LOCAL = ROOT / ".kantu-local"
 HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
-VERSION = 11  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 12  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -368,7 +369,8 @@ class Handler(BaseHTTPRequestHandler):
             now = time.time()
             clock = market.market_clock(now)
             return self.reply(self.server.plan.view(lambda s: self.server.watch.quote(s, clock, now),
-                                                    self.server.screen.outcome, self.server.screen.strategy(), clock, now))
+                                                    self.server.screen.outcome, self.server.screen.universe.fund,
+                                                    self.server.screen.strategy(), clock, now))
         if path == "/api/board":
             selected = parse_qs(route.query).get("symbol", [""])[0]
             result = self.server.watch.snapshot(selected)
@@ -428,7 +430,9 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(payload, dict) and payload.get("dismiss") is True:
             self.server.plan.dismiss(payload)
             return self.server.updates.publish("plan")
-        held = plan.positions(payload.get("positions", []) if isinstance(payload, dict) else None, clock["day"])
+        if not isinstance(payload, dict):
+            raise ValueError("格式不正确")
+        held = plan.positions(payload.get("positions", []), clock["day"], self.server.plan.way(payload))
         watch.ensure([p["symbol"] for p in held])
         for p in held:
             plan.identify(p, watch.quote(p["symbol"], clock, now))
@@ -498,7 +502,7 @@ def main():
             server.updates = Updates()
             server.korea = korea.KoreaFeed(server.updates)
             server.watch = Watch(LOCAL, market.Feed(), server.journal, server.updates)
-            server.screen = screener.Screener(LOCAL/"screen.json", server.journal, server.updates)
+            server.screen = screener.Screener(LOCAL/"screen.json", server.journal, server.updates, Universe(LOCAL/"names.json"))
             server.plan = plan.Plan(LOCAL/"plan.json")
             config = LOCAL / "phone.json"
             if config.exists():
@@ -520,6 +524,7 @@ def main():
             threading.Thread(target=server.watch.run, daemon=True).start()
             threading.Thread(target=server.watch.nights.run, args=(server.watch,), daemon=True).start()
             threading.Thread(target=server.screen.run, daemon=True).start()
+            threading.Thread(target=server.screen.universe.run, daemon=True).start()
             threading.Thread(target=server.korea.run, daemon=True).start()
             if args.open:
                 webbrowser.open(URL)
