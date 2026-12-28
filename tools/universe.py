@@ -10,6 +10,7 @@ import io
 import json
 import logging
 from statistics import mean
+import threading
 import time
 import urllib.request
 
@@ -23,6 +24,7 @@ SECTOR = "Technology"
 TURNOVER = 5e7      # dollars a day, averaged over 63 sessions
 FEWEST = 100        # a shorter list means that the file is damaged
 THIN = 1e6          # a fund that trades less than this is not suggested
+SCAN = 240          # seconds a scan of the whole list may take
 
 
 def quarter(day):
@@ -62,6 +64,7 @@ class Universe:
     """The list in use and the suggested 2x fund for each stock. Without a path it stays on the fixed list."""
     def __init__(self, path=None):
         self.path = path
+        self.made = threading.Event()
         self.data = dict(quarter=None, made=None, names=list(today.NAMES), added=[], dropped=[], funds=None)
         if path and path.exists():
             try:
@@ -95,6 +98,7 @@ class Universe:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             logging.warning("The stock list was not renewed: %s", exc)
             return False
+        self.made.set()
         return True
 
     def find_funds(self, pause=.5):
@@ -126,4 +130,6 @@ class Universe:
                 self.find_funds()
             except Exception as exc:
                 logging.warning("2x funds not found yet: %s", exc)
-            time.sleep(1800)
+            if self.made.wait(1800):
+                self.made.clear()
+                time.sleep(SCAN)        # a new list is made at the start of a scan, which asks the same source

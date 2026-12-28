@@ -277,7 +277,8 @@ class Plan:
                 if same and same["stop"] != p["stop"]:       # a moved stop only counts from the next session
                     p["since"] = str(today.after(date.fromisoformat(clock["day"])))
                 note(p, quote)
-            added = any((p["symbol"], p["day"]) not in before for p in held) or payload.get("closed") is True
+            added = any((p["symbol"], p["day"]) not in before for p in held)
+            closed = payload.get("closed") is True      # bought and sold again since the last save: part of the old round
             data = copy.deepcopy(old) if old else dict(rounds=1, revision=0, traded=False, ended=None, log=[],
                                                        orders=None, offered=None, open=[])
             if old:
@@ -292,19 +293,20 @@ class Plan:
                         old["start"], equity, 1, old["rounds"], old["first"], old["way"]) in ("goal", "quit")
                     data["log"] = [*old["log"], dict(began=old["began"], ended=clock["day"], start=old["start"], end=equity)][-20:]
                     # A finished series, or one that never traded, starts counting afresh.
-                    if over or (old["rounds"] == 1 and not old["traded"]):
+                    if over or (old["rounds"] == 1 and not (old["traded"] or closed)):
                         data["rounds"], old = 1, None
                     else:
-                        data["rounds"] += bool(old["traded"])
+                        data["rounds"] += bool(old["traded"] or closed)
                 if not old:
                     data["first"] = equity
                 data.update(start=equity, began=target, traded=False, ended=None, way=way)
+                closed = False
             elif payload.get("start") is not None:
                 data["start"] = number(payload["start"], "本轮起点", 1, 1e9)
                 if data["rounds"] == 1:
                     data["first"] = data["start"]
             data.update(equity=equity, leverage=leverage, positions=held, updated=int(now), since=clock["day"],
-                        traded=data["traded"] or added, revision=data["revision"]+1)
+                        traded=data["traded"] or added or closed, revision=data["revision"]+1)
             self.answer(data, payload.get("answered"))
             self.write(data)
 

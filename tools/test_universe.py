@@ -88,6 +88,20 @@ class UniverseTests(unittest.TestCase):
             self.assertEqual(market.fetch.call_count, 2)        # once per list
         self.assertEqual(universe.Universe(self.path).fund("MU"), "MULL")
 
+    def test_a_new_list_wakes_the_fund_search(self):
+        book = universe.Universe(self.path)
+        steps = []
+
+        def search():
+            steps.append(book.data["quarter"])
+            if len(steps) == 2:
+                raise SystemExit
+            with patch.object(universe, "read", return_value=listing()):
+                book.refresh("2026-12-28")
+        with patch.object(book, "find_funds", side_effect=search), patch("time.sleep") as pause, self.assertRaises(SystemExit):
+            book.run()
+        self.assertEqual((steps, pause.call_args.args), ([None, "2026Q4"], (universe.SCAN,)))
+
     def test_thin_funds_and_rate_limits(self):
         book, *_ = self.make(listing("MU,x,Technology,1,60000000\n"))
         with patch.object(universe, "read", return_value=FUNDS), patch.object(market, "fetch", side_effect=market.RateLimited("slow down")):

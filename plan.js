@@ -4,7 +4,7 @@
   let data, shown = '', request, timer, last = 0, begin = false, revision, answered = [], way = 'tight', saving = false;
   const money = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
   const states = {setup:'未开始', open:'可以开新仓', pause:'暂停开新仓', goal:'已翻倍 · 全部卖出', floor:'亏到线 · 全部卖出', over:'本轮到期', quit:'到此为止'};
-  const ways = {tight:'稳打', strong:'冲刺'};
+  const ways = {tight:'回踩', strong:'冲刺'};
   const kinds = {1:'正股', 2:'2 倍 ETF', 3:'3 倍 ETF'};
   const day = value => value.slice(5).replace('-','/');
   const percent = value => Math.round(100*value)+'%';
@@ -74,7 +74,7 @@
     return [say.join(''), cls];
   }
 
-  // The four purchases of 冲刺 fill at the open. The orders of 稳打 wait for their trigger.
+  // The four purchases of 冲刺 fill at the open. The orders of 回踩 wait for their trigger.
   function order(p, o) {
     const fund = o.fund.symbol ? `${o.fund.symbol}（2 倍 ETF）` : '2 倍 ETF', missing = o.fund.symbol ? '' : '没查到成交够大的';
     return valid(o.floor) ? [
@@ -255,6 +255,7 @@
     $('undoGoal').checked = false;
     $('undoGoal').parentElement.hidden = begin || !data.ended;
     $('ways').hidden = !begin;
+    $('soldHint').hidden = $('closedTrade').parentElement.hidden = data.state==='setup';
     for (const choice of document.querySelectorAll('[name=way]')) choice.checked = choice.value===(data.way || 'tight');
     boxes.forEach((box,i) => {
       const p = positions[i];

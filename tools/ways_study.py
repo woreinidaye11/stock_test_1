@@ -213,7 +213,32 @@ def tight(stocks, dates):
         hits.sort()
     breadth = {d: sum(len(signals.get(x, ())) for x in dates[max(0, i-strategy.WINDOW+1):i+1]) for i, d in enumerate(dates)}
     book = {n: s["bars"] for n, s in stocks.items()}, signals, breadth
-    return sprint_study.study(book, dates)
+    ends, years = [], []
+    for i in range(len(dates)-sprint.SESSIONS):
+        ends.append(sprint_study.attempt(book, dates[i:i+sprint.SESSIONS+1])[1])
+    for i in range(0, len(dates)-4*sprint.SESSIONS-1, 3):       # four rounds in a row with the same money
+        account = sprint_study.Account(book)
+        for first in range(i, i+4*sprint.SESSIONS, sprint.SESSIONS):
+            start = account.value
+            for d, t in zip(dates[first:], dates[first+1:first+1+sprint.SESSIONS]):
+                account.session(d, t, start)
+        years.append(account.value/sprint_study.MONEY-1)
+    return dict(sprint_study.study(book, dates), round_ends=spread(ends), year_ends=spread(years))
+
+
+def spread(ends):
+    """How often money was made or lost, whatever the size."""
+    ends = sorted(ends)
+    return dict(up=sprint_study.share(ends, lambda x: x > .001), down=sprint_study.share(ends, lambda x: x < -.001), mean=round(statistics.mean(ends), 4),
+                median=round(statistics.median(ends), 4), worst_tenth=round(ends[len(ends)//10], 4),
+                mean_without_best_5_percent=round(statistics.mean(ends[:len(ends)-len(ends)//20]), 4))
+
+
+def holding(folder, dates):
+    """The same starting days with QQQ and no borrowing, distributions included."""
+    close = {r[0]: r[6] for r in backtest.history(folder/"QQQ.csv")}
+    after = lambda n, step: [close[dates[i+n]]/close[dates[i]]-1 for i in range(0, len(dates)-n, step)]
+    return dict(round_ends=spread(after(sprint.SESSIONS, 1)), year_ends=spread(after(4*sprint.SESSIONS, 3)), best_round=round(max(after(sprint.SESSIONS, 1)), 4))
 
 
 def run(full, small=None):
@@ -229,7 +254,7 @@ def run(full, small=None):
     return dict(start=dates[0], end=dates[-1], stocks=len(stocks), unreadable=unreadable, list_sizes=sizes, strong=strong, strong_without_average_gain=flat,
                 four_at_random=dict(draws=len(drawn), doubled_median=round(statistics.median(chances), 4), doubled_range=[chances[0], chances[-1]],
                                     down_30_median=statistics.median(r["all"]["down_30"] for r in drawn)),
-                strong_for_a_year=year, strong_for_a_year_without_average_gain=flat_year, tight=steady)
+                strong_for_a_year=year, strong_for_a_year_without_average_gain=flat_year, tight=steady, qqq=holding(full, dates))
 
 
 if __name__ == "__main__":

@@ -436,6 +436,8 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(begin(11000), (3, 12000))            # bought and sold between two saves
         self.save(22500)
         self.assertEqual(begin(22500), (1, 22500))            # a double starts a new series
+        self.save(22000, begin=True, closed=True)             # the trade belongs to the round that ends
+        self.assertEqual((self.plan.data["rounds"], self.plan.data["first"], self.plan.data["traded"]), (2, 22500, False))
 
     def test_giving_up_says_why(self):
         self.save(10000)

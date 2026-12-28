@@ -58,7 +58,7 @@
           <p><b>亏 30% 不是上限</b>　收盘到线，第二天开盘才卖，跳空时会亏得更多。</p>
         </div>
         <div data-way="tight">
-          <h3>稳打</h3>
+          <h3>回踩</h3>
           <p><b>买入</b>　睡前按上面的数字挂止损限价买单（Stop Limit），有效期选当天（DAY）。同时附上一张止损卖单（Attach → Stop），有效期选 GTC，买到后自动生效。止损卖单不要选 Stop Limit，跳空时可能卖不掉。</p>
           <p><b>用 2 倍 ETF 时</b>　买入和止损都看正股的价格，要在电脑版 TWS 里设条件单（Conditional → Price）。不会设就融资买正股。</p>
           <p><b>卖出</b>　三种情况：正股碰到止损价；正股收盘低于 EMA10，次日开盘卖；账户按收盘算翻倍，次日开盘全部卖出。</p>
@@ -74,12 +74,13 @@
       <details><summary>回测结果：机会有多大，代价是什么</summary>
         <div class="tableWrap"><table class="odds"><thead><tr><th>一轮 63 个交易日</th><th>翻倍</th><th>2023 年前</th><th>2024 年后</th><th>亏 20% 以上</th><th>亏 30% 以上</th><th>最差</th></tr></thead><tbody>
           <tr><th>冲刺</th><td>16%</td><td>10%</td><td>30%</td><td>48%</td><td>36%</td><td>−69%</td></tr>
-          <tr><th>稳打</th><td>4%</td><td>1%</td><td>11%</td><td>4%</td><td>0%</td><td>−27%</td></tr>
+          <tr><th>回踩</th><td>4%</td><td>1%</td><td>11%</td><td>4%</td><td>0%</td><td>−27%</td></tr>
         </tbody></table></div>
         <p>2016 年 11 月到 2026 年 12 月，每个交易日都当作一次起点。名单按当时的成交额每季度重选，也补回了后来跌到 20 亿美元以下的科技股。已经退市的查不到，实际会比表里差一些。</p>
         <p><b>冲刺</b>　排在中间的那一轮是亏 17%。翻倍挤在少数几段行情里，2022 年一次都没有。把选中股票的平均涨幅全部去掉，仍有 12% 的起点翻倍，所以机会主要来自波动，选股只加了一点。同一份名单里随机拿 4 只是 3%。</p>
         <p><b>连着试一年</b>　冲刺有三分之一的起点出现过翻倍的一轮，也有 37% 先亏掉一半左右。</p>
-        <p><b>稳打</b>　43% 的轮次没有交易，26% 亏 10% 以上。这个页面以前写的 9.4%，用的是现在手选的名单，等于提前知道哪些股票会涨。</p>
+        <p><b>回踩不是稳赚</b>　每 100 轮里，18 轮赚钱，39 轮亏钱，43 轮没有交易。连做一年，37% 的起点赚钱，49% 亏钱。同一时期拿着 QQQ 不动，87% 的起点一年后赚钱，但一个季度翻不了倍。</p>
+        <p>这个页面以前写的 9.4%，用的是现在手选的名单，等于提前知道哪些股票会涨。</p>
       </details>
     </section>
     <div class="layout" id="watch">
@@ -273,7 +274,7 @@
       <h2 id="accountTitle">更新净值和持仓</h2>
       <p id="accountWarning" class="warn" hidden>现在这一轮会结束，起点、卖出线和 63 天都重新计算，不能撤销。</p>
       <fieldset id="ways"><legend>打法</legend>
-        <label class="tick"><input type="radio" name="way" value="tight"><span><b>稳打</b>　强势股回踩后回升才买，最多 2 只，碰止损就卖。回测 4% 的起点一轮翻倍，26% 亏 10% 以上，很少亏到 20%。</span></label>
+        <label class="tick"><input type="radio" name="way" value="tight"><span><b>回踩</b>　强势股跌一段、重新回升才买，最多 2 只，碰止损就卖。亏得少，但不是稳赚：回测 4% 的起点一轮翻倍，18% 赚钱，39% 亏钱，其余没有交易。</span></label>
         <label class="tick"><input type="radio" name="way" value="strong"><span><b>冲刺</b>　买最强的 4 只，拿满一轮，不设单只止损。回测 16% 的起点一轮翻倍，36% 亏 30% 以上，排在中间的那轮亏 17%。</span></label>
       </fieldset>
       <div class="fields">
@@ -294,7 +295,7 @@
           <label>买入日期（美东）<input name="day" type="date"></label>
         </div></fieldset>
       </template>
-      <p>卖出后把那一行清空，再填卖出后的净值。<span id="stopHint">止损价填信号日最低价，之后不要改。</span></p>
+      <p><span id="soldHint">卖出后把那一行清空，再填卖出后的净值。</span><span id="stopHint">止损价填信号日最低价，之后不要改。</span></p>
       <label class="tick"><input id="closedTrade" type="checkbox"> 上次更新之后，还有买入后已经卖掉的</label>
       <label class="tick" hidden><input id="undoGoal" type="checkbox"> 其实没有到线，之前的净值填错了</label>
       <p id="accountError" role="alert"></p>
