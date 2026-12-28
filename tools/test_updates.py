@@ -104,6 +104,44 @@ class UpdatesTests(unittest.TestCase):
             with watch.updates.subscribe("SOXL", korea=False):
                 self.assertEqual(watch.schedule(clock,now),{"SOXL":now+5,"SOXS":now+15})
 
+    def test_an_older_answer_is_no_failure(self):
+        now = 1798419600+14*3600
+        with tempfile.TemporaryDirectory() as root, patch("time.time", return_value=now):
+            watch = server.Watch(Path(root), Mock())
+            watch.names = ["SOXL"]
+            watch.rows["SOXL"] = dict(asOf=now-5, price=38)
+            watch.errors["SOXL"] = "offline"
+            watch.feed.read.return_value = dict(asOf=now-20, price=37)
+            watch.update()
+            self.assertEqual((watch.rows["SOXL"]["price"], watch.errors, watch.retry), (38, {}, {}))
+
+    def test_a_failing_symbol_does_not_delay_the_others(self):
+        now = 1798419600+14*3600
+        with tempfile.TemporaryDirectory() as root, self.assertLogs(level="WARNING"):
+            watch = server.Watch(Path(root), Mock())
+            watch.names = ["VRNS", "SOXL"]
+            bad = {"VRNS"}
+            def read(symbol):
+                if symbol in bad:
+                    raise market.FeedError("offline")
+                return dict(asOf=now)
+            watch.feed.read.side_effect = read
+            waits = []
+            for _ in range(7):
+                with patch("time.time", return_value=now):
+                    watch.update()
+                waits.append(watch.retry["VRNS"]-now)
+                now = watch.retry["VRNS"]
+            self.assertEqual(waits, [30, 60, 120, 240, 480, 900, 900])
+            bad.add("SOXL")
+            with patch("time.time", return_value=now):
+                watch.update()
+            self.assertEqual(watch.retry["SOXL"]-now, 30)
+            bad.clear()
+            with patch("time.time", return_value=now+900):
+                watch.update()
+            self.assertEqual((watch.errors, watch.retry, watch.failures), ({}, {}, {}))
+
     def test_overnight_rate_limit_reaches_watch_backoff(self):
         now = 1798419600
         feed = market.Feed()

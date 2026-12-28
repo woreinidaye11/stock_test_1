@@ -35,7 +35,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 22  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 23  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -66,7 +66,7 @@ class Watch:
         self.rows, self.errors = {}, {}
         self.busy = False
         self.due = self.started = self.saved = 0
-        self.failures = 0
+        self.failures = {}          # consecutive ones of each symbol, so that one does not hold up the others
         self.retry = {}
         self.last_poll = {}
         self.nights = night_quotes.NightQuotes(folder/"night.json")
@@ -232,11 +232,15 @@ class Watch:
                     with self.lock:
                         if symbol not in self.names:
                             continue
-                        if row["asOf"] < self.rows.get(symbol, {}).get("asOf", 0):
-                            raise market.FeedError("行情源返回了较旧的数据")
-                        self.rows[symbol] = row
+                        # Another server of the source may be a few seconds behind. Keep the newer quote and ask again as usual.
+                        # If only old answers come, the age of the quote shows it.
+                        if row["asOf"] >= self.rows.get(symbol, {}).get("asOf", 0):
+                            self.rows[symbol] = row
+                        else:
+                            row = self.rows[symbol]
                         self.errors.pop(symbol, None)
                         self.retry.pop(symbol, None)
+                        self.failures.pop(symbol, None)
                     self.updates.publish("board")
                     if self.journal:
                         self.journal.safely(self.journal.watch, row, int(time.time()))
@@ -246,12 +250,13 @@ class Watch:
                     with self.lock:
                         if symbol in self.names:
                             self.errors[symbol] = msg
-                            self.retry[symbol] = self.started + min(900, market.POLL * 2**self.failures)
+                            count = self.failures.get(symbol, 0)
+                            self.retry[symbol] = self.started + min(900, market.POLL * 2**count)
+                            self.failures[symbol] = min(6, count+1)
         now = time.time()
         clock = market.market_clock(now)
         with self.lock:
             self.busy = False
-            self.failures = min(6, self.failures+1) if self.errors else 0
             if not self.wake.is_set():
                 due = min(self.schedule(clock, now).values())
                 self.due = max(now+2, due)

@@ -7,6 +7,7 @@ import threading
 
 import market
 import plan as rounds
+import setups
 import sprint
 import strategy
 
@@ -52,12 +53,12 @@ def gate(day, observation, dips, account=None, warning=""):
 
 
 def aggregate(minutes, start, end):
-    """Aggregate an unbroken sequence of one-minute candles. Never include the forming five-minute bar."""
+    """Aggregate an unbroken sequence of one-minute candles, single lost minutes mended. Never include the forming bar."""
     bars = []
     n = (end-start)//60
     if n < 5 or n % 5:
         return bars
-    points = [m for m in minutes if start <= m[0] < end]
+    points = [m for m in setups.mend(minutes) if start <= m[0] < end]
     if len(points) != n or any(m[0] != start+60*i or m[5] <= 0 for i, m in enumerate(points)):
         return bars
     for i in range(0, n, 5):

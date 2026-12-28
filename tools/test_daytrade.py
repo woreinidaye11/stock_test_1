@@ -82,6 +82,15 @@ class SignalTests(unittest.TestCase):
         self.assertEqual(dt.aggregate([(*points[0][:5],0), *points[1:]], START, END), [])
         self.assertIsNone(dt.pick(DAY, FIRST, {"QQQ":candles()}))
 
+    def test_a_lost_minute_does_not_end_the_day(self):
+        points = minutes(candles())
+        whole = dt.aggregate(points, START, FIRST)
+        for i in (12, 13):
+            self.assertEqual(dt.aggregate([(*p[:5],0) if k==i else p for k,p in enumerate(points)], START, FIRST), whole)
+            self.assertEqual([b[5] for b in dt.aggregate(points[:i]+points[i+1:], START, FIRST)], [b[5] for b in whole])
+        self.assertEqual(dt.aggregate(points[:12]+points[14:], START, FIRST), [])
+        self.assertEqual(dt.aggregate([(*p[:5],0) if k==34 else p for k,p in enumerate(points)], START, END), [])
+
     def test_benchmark_and_volume(self):
         self.assertIsNone(dt.pick(DAY, END, {"SOXS":candles()}))
         self.assertEqual(dt.pick(DAY, END, {"QQQ":candles(True), "SOXS":candles(), "SOXL":candles()})["symbol"], "SOXS")

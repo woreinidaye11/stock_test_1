@@ -60,6 +60,29 @@ class AnalysisTests(unittest.TestCase):
         bars[1][0] -= 60
         self.assertEqual(setups.readings(bars, OPEN+1800)["1"]["reason"], "gap")
 
+    def test_a_minute_lost_by_the_source_is_estimated(self):
+        bars = window()
+        whole = setups.readings(bars, OPEN+1800)["1"]
+        for damage in ("volume", "minute"):
+            broken = [list(b) for b in bars]
+            if damage == "volume":
+                broken[12][5] = 0
+            else:
+                del broken[12]
+                broken.insert(0, [OPEN-60, 100, 101, 99, 100, 100])        # the window still has thirty minutes
+            result = setups.readings(broken, OPEN+1800)["1"]
+            self.assertEqual((result["side"], result["ratio"]), (whole["side"], whole["ratio"]))
+            self.assertTrue(any(s["width"] == 1 for s in setups.events(broken, OPEN, OPEN+1800)))
+        # The newest minutes may still be filled, the opening has no equal and a second lost minute is a real gap.
+        for i in (27, 28, 29, 0, 2):
+            broken = [list(b) for b in bars]
+            broken[i][5] = 0
+            self.assertEqual(setups.readings(broken, OPEN+1800)["1"]["reason"], "volume")
+        two = [b for i, b in enumerate(bars) if i not in (12, 13)]
+        self.assertEqual(setups.readings([[OPEN-120+i*60, 100, 101, 99, 100, 100] for i in range(2)]+two, OPEN+1800)["1"]["reason"], "gap")
+        silent = [[*b[:5], 0] for b in bars]
+        self.assertEqual(setups.mend(silent), silent)
+
     def test_shared_daily_side_and_trend(self):
         bars = daily_bars()
         row = screener.summarize("XYZ", bars, CLOSE)

@@ -17,6 +17,7 @@ from updates import Updates
 
 
 SHORT = "日线不足 131 根"       # a young stock, which no second try can change
+QUIET = "本场没有成交"          # halted or taken over: the source answers, but its last trade is from an earlier session
 
 
 def summarize(symbol, bars, stamp):
@@ -104,12 +105,14 @@ class Screener:
         stamp = meta.get("regularMarketTime")
         price = meta.get("regularMarketPrice")
         if not market.positive(stamp) or not market.positive(price) or str(market.day_of(stamp)) != day:
-            raise market.FeedError("报价日期不符")
+            # In the first quarter of an hour a quote of the last session is only late.
+            quiet = market.positive(stamp) and time.time() >= max(stamp, market.session(date.fromisoformat(day))[0])+900
+            raise market.FeedError(QUIET if quiet and str(market.day_of(stamp)) < day else "报价日期不符")
         bars = dict(saved or {})
         for t, *values in market.candles(doc):
-            date = str(market.day_of(t))
-            if date <= day:
-                bars[date] = (date, *values)
+            d = str(market.day_of(t))
+            if d <= day:
+                bars[d] = (d, *values)
         if day not in bars:
             raise market.FeedError("缺当日日线")
         _, o, h, l, _, v = bars[day]
@@ -309,7 +312,10 @@ class Screener:
             return
         chosen = [r for r in rows if r["symbol"] in listed]
         observation = dict(strategy.evaluate(chosen, clock), strongest=strategy.strongest(chosen, clock), read=end)
-        observation["incomplete"] += sum(n in listed and why != SHORT for n, why in missed.items())
+        # Nobody can buy a stock that does not trade, so it holds nothing up. Many at once mean that the source is behind.
+        quiet = [n for n, why in missed.items() if why == QUIET]
+        known = {SHORT, QUIET} if len(quiet) <= 3 else {SHORT}
+        observation["incomplete"] += sum(n in listed and why not in known for n, why in missed.items())
         for row in rows + funds:
             row.pop("_recent", None)
         for row in rows + funds:

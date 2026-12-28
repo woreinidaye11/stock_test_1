@@ -133,6 +133,11 @@ class MarketTests(unittest.TestCase):
         bars = market.intraday(doc,end)
         self.assertEqual(bars, [[start,2,2,2,2,0],[end-60,2,3,2,3,30]])
 
+    def test_a_session_without_trades_has_no_candles(self):
+        self.assertEqual(list(market.candles({"indicators":{"quote":[{}]}})), [])
+        with self.assertRaises(market.FeedError):
+            market.intraday({"indicators":{"quote":[{}]}}, at("2026-12-24","09:30"))
+
     def test_current_daily_bar_is_replaced_once(self):
         stamp = at("2026-12-24","16:01")
         q = dict(open=[10,11],high=[11,12],low=[9,10],close=[11,12],volume=[100,200])
@@ -175,6 +180,31 @@ class ServiceTests(unittest.TestCase):
             with self.assertRaises(market.FeedError):
                 self.screen.batch()
         self.assertEqual(self.screen.latest["day"], "previous")
+
+    @patch.object(today, "NAMES", [f"A{c}" for c in "ABCDEFGHIJKLMNOPQRST"])
+    def test_a_stock_that_stopped_trading_holds_nothing_up(self):
+        start, end = market.session(date(2026,12,28))
+        last = market.session(date(2026,12,24))[1]
+        self.screen.universe.names = set(today.NAMES)
+        self.screen.universe.refresh = Mock()
+        stopped = {"AA"}
+        def fetch(name, interval, period=None, extended=False):
+            stamp = last if name in stopped else self.now
+            return dict(meta=dict(regularMarketTime=stamp, regularMarketPrice=50.), timestamp=[], indicators=dict(quote=[{}]))
+        def daily(name, day, saved, read=screener.Screener.daily):
+            if name in stopped:
+                return read(self.screen, name, day, saved)
+            return {day: (day, 50., 51., 49., 50., 1_000_000)}, self.now
+        row = dict(price=50., change=0., five=0., turnoverRatio=1., signal=None, gain=0., half=0., adr=5., side=None)
+        self.screen.daily = daily
+        for self.now, names, expected in ((start+600, {"AA"}, (1, "报价日期不符")), (start+1200, {"AA"}, (0, screener.QUIET)),
+                                          (end+60, {"AA"}, (0, screener.QUIET)), (start+1200, {"AA","AB","AC","AD"}, (4, screener.QUIET))):
+            stopped = names
+            with patch.object(market, "fetch", fetch), patch("time.time", side_effect=lambda: self.now), patch("time.sleep"), \
+                    patch.object(screener, "summarize", lambda name, bars, stamp: dict(row, symbol=name, asOf=stamp, _recent={}, ema=50.)):
+                self.screen.scan()
+            found = self.screen.latest
+            self.assertEqual((found["strategy"]["incomplete"], found["missing"]["AA"]), expected)
 
     def test_local_server(self):
         with server.ThreadingHTTPServer((server.HOST,0),server.Handler) as httpd:

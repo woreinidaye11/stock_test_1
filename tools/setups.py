@@ -97,6 +97,30 @@ def ranking(rows):
     return sorted(result, key=lambda r: (-r["relative"], r["name"]))
 
 
+def mend(bars):
+    """The source now and then loses one minute, or only its volume, for many stocks at once. Estimate it from its neighbours.
+
+    Three traded minutes are needed on either side, so a candle still being filled, the opening auction and a
+    session without any volume stay as they are. For readings only, the archive keeps what was received.
+    """
+    rows = []
+    for b in bars:
+        if rows and b[0]-rows[-1][0] == 120:
+            p, q = rows[-1][4], b[1]
+            rows.append((b[0]-60, p, max(p, q), min(p, q), q, None))        # None: no such minute was received
+        rows.append(b)
+    out = []
+    for i, b in enumerate(rows):
+        if not b[5]:
+            before, after = ([x[5] for x in part if x[5]] for part in (rows[max(0, i-5):i], rows[i+1:i+6]))
+            if min(len(before), len(after)) >= 3:
+                b = (*b[:5], round(mean(before+after)))
+            elif b[5] is None:
+                continue
+        out.append(b)
+    return out
+
+
 def anchored(bars, column):
     """Anchor at the latest low (3) or high (2) within this closed window."""
     extreme = (min if column == 3 else max)(b[column] for b in bars)
@@ -146,7 +170,7 @@ def readings(minutes, through):
     for width in (1, 5):
         end = int(through)//(60*width)*(60*width)
         closed = [b for b in minutes if b[0] < end]
-        out[str(width)] = reversal(closed[-30:], width, end, paths=True)
+        out[str(width)] = reversal(mend(closed[-36:])[-30:], width, end, paths=True)
     return out
 
 
@@ -156,7 +180,7 @@ def events(bars, start, through):
         end = bars[i][0]+60
         if not start < end <= through:
             continue
-        window = bars[i-29:i+1]
+        window = mend(bars[max(0, i-35):i+1])[-30:]
         for width in (1, 5):
             if end % (60*width) == 0:
                 signal = reversal(window, width, end)

@@ -138,6 +138,8 @@ def positive(n):
 
 
 def candles(result):
+    if not result.get("timestamp"):         # no trade in the period, as in the first seconds of a session
+        return
     q = result["indicators"]["quote"][0]
     for t, o, h, l, c, v in zip(result["timestamp"], *(q[k] for k in ("open", "high", "low", "close", "volume"))):
         if all(positive(x) for x in (t, o, h, l, c)) and l <= h:
