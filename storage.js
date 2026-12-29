@@ -104,7 +104,7 @@ function init({days,series,levels,breadth}) {
       name.textContent=a;value.textContent=b;box.append(name,value);return box;
     }));
     const [low,high]=t.month, floor=t.sold[1][5];
-    label('context','收盘站上 '+usd(high)+'（12 月最高）才算转强。跌破 '+usd(low)+'（12 月最低）就当这轮反弹结束，再往下是 '+usd(floor)+'（'+(t.sold[1][4]==='11-25'?'11 月 25 日':'11 月')+'低点）。');
+    label('context','最近收盘在 21 日线（'+usd(t.ema[1])+'）'+(t.close<t.ema[1]?'下方':'上方')+'。收盘站上 '+usd(high)+'（12 月最高）才算转强。跌破 '+usd(low)+'（12 月最低）就当这轮反弹结束，再往下是 '+usd(floor)+'（'+(t.sold[1][4]==='11-25'?'11 月 25 日':'11 月')+'低点）。');
     label('band','按最近 20 天的波动幅度，三个交易日后大约六成机会落在 '+band(t.three)+'，到 1 月底落在 '+band(t.twentyTwo)+'。这只说明会晃多大，不说明往哪边走。');
     const shortDay=x=>x.split('-').map(Number).join('/');
     byId('sold').replaceChildren(...t.sold.map(([a,top,b,out,c,bottom],i)=>{
