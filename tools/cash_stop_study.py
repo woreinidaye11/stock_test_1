@@ -184,8 +184,8 @@ def report(sequence, extra=0):
         if start is not None and start+2<len(sequence):
             horizon = min(sum("2026-09-30"<s.day<="2026-12-31" for s in sequence),len(sequence)-start-2)
             mark, sale, elapsed = attempt(sequence,rule,start,horizon,fee=bounce_study.FEE+extra/2)
-            details["quarterExample"] = dict(close=sequence[start+elapsed].day, markUSD=round(7000*mark,2),
-                nextOpen=sequence[start+elapsed+1].day, exitUSD=round(7000*sale,2))
+            details["quarterExample"] = dict(close=sequence[start+elapsed].day, mark=round(mark,4),
+                nextOpen=sequence[start+elapsed+1].day, sale=round(sale,4))
         result["rules"][rule] = details
     return result
 

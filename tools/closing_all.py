@@ -191,9 +191,9 @@ def trade_summary(tapes, step, signal, long, inverse, cal):
         main = (tag=="all" and mode in ("pair","green-long","red-long","opposite","any-long")
                 or tag in ("high-aligned","added","2025+") and mode in ("green-long","pair"))
         stats = cv.stats(values,interval=main and step!=5)
-        dollars = [round(vw.small_account(legs,1.)*7000,6) for _,_,legs in values]
-        stats["accountUp2"] = sum(x>=140 for x in dollars)
-        stats["accountDown2"] = sum(x<=-140 for x in dollars)
+        account = [round(vw.small_account(legs,1.),9) for _,_,legs in values]
+        stats["accountUp2"] = sum(x>=.02 for x in account)
+        stats["accountDown2"] = sum(x<=-.02 for x in account)
         if main:
             returns = sorted((vw.payout(legs,.01,1),d) for d,_,legs in values)
             stats["worstDate"] = returns[0][1]

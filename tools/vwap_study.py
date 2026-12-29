@@ -141,7 +141,10 @@ def payout(legs, cent=.01, share=HOLD, fee=0):
     return value-1
 
 
-def small_account(legs, minimum, capital=7000.):
+EXAMPLE = 10_000.  # a round sum for the commission examples
+
+
+def small_account(legs, minimum, capital=EXAMPLE):
     """Whole shares at 25% of current equity, including one cent slippage and a commission minimum."""
     balance = capital
     for buy, sell in legs:

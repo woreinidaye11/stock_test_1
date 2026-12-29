@@ -184,8 +184,8 @@ def stats(rows, interval=False):
                grossWin=win(raw), grossMean=vw.percent(mean(raw)), win=win(base), netMean=vw.percent(mean(base)),
                median=vw.percent(median(base)), worst=vw.percent(min(base)),
                accountTotal=vw.percent(equity-1), accountDD=vw.percent(dd),
-               tierWin=win(tier), tierUSD=round(mean(tier)*7000,3),
-               fixedWin=win(fixed), fixedUSD=round(mean(fixed)*7000,3))
+               tierWin=win(tier), tierUSD=round(mean(tier)*vw.EXAMPLE,3),
+               fixedWin=win(fixed), fixedUSD=round(mean(fixed)*vw.EXAMPLE,3))
     if interval:
         out["mean95"] = block_interval([(x[0],r) for x,r in zip(rows,base)])
     return out
