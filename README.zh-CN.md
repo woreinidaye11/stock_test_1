@@ -231,7 +231,7 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 1. 仓库的 **Settings → Pages**，Branch 选 `main`，点 **Save**。
 2. 等一两分钟，打开 `https://你的用户名.github.io/仓库名/`。
 
-也可以下载仓库后双击 `index.html`。静态页面保留练习和收盘快照。练习页最上面的「短线形态」教两种测下来有优势的做法，「练一个季度」拿 63 天真实行情让你逐日决定，做完和规则比。需要自动刷新的自选和批量筛选时，请使用上面的本机服务。
+也可以下载仓库后双击 `index.html`。静态页面保留练习和收盘快照。练习页最上面的「短线形态」教两种测下来有优势的做法，「练一个季度」拿 63 天真实行情让你逐日决定，做完和规则比。「纳指夜盘」列出来回做的实测结果，并让你用最近两个月的真实纳指期货做一晚，涨跌都能做。需要自动刷新的自选和批量筛选时，请使用上面的本机服务。
 
 ## 装成 app
 
@@ -275,7 +275,8 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 | `outside.js` | 记录、GPT 和 Claude 的点评、设置 |
 | `pools.js` | 204 张练习图 |
 | `quarter.js`、`quarter-data.js` | 练习页的短线形态例子和「练一个季度」，用 2014 年以来的真实 SOXL |
-| `tools/practice_data.py` | 重新生成 `quarter-data.js` |
+| `night.js`、`night-data.js` | 练习页的「纳指和夜盘」，用最近两个月的真实五分钟线 |
+| `tools/practice_data.py` | 重新生成 `quarter-data.js`，加 `--night` 重新生成 `night-data.js` |
 | `today.json` | 最近一天的回踩图，自动更新 |
 | `tools/today.py` | 每天找回踩的程序 |
 | `sw.js`、`app.webmanifest`、`icon-*.png` | 让它能装成 app、没网也能用 |

@@ -3,6 +3,7 @@ from datetime import date, timedelta
 import json
 import unittest
 
+import market
 import practice_data
 import today
 
@@ -46,6 +47,42 @@ class DataTests(unittest.TestCase):
         fund = rows([100.]*140)
         with self.assertRaises(ValueError):
             practice_data.build(fund, fund[:-1])
+
+    def futures(self, day="2026-12-22", lost=()):
+        start = market.session(date.fromisoformat(day))[0]-practice_data.NIGHT*300
+        price, result = 28000., []
+        for i in range(practice_data.BARS+20):
+            close = price+(i % 5-2)*.75
+            if i not in lost:
+                result.append((start+300*i, price+.25, max(price+.25, close)+1, min(price+.25, close)-.5, close))
+            price = close
+        return result
+
+    def test_a_night_comes_back(self):
+        rows = self.futures()
+        night, = practice_data.nights(rows)
+        self.assertEqual((night["t"], night["p"], len(night["b"])), (rows[0][0], 4*28000+1, 4*practice_data.BARS))
+        last = night["p"]
+        for i, (_, o, h, l, c) in enumerate(rows[:practice_data.BARS]):
+            gap, body, over, under = night["b"][4*i:4*i+4]
+            opening, close = last+gap, last+gap+body
+            self.assertEqual([opening/4, (max(opening, close)+over)/4, (min(opening, close)-under)/4, close/4], [o, h, l, c])
+            last = close
+
+    def test_lost_bars_stand_still_and_short_nights_are_left_out(self):
+        night, = practice_data.nights(self.futures(lost={7, 8}))
+        self.assertEqual(night["b"][4*7:4*9], [0]*8)
+        self.assertEqual(practice_data.nights(self.futures(lost=set(range(20, 40)))), [])
+        self.assertEqual(practice_data.nights(self.futures(lost={0})), [])
+        self.assertEqual(practice_data.nights(self.futures("2026-12-24")), [])                  # closes at one o'clock
+
+    def test_the_nights_on_the_page(self):
+        text = practice_data.FUTURES.read_text(encoding="utf-8")
+        found = json.loads(text[text.index("=")+1:text.rindex(";")])
+        self.assertGreater(len(found), 20)
+        for night in found:
+            self.assertEqual(len(night["b"]), 4*practice_data.BARS)
+            self.assertGreaterEqual(min(night["b"][2::4]+night["b"][3::4]), 0)
 
     def test_the_file_on_the_page(self):
         text = practice_data.TARGET.read_text(encoding="utf-8")

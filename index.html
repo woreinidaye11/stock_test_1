@@ -73,13 +73,15 @@ input[type=password],select{font:inherit;color:inherit;background:var(--land);bo
 #ai .ask{padding-top:4px}#ai .two h3{font-size:20px;font-weight:900}#ai .two p{margin:0 0 10px}#ai .three button{margin-top:10px;font-weight:700}#ai [hidden]{display:none}.mod{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 10px}
 dialog{border:1.5px solid var(--ink);background:var(--land);color:var(--ink);width:min(34em,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px}dialog::backdrop{background:rgb(8 22 30/.62)}dialog h3{font-size:22px;font-weight:900;margin-bottom:8px}dialog ol{list-style:none;counter-reset:n;margin:0;padding:0}dialog li:not([hidden]){counter-increment:n;border-top:1px solid color-mix(in srgb,var(--ink) 22%,transparent);padding:12px 0 12px 2em;position:relative}dialog li::before{content:counter(n);position:absolute;left:0;top:14px;font-weight:900;font-size:20px;line-height:36px}dialog li label{display:block;font-weight:700;margin-bottom:6px}dialog img{display:block;max-width:100%;max-height:190px;margin-bottom:10px;border:1px solid var(--line)}dialog .note{margin:8px 0 0}dialog .act{padding-top:4px}dialog .hb{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .btn{display:inline-flex;align-items:center;min-height:44px;border:1.5px solid var(--ink);padding:6px 14px;color:inherit;text-decoration:none}
+.wrap{overflow-x:auto;margin:8px auto 16px}.tb{border-collapse:collapse;width:100%;max-width:760px;font-variant-numeric:tabular-nums}.tb th,.tb td{padding:7px 12px 7px 0;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-weight:400}.tb th:first-child{text-align:left;white-space:normal}.tb td{font-size:18px}.tb small{display:block;font-size:13px}.tb .yes small{color:var(--up);font-weight:700}
+#knact .buy:not(:disabled){background:var(--up);border-color:var(--up);color:light-dark(#fff,#06231b)}#knact .sell:not(:disabled){background:var(--dn);border-color:var(--dn);color:light-dark(#fff,#2b0b07)}@media(max-width:680px){.tb td{font-size:16px}.tb th,.tb td{padding-right:7px}.tb thead th{font-size:13px}}
 </style>
 </head>
 <body>
 <header class="band sea">
 <h1>看图五步</h1>
 <p class="lead"><span>先学怎么看图，再拿 204 张真实的图练手：在图上画，选做不做，写为什么。也能贴你自己的截图。</span></p>
-<div class="jump" id="jump" style="margin-bottom:0"><button data-v="shapes">短线形态</button><button data-v="quarter">练一个季度</button><button data-v="five">五步看一张图</button><button data-v="back">强势股回踩</button><button data-v="quiz">做练习</button><button data-v="mine">贴自己的截图</button><button data-v="ai">接上 GPT</button></div>
+<div class="jump" id="jump" style="margin-bottom:0"><button data-v="shapes">短线形态</button><button data-v="quarter">练一个季度</button><button data-v="night">纳指夜盘</button><button data-v="five">五步看一张图</button><button data-v="back">强势股回踩</button><button data-v="quiz">做练习</button><button data-v="mine">贴自己的截图</button><button data-v="ai">接上 GPT</button></div>
 </header>
 
 <section class="band" id="shapes">
@@ -120,7 +122,37 @@ dialog{border:1.5px solid var(--ink);background:var(--land);color:var(--ink);wid
 <div class="tally" id="kqtally"></div>
 </section>
 
-<section class="band" id="today">
+<section class="band" id="night">
+<h2>纳指和夜盘：来回做能赚吗</h2>
+<p class="txt"><span>夜盘是美股收盘以后的纳指期货，正好是阿德莱德的白天。价格一晚上来回走很多趟，图上看着全是机会。我把常见的来回做法放到 2015 到 2025 年的分钟线上，涨跌都做，每个来回扣 2 点成本。</span></p>
+<p class="note">大字是赚钱的比例，小字是 1 手微型合约（MNQ，1 点 2 美元）平均每笔赚多少，按现在的点位算。时间是阿德莱德夏令时。</p>
+<div class="wrap"><table class="tb"><thead><tr><th>五分钟图</th><th>亚洲时段<small>9:30–18:30</small></th><th>欧洲时段<small>18:30–1:00</small></th><th>美股时段<small>1:00–7:30</small></th></tr></thead><tbody>
+<tr><th>布林带上下轨来回</th><td>60%<small>−5 美元</small></td><td>62%<small>−3 美元</small></td><td>62%<small>−9 美元</small></td></tr>
+<tr><th>RSI 低买高卖</th><td>57%<small>−6 美元</small></td><td>61%<small>−1 美元</small></td><td>57%<small>−19 美元</small></td></tr>
+<tr><th>小赚就跑，大亏才认</th><td>66%<small>−9 美元</small></td><td>72%<small>−5 美元</small></td><td>75%<small>−10 美元</small></td></tr>
+<tr><th>区间高抛低吸</th><td>36%<small>−4 美元</small></td><td>37%<small>−3 美元</small></td><td>39%<small>−10 美元</small></td></tr>
+<tr><th>均线金叉死叉</th><td>29%<small>−1 美元</small></td><td>32%<small>−2 美元</small></td><td>34%<small>0 美元</small></td></tr>
+<tr><th>追突破</th><td>41%<small>−6 美元</small></td><td>40%<small>−9 美元</small></td><td class=yes>44%<small>+7 美元</small></td></tr>
+</tbody></table></div>
+<p class="txt"><span>连 15 分钟图和别的参数，一共试了 96 种，<strong>84 种是亏的，亚洲时段一种也不赚</strong>。胜率 75% 的照样亏：小赚很多次，一次大亏就还回去了。</span></p>
+<div class="three" style="margin-bottom:20px">
+<div><h3>看着容易，是因为这个</h3><p>美股时段一根五分钟线，平时就有 35 点，也就是 70 美元。好像抓住一根，一天就够了。难的是事先不知道哪一根、往哪边。</p></div>
+<div><h3>最近两个月确实好做</h3><p>欧洲时段，15 分钟 RSI 低于 30 买、高于 70 卖、回到 50 就走：15 次赚了 13 次，平均 +51 点。你看到别人赚钱，多半是真的。</p></div>
+<div><h3>但好日子认不出来</h3><p>同一个做法，十年 1,718 次，59% 赚，平均只有 +5 点。43 个季度里 24 个赚钱，中间亏掉过 5,900 美元。一段做得好，下一段并不会更好。</p></div>
+</div>
+<h3 style="font-size:24px;font-weight:900;margin-top:30px">自己做一晚</h3>
+<p class="txt"><span>最近两个月真实的纳指期货，日期先盖住，一根 K 线五分钟。涨跌都能做，随时能反手。1 手 MNQ，每个来回扣 2 点。电脑上也可以按键：↑ 做多，↓ 做空，空格平仓。</span></p>
+<div class="seg" id="knpart" role="group" aria-label="选时段"><button data-v="night">夜盘</button><button data-v="day">美股时段</button></div>
+<div class="read" id="knread" style="min-height:44px"></div>
+<svg id="knsvg" role="img" aria-label="纳指期货五分钟线，只画到现在"></svg>
+<div class="act" id="knact" style="margin:8px auto 10px"><button data-c="1" class="buy">做多</button><button data-c="-1" class="sell">做空</button><button data-c="0">平仓</button></div>
+<div class="pick"><button id="kngo">开始</button><button id="knstep">走一根</button><button id="knspeed">快一点</button><button id="knnew">换一晚</button></div>
+<div class="rev" id="knend" aria-live="polite" hidden></div>
+<div class="tally" id="kntally"></div>
+<p class="txt" style="margin-top:20px"><span>练满 100 笔，平均每笔还是正的，再考虑真钱。真钱先用最小的合约：E-nano 纳指（NNQ）1 点只有 0.2 美元，是 MNQ 的十分之一。涨跌都能做、十年站得住的纳指规则，看板上已经有一个，叫<a href="/#intraday">早盘顺势</a>，每天最多做一次。</span></p>
+</section>
+
+<section class="band" id="today" style="border-top:1px solid var(--line)">
 <h2 id="th">最近的回踩</h2>
 <p class="txt"><span id="tp">正在载入今天的图。</span></p>
 <div class="pick" id="ts" role="group" aria-label="选股票"></div>
@@ -823,5 +855,7 @@ new MutationObserver(all).observe(document.documentElement,{attributes:true,attr
 </script>
 <script src="quarter-data.js"></script>
 <script src="quarter.js"></script>
+<script src="night-data.js"></script>
+<script src="night.js"></script>
 </body>
 </html>
