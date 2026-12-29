@@ -8,6 +8,7 @@
   <link rel="icon" href="icon-192.png">
   <link rel="stylesheet" href="live.css">
   <script defer src="live.js"></script>
+  <script defer src="parallel.js"></script>
   <script defer src="opening.js"></script>
   <script defer src="double.js"></script>
   <script defer src="screen.js"></script>
@@ -39,6 +40,7 @@
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
       <a href="#double">翻倍单</a>
       <a href="#breakout">突破单</a>
+      <a href="#parallel">多周期 · v42</a>
       <a href="#intraday">早盘顺势</a>
       <a href="#bounce">急跌反弹</a>
       <a href="#turns">分钟反转</a>
@@ -193,6 +195,67 @@
         <p><b>要打折扣看</b>　SOXL 在 2010 到 2013 年成交少，开盘价不准，成绩偏高。往后每次按 +0.6% 到 +0.9% 估计更稳妥。最好的 20 次占了四成利润，别挑着做。</p>
         <p><b>最难熬的时候就是最近</b>　2026 年 8 月到 11 月，加上突破单的账户从高点跌了三到四成。赚得多一些，跌得也深一些。</p>
         <p><b>大盘平淡时优势很小</b>　2003 到 2006 年，用半导体和纳指 ETF 推算，这个做法不赚钱。</p>
+      </details>
+    </section>
+    <section id="parallel" aria-labelledby="pfTitle">
+      <div class="title">
+        <h2 id="pfTitle">多周期确认 <small class="hint">v42 · 与 v41 并行记录</small></h2>
+        <span id="pfState" class="pill" role="status">正在连接</span>
+      </div>
+      <div id="pfContent" hidden>
+        <div class="title"><span id="pfStamp" class="hint"></span><span class="hint">板块按领先 QQQ 的百分点排名</span></div>
+        <div id="pfSectors"></div>
+        <div class="pfLayout">
+          <div>
+            <div class="studyFilters">
+              <select id="pfPool" aria-label="多周期标的范围">
+                <option value="all">全部标的</option><option value="original">v41 突破</option>
+                <option value="watch">自选股</option><option value="CIBR">网络安全</option>
+                <option value="SOXX">半导体</option><option value="XBI">生物科技</option><option value="IGV">软件</option>
+              </select>
+              <select id="pfSort" aria-label="多周期排序">
+                <option value="first">突破优先</option><option value="long">多分从高到低</option>
+                <option value="short">空分从高到低</option><option value="ticker">代码顺序</option>
+              </select>
+              <span class="hint" id="pfCount"></span>
+            </div>
+            <div class="pfLine hint"><span>标的</span><span>日线</span><span>多分</span><span>空分</span><span>5 分钟</span></div>
+            <div id="pfList" aria-label="选择股票查看确认依据"></div>
+          </div>
+          <article id="pfDetail" aria-label="单只股票的多周期分析">
+            <div class="title"><h3 id="pfHeading"></h3><button id="pfChart" hidden>看 15 分钟图 ↓</button><span id="pfAsOf" class="hint"></span></div>
+            <p id="pfBase"></p>
+            <div id="pfFacts"></div>
+            <div id="pfSides"></div>
+          </article>
+        </div>
+        <p class="hint">分数代表条件吻合度，不能当作胜率。只记录模拟限价，不连接券商。多空均指该标的自身。</p>
+        <div class="title pfCompare"><h3>同一批突破，哪种入场更好？</h3><span id="pfMatched" class="hint"></span></div>
+        <div id="pfResults"></div>
+        <p id="pfScan" class="hint"></p>
+        <details id="pfHistory" open>
+          <summary>信号明细 · 美东时间</summary>
+          <div class="studyFilters">
+            <select id="pfFilter" aria-label="筛选信号记录">
+              <option value="pair">v41 与 v42 对照</option><option value="long">独立扫描 · 多</option>
+              <option value="short">独立扫描 · 空</option><option value="all">全部记录</option>
+            </select>
+            <span id="pfTotal" class="hint"></span>
+          </div>
+          <div id="pfRecords"></div>
+        </details>
+      </div>
+      <details class="pfHelp">
+        <summary>近期回放 · 20 次原突破，严格版没有成交</summary>
+        <p>2026 年 10 月 5 日至 12 月 24 日的 58 个交易日，SOXL 和 LABU 各有 10 次突破，次开退出的 20 笔中 8 笔盈利，平均 −1.06%。严格版全部放弃，18 次不符日线方向，其余两次板块逆向。零成交没有胜率，无法证明过滤有效。</p>
+        <p>另对当时看板覆盖的 25 只标的独立扫描，按回踩限价模拟成交、收盘前 5 分钟退出。多向 106 笔平均 −0.30%，空向 197 笔平均 −0.22%。按三根 5 分钟线涨跌估算量差，过滤后 299 笔均值仍约 −0.25%。历史回放单列，不进入上述统计。</p>
+      </details>
+      <details class="pfHelp">
+        <summary>评分、回踩区间与统计口径</summary>
+        <p>日线 25 分，前收和 EMA10 都在 EMA21 的同一侧。两根完整 15 分钟线的高低点各 10 分。5 分钟方向 10 分，成交量达到前五根均量 1.2 倍再加 10 分。VWAP 同向 10 分，板块相对 QQQ 同向至少 0.30 个百分点加 10 分，收过突破位 15 分。反向基金只对板块强弱取反。</p>
+        <p>最早 10:00 判断。日线、15 分钟结构与收线方向、5 分钟量价、VWAP 和突破都要通过。已映射板块缺行情或明显逆向时暂停。无对应板块最多 90 分。独立扫描以此前三根 5 分钟线的最高或最低为界，每只每天每方向最多记录一次。</p>
+        <p>对照只用 v41 两只基金和排名第一的热门股实际触发价。首次 5 分钟确认最早 09:45，失守触发价或 VWAP 就放弃。条件满足后留出 5 分钟，以突破位模拟限价，15 分钟有效，穿过至少 0.01 美元才算成交。区间两端是 VWAP 与模拟限价。真实交易可能排不到或只成交一部分。</p>
+        <p>统一在下一交易日开盘退出，按投入金额扣往返成本，SOXL 为 0.10%，其余 0.20%。未计借券费、分红、税费和拆并股影响。每次机会均值把放弃和到期未成交计为零。行情缺失、补录和未结算不进入已完成对照。统计覆盖全部本机记录，独立扫描单列，未套用账户可用资金。</p>
       </details>
     </section>
     <section id="intraday" hidden>
@@ -390,6 +453,7 @@
             <div class="options">
               <div class="tabs" role="group" aria-label="K 线周期">
                 <button data-mode="day" aria-pressed="true">日线</button>
+                <button data-mode="15" aria-pressed="false">15 分钟</button>
                 <button data-mode="5" aria-pressed="false">5 分钟</button>
                 <button data-mode="1" aria-pressed="false">1 分钟</button>
               </div>
@@ -417,6 +481,10 @@
               <div class="flowRow"><b>近 15 分钟</b><span class="flowTrack"><i id="flow15Bar"></i></span><b id="flow15"></b></div>
               <p class="hint" id="flow15Note"></p>
             </div>
+            <details><summary>订单流能用于日内交易吗？</summary>
+              <p>订单流能反映很短时间内的买卖压力。2012 年 6 月 21 日五只美股的 LOBSTER 逐笔样本里，跟随前 5 秒主动成交量差，等 1 秒进场，持有 5 秒。只看中间价有变的 5,920 段，方向猜对 56.4%。按买一卖一模拟成交，全部 9,870 次只有 2.74% 盈利，平均 −0.037%，还没扣佣金。</p>
+              <p>样本仅一天。当前免费数据没有逐笔盘口，分钟量差无法复现这项测试。<a href="#parallel">查看多周期对照</a></p>
+            </details>
             <details><summary>这个数字能证明有人在吸筹吗？</summary>
               <p>不能。每根 1 分钟线收高于开计为上涨量，收低于开计为下跌量。用两者之差除以全部成交量，平盘量也算在分母里。只读常规盘已结束的分钟，缺线或没有成交量就暂停对应窗口。</p>
               <p>要判断哪一方主动成交，需要逐笔成交方向或成交时的买卖报价。这个估算无法测量撤单、排队或真实的累计成交量差。SOXS 只显示它自己的量价，不能用作 SOXL 的买卖指令。</p>

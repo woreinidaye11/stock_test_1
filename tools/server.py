@@ -27,6 +27,7 @@ import korea
 import night_quotes
 import open_panel
 import order_flow
+import parallel
 import plan
 import screener
 import setups
@@ -42,7 +43,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 41  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 42  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "quarter.js", "quarter-data.js", "night.js", "night-data.js", "watching.js", "watching-data.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -67,6 +68,7 @@ class Watch:
         self.intraday = None
         self.archive = None
         self.openings = None
+        self.parallel = None
         self.updates = updates or Updates()
         self.lock = threading.RLock()
         self.wake = threading.Event()
@@ -428,6 +430,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(report)
         if path == "/api/screen":
             return self.reply(self.server.screen.snapshot())
+        if path == "/api/parallel":
+            observer = self.server.watch.parallel
+            return self.reply(observer.latest if observer else {})
         if path == "/api/plan":
             now = time.time()
             clock = market.market_clock(now)
@@ -437,6 +442,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/board":
             selected = parse_qs(route.query).get("symbol", [""])[0]
             result = self.server.watch.snapshot(selected)
+            if self.server.watch.parallel:
+                result["parallelAt"] = self.server.watch.parallel.latest["updated"]
             if self.server.watch.openings:
                 result["openings"] = self.server.watch.openings.view(result["clock"], result["now"])
             if self.server.watch.intraday:
@@ -463,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             name = "live.html"
         elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
-                      "/watching-results.json", "/fit-results.json", "/execution-results.json",
+                      "/parallel.js", "/watching-results.json", "/fit-results.json", "/execution-results.json",
                       "/storage.html", "/storage.js", "/storage-cycle.json"):
             name = path[1:]
         elif path == "/practice/":
@@ -615,6 +622,7 @@ def main():
             server.breakout = breakout.Breakout(LOCAL/"breakout.json", server.updates)
             server.double = double.Double(LOCAL/"double.json", server.updates)
             server.hot = hot.Hot(LOCAL/"hot.json", server.updates, lambda: list(server.watch.names))
+            server.watch.parallel = parallel.Observer(LOCAL/"parallel.sqlite3")
             try:
                 server.watch.archive = watch_bars.Archive(LOCAL/"watch-bars.sqlite3")
             except Exception:
@@ -652,6 +660,7 @@ def main():
             threading.Thread(target=server.breakout.run, daemon=True).start()
             threading.Thread(target=server.double.run, daemon=True).start()
             threading.Thread(target=server.hot.run, daemon=True).start()
+            threading.Thread(target=server.watch.parallel.run, args=(server,), daemon=True).start()
             if args.open:
                 webbrowser.open(URL)
             server.serve_forever()

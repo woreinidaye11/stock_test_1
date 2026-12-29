@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 import book_sample
+import flow_horizon as horizon
 import order_flow as flow
 import order_flow_study as study
 
@@ -11,6 +12,33 @@ def minutes(n=16):
 
 
 class OrderFlowTests(unittest.TestCase):
+    def test_quote_immediately_before_the_second(self):
+        updates = [(0.2,4,12,-1,(101,10,99,10)),(1.0,4,10,1,(104,12,102,7)),
+                   (8.5,1,5,-1,(106,10,104,10))]
+        signals,quotes = horizon.seconds(updates)
+        self.assertEqual(quotes[1][0],101)
+        self.assertEqual(quotes[2][0],104)
+        self.assertNotIn(7,quotes)
+        self.assertEqual((signals["delta"][0],signals["delta"][1]),(12,-10))
+
+    def test_spread_and_lag_can_erase_directional_gain(self):
+        quotes={6:(102,1,100,1),11:(103,1,101,1)}
+        marked,net = next(horizon.observations({4:10,5:-500},quotes,5))
+        self.assertGreater(marked,0)
+        self.assertLess(net,0)
+        self.assertAlmostEqual(net,101/102-1)
+        summary=horizon.results([(marked,net),(0,-.01)])
+        self.assertEqual(summary["hitIfMoved"],100)
+        self.assertEqual(summary["win"],0)
+        self.assertEqual(summary["moved"],1)
+        self.assertEqual(list(horizon.observations({4:10},quotes,5,latency=5)),[])
+
+    def test_price_resistance_uses_only_past_quotes(self):
+        quotes={6:(102,1,100,1),11:(102,1,100,1),12:(102,1,100,1),17:(98,1,96,1)}
+        self.assertEqual(list(horizon.observations({10:1},quotes,5,mode="confirm")),[])
+        marked,net=next(horizon.observations({10:1},quotes,5,mode="resist"))
+        self.assertGreater(min(marked,net),0)
+
     def test_only_complete_minutes_and_flat_denominator(self):
         bars = minutes()
         bars[12][4:] = [9,10]

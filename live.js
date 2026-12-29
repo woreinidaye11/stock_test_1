@@ -32,7 +32,7 @@ let streaming = false, queued = false, pushTimer;
 try {
   selected = localStorage.getItem('watch-symbol') || '';
   const saved = localStorage.getItem('watch-period');
-  if (['day','1','5'].includes(saved)) mode = saved;
+  if (['day','1','5','15'].includes(saved)) mode = saved;
 } catch {}
 function remember(key, value) {
   try { localStorage.setItem(key, value); } catch {}
@@ -187,7 +187,8 @@ function renderChart() {
   svg.innerHTML = body;
   function read(i) {
     const b = bars[i ?? n-1];
-    const date = daily ? b[0] : tag(b)+' 美东';
+    const partial = !daily && b[0]+Number(mode)*60>Math.min(current.asOf,Date.now()/1000);
+    const date = daily ? b[0] : tag(b)+' 美东'+(partial?' · 未收线':'');
     text('readout', `${date}　开 ${fmt(b[1])}　高 ${fmt(b[2])}　低 ${fmt(b[3])}　收 ${fmt(b[4])}　量 ${activeData(d).volume ? compact(b[5]) : '—'}`);
     $('legend').innerHTML = lines.map(([title,color],k) =>
       `<b class="${color}">${title} ${fmt(b[k+6])}</b>`).join('');
@@ -827,13 +828,14 @@ if (location.hash.length>1) {
   for (const kind of ['wheel','touchstart','keydown','pointerdown']) addEventListener(kind, () => clearTimeout(again), {once:true, passive:true});
 }
 
-function showChart(name) {
+function showChart(name, period='5') {
   if (!name || offline) return;
   selected=name;
   phaseChoice='regular';
-  mode='5';
+  mode=period;
   remember('watch-symbol',name);
   remember('watch-period',mode);
+  if (board?.selected===name) renderDetail();
   load();
   $('watch').scrollIntoView({block:'start'});
 }

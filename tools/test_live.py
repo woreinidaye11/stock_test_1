@@ -230,8 +230,11 @@ class ServiceTests(unittest.TestCase):
                 finally:
                     conn.close()
             try:
-                for route in ("/","/live.css","/live.js","/screen.js","/practice/","/practice/pools.js","/api/screen"):
+                for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/practice/","/practice/pools.js","/api/screen"):
                     self.assertEqual(request(route)[0],200)
+                self.watch.parallel = Mock(latest={"updated":42})
+                self.assertEqual(json.loads(request("/api/parallel")[1]),{"updated":42})
+                self.assertEqual(json.loads(request("/api/board")[1])["parallelAt"],42)
                 for route in ("/.git/config","/.kantu-local/cache.json","/practice/../tools/server.py"):
                     self.assertEqual(request(route)[0],404)
                 self.assertEqual(request("/api/board",headers={"Host":"other.example"})[0],403)
@@ -244,8 +247,10 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual(request("/api/board",headers=headers)[0],403)
                 headers["Tailscale-User-Login"] = "someone-else"
                 self.assertEqual(request("/api/board",headers=headers)[0],403)
+                self.assertEqual(request("/api/parallel",headers=headers)[0],403)
                 headers["Tailscale-User-Login"] = "owner"
                 self.assertEqual(request("/api/board",headers=headers)[0],200)
+                self.assertEqual(json.loads(request("/api/parallel",headers=headers)[1]),{"updated":42})
                 self.assertEqual(request("/api/watchlist",'["QQQ"]',headers)[0],200)
                 self.assertEqual(self.watch.names, ["QQQ"])
                 self.assertEqual(request("/api/stop","{}",headers)[0],403)
