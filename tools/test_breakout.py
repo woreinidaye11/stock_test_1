@@ -97,6 +97,8 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.calls, [("SOXL", "1m", "1d"), ("LABU", "1m", "1d")])
         view = rule.view(start+20)
         self.assertEqual([(r["state"], r["opening"], r["level"]) for r in view["rows"]], [("waiting", 40, 41.5), ("waiting", 201, 205.)])
+        self.assertEqual(view["rows"][0]["live"], dict(day=DAYS[2], time=start+60, price=40, average=40))
+        self.assertIsNone(rule.view(start+600)["rows"][0]["live"])          # an old price is not shown
         self.at(rule, start+41*60)
         row = rule.view(start+41*60)["rows"][0]
         self.assertEqual((row["state"], row["hit"], row["paid"]), ("hit", start+40*60, 41.5))

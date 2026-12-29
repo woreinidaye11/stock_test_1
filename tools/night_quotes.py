@@ -111,6 +111,15 @@ def sector(rows):
                 implied=dict(SOXL=round(3*a["change"], 3), SOXS=round(-3*a["change"], 3)))
 
 
+def estimate(rows, now):
+    """Where SOXL and SOXS stand, for which the source has no overnight trades: three times the move of SOXX, or of SMH when SOXX is older than ten minutes."""
+    for name in ("SOXX", "SMH"):
+        row = rows.get(name)
+        if row and 0 <= now-row["asOf"] <= 600:
+            return dict(by=name, asOf=row["asOf"], SOXL=round(3*row["change"], 3), SOXS=round(-3*row["change"], 3))
+    return None
+
+
 class NightQuotes:
     def __init__(self, path=None):
         self.path = path
@@ -197,7 +206,7 @@ class NightQuotes:
             prices = [p for _,p in points]
             detail = dict(rows[selected], points=points, high=max(prices), low=min(prices),
                           m5=movement(points, 5), m30=movement(points, 30))
-        return dict(rows=rows, detail=detail, sector=sector(rows), state=state)
+        return dict(rows=rows, detail=detail, sector=sector(rows), estimate=estimate(rows, now), state=state)
 
     def read(self, name, clock):
         if self.pause > time.time():

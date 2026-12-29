@@ -73,6 +73,7 @@ class Breakout:
         self.updates = updates or Updates()
         self.lock = threading.Lock()
         self.items, self.failed, self.warning = {f: {} for f in FUNDS}, False, ""
+        self.running = {}           # last price and average price of the day, while an order waits
         if path.exists():
             try:
                 saved = json.loads(path.read_bytes())
@@ -124,6 +125,10 @@ class Breakout:
             bars = [b for b in days.get(day, []) if start <= b[0] < close]
             if "level" not in item and bars and bars[0][0] < start+300:
                 item.update(opening=round(bars[0][1], 4), level=level(bars[0][1], item["step"]))
+            volume = sum(b[5] for b in bars)
+            if day == running and volume:
+                self.running[fund] = dict(day=day, time=bars[-1][0]+60, price=round(bars[-1][4], 4),
+                                          average=round(sum((b[2]+b[3]+b[4])/3*b[5] for b in bars)/volume, 4))
             if "level" in item and "hit" not in item:
                 found = reached(bars, item["level"])
                 if found:
@@ -183,7 +188,9 @@ class Breakout:
             state = ("loading" if not item else "none" if not item["step"] else "hit" if "hit" in item else
                      "before" if now < start else "opening" if "level" not in item else "waiting")
             held = next((x for x in items[fund].values() if sale(x) == day and "hit" in x), None)
-            rows.append(dict(item or dict(fund=fund), state=state, late=bool(item) and item["seen"] > start, held=held))
+            live = self.running.get(fund)
+            rows.append(dict(item or dict(fund=fund), state=state, late=bool(item) and item["seen"] > start, held=held,
+                             live=live if live and state == "waiting" and live["day"] == day and now-live["time"] <= 240 else None))
         past = [x for f in FUNDS for x in items[f].values() if "net" in x and x["seen"] < market.session(date.fromisoformat(x["day"]))[0]]
         account = 1.
         for x in past:

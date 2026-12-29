@@ -116,6 +116,15 @@ class SampleTests(unittest.TestCase):
         self.assertEqual(night.sector({**rows, "SMH": dict(row("SMH", 1), late=False)})["state"], "mixed")
         self.assertIsNone(night.sector({**rows, "SMH": dict(row("SMH", -2, 100), late=False)}))
 
+    def test_an_estimate_for_the_funds_without_overnight_trades(self):
+        rows = {"SOXX": dict(row("SOXX", 1.2, 300), late=True), "SMH": dict(row("SMH", 2), late=False)}
+        got = night.estimate(rows, NOW)
+        self.assertEqual((got["by"], got["SOXL"], got["SOXS"]), ("SOXX", 3.6, -3.6))
+        rows["SOXX"] = dict(row("SOXX", 1.2, 700), late=True)
+        self.assertEqual(night.estimate(rows, NOW)["by"], "SMH")
+        self.assertIsNone(night.estimate({"SOXX": rows["SOXX"]}, NOW))
+        self.assertIsNone(night.estimate({}, NOW))
+
     def test_polling_order_and_quiet_symbols(self):
         names = ["MU", "SOXL", "AMD"]
         self.assertEqual(self.quotes.due(names, {"AMD"}, NOW)[0], "AMD")

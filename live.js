@@ -212,12 +212,13 @@ function renderList() {
     button.setAttribute('aria-pressed',button.dataset.symbol===selected);
   }
   for (const row of board.quotes) {
-    const q = row.outer ? {...row,...row.outer,stale:row.outer.late} : row;
+    const guess = phase==='night' && !row.outer && !row.error && !offline ? board.night?.estimate?.[row.symbol] : undefined;     // the source has no overnight trades of SOXL and SOXS
+    const q = row.outer ? {...row,...row.outer,stale:row.outer.late} : valid(guess) ? {...row,price:row.price*(1+guess/100),change:guess} : row;
     const btn = document.createElement('button');
     btn.className = 'stock';
     btn.dataset.symbol = q.symbol;
     btn.setAttribute('aria-pressed', q.symbol === selected);
-    const hint = q.error ? (q.price ? '缓存' : '异常') : outside && !q.outer ? '常规价' : q.stale ? '滞后' :
+    const hint = q.error ? (q.price ? '缓存' : '异常') : valid(guess) ? '估算' : outside && !q.outer ? '常规价' : q.stale ? '滞后' :
       q.outer ? sessions[phase] :
       q.side==='short' ? (board.clock.open?'偏空暂估':'反弹失败') :
       q.signal ? (q.signal === 'look' ? '回踩符合' : '回踩待定') :
@@ -240,12 +241,12 @@ function renderList() {
     sparkline.className = direction(row.change);
     if (q.spark) sparkline.innerHTML = spark(q.spark);
     const value = document.createElement('span');
-    value.textContent = fmt(q.price);
+    value.textContent = (valid(guess) ? '≈ ' : '')+fmt(q.price);
     const change = document.createElement('span');
     change.textContent = pct(q.change);
     change.className = direction(q.change);
     btn.append(sym,sparkline,value,change);
-    btn.title = q.error || labels[q.symbol] || q.symbol;
+    btn.title = q.error || (valid(guess) ? `行情源没有 ${q.symbol} 的隔夜价，这是按 ${board.night.estimate.by} 涨跌的 3 倍推算的，不是成交价` : '') || labels[q.symbol] || q.symbol;
     list.append(btn);
     if (q.symbol === focus) btn.focus({preventScroll:true});
   }
@@ -298,7 +299,7 @@ function renderSessions(d) {
   }
   if (!phaseData(d,'night')) notes.push(current!=='night' ? '隔夜报价在美东 20:00–04:00 更新。' :
     ({paused:'隔夜报价源限流，十分钟后自动重试。', failed:'隔夜报价读取失败，一分钟后重试。', waiting:'正在读取隔夜报价…'})[board.night?.state] ||
-    '行情源没有这只的隔夜成交价。'+(labels[d.symbol] ? '「半导体方向」里有按 SOXX 推算的参考价。' : ''));
+    '行情源没有这只的隔夜成交价。'+(valid(board.night?.estimate?.[d.symbol]) ? `按 ${board.night.estimate.by} 涨跌的 3 倍推算，现在约 ${fmt(d.price*(1+board.night.estimate[d.symbol]/100))}（${pct(board.night.estimate[d.symbol])}），不是成交价，下单看 IBKR 的报价。` : labels[d.symbol] ? '等 SOXX 有新成交后按它推算。' : ''));
   if (d.extraError) notes.push(d.extraError);
   $('sessionNote').hidden = !notes.length;
   text('sessionNote',notes.join(' '));
@@ -550,7 +551,7 @@ function renderBreakout() {
   const orders = b.rows.filter(r=>r.step), room = b.busy?.round ? 0 : Math.floor((1-(b.busy?.funds?.length || 0)/divisor)/b.share+1e-9);
   const prices = Object.fromEntries(orders.map(r=>{
     const q = board.quotes.find(q=>q.symbol===r.fund);
-    return [r.fund, b.open && q && !q.error && !q.stale ? q.price : null];
+    return [r.fund, b.open && q && !q.error && !q.stale ? q.price : r.live?.price ?? null];
   }));
   const key = JSON.stringify([{...b,now:0}, money, prices, old, room, divisor]);
   if (key===breakDrawn) return;

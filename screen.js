@@ -210,7 +210,7 @@
         if (fits) room -= b.share;
         if (!fits) say.push('有突破单，但闲钱不够，这场不挂。');
         else if (x.state==='hit') todo(3,'已触发',`突破单在 ${fmt(x.paid)} 触发，买到的在${later}卖。`);
-        else if (valid(x.level)) todo(2,'挂单',`突破单触发价 ${fmt(x.level)}，用 ${amount(b.share, x.level)}。没碰到就不买。`);
+        else if (valid(x.level)) todo(2,'挂单',`突破单触发价 ${fmt(x.level)}，用 ${amount(b.share, x.level)}。没碰到就不买。`+(x.live ? `现价 ${fmt(x.live.price)}，在当天均价 ${fmt(x.live.average)} ${x.live.price>=x.live.average ? '上方' : '下方'}，离触发价还差 ${(100*(x.level/x.live.price-1)).toFixed(1)}%。` : ''));
         else todo(2,'挂单',`突破单：${b.open ? '等开盘价出来' : opening+'后'}，在开盘价加 ${fmt(x.step)} 挂买入止损单，用 ${amount(b.share)}。`);
       } else if (x?.state==='loading') say.push('等收盘价。');
       if (fund==='TQQQ' && t && rank>4) {
