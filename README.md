@@ -172,7 +172,7 @@ The interface is in Simplified Chinese. The built-in exercises run in your brows
 
 ## What you can practice
 
-**短线形态** shows the two short-term setups that held up in the replays, each with a real winning and a losing trade. **练一个季度** then deals 63 consecutive SOXL sessions with the year hidden. You decide after every close, see at once what the rule would have done, and compare your quarter with the rule at the end. **纳指夜盘** lists how the usual ways of trading Nasdaq futures up and down tested, then lets you trade a recent night of real five-minute bars, long or short, with costs.
+**练盯盘** plays the first two hours of a real SOXL session. You decide whether and in which minute to buy, everything is sold at the next opening, and the answer shows how that kind of moment paid in the past. See [docs/watching.md](docs/watching.md) (in Chinese). **短线形态** shows the two short-term setups that held up in the replays, each with a real winning and a losing trade. **练一个季度** then deals 63 consecutive SOXL sessions with the year hidden. You decide after every close, see at once what the rule would have done, and compare your quarter with the rule at the end. **纳指夜盘** lists how the usual ways of trading Nasdaq futures up and down tested, then lets you trade a recent night of real five-minute bars, long or short, with costs.
 
 Start with **五步看一张图** for a guided tour of relative strength, volatility, sharp price moves, key levels, and the win rate needed to break even.
 

@@ -64,6 +64,22 @@ def trades(rows, cost, part=breakout.PART, fell=True, times=1, first=SINCE, last
     return result
 
 
+def signs(rows, cost, last="9999"):
+    """The trades after a lower close, sorted by what is known at the opening: lower closes in a row, and an opening 3% under the last close."""
+    falls, count = {}, 0
+    for before, a in zip(rows, rows[1:]):
+        count = count+1 if a[4] < before[4] else 0
+        falls[a[0]] = count
+    position, found = {r[0]: i for i, r in enumerate(rows)}, {}
+    for trade in trades(rows, cost, last=last):
+        i = position[trade[0]]
+        many, low = falls[rows[i-1][0]] >= 2, rows[i][1] <= .97*rows[i-1][4]
+        for name, true in (("two lower closes or more", many), ("one lower close", not many), ("opens 3% lower", low), ("does not", not low), ("both", many and low), ("neither", not many and not low)):
+            if true:
+                found.setdefault(name, []).append(trade)
+    return found
+
+
 def describe(results):
     values = [x for *_, x in results]
     if len(values) < 30:
@@ -96,6 +112,8 @@ def run(folder, last="9999"):
         print("  since 2018:", text(trades(rows, breakout.cost(fund), first="2018-01-01")), "| since 2024:", text(trades(rows, breakout.cost(fund), first="2024-01-01")))
         print("  other parts of the range:", " | ".join(f"{p}: "+text(trades(rows, breakout.cost(fund), part=p)) for p in (.3, .4, .6, .7, .8, 1.)))
         print("  bought at the opening after every lower close:", text(trades(rows, breakout.cost(fund), part=0)))
+        for name, group in signs(rows, breakout.cost(fund), last).items():
+            print(f"  {name}:", text(group))
         print("  costs of 0.4%:", text(trades(rows, .004)))
     print("Before 2010, three times the plain fund")
     for fund in PLAIN:

@@ -73,6 +73,7 @@ input[type=password],select{font:inherit;color:inherit;background:var(--land);bo
 #ai .ask{padding-top:4px}#ai .two h3{font-size:20px;font-weight:900}#ai .two p{margin:0 0 10px}#ai .three button{margin-top:10px;font-weight:700}#ai [hidden]{display:none}.mod{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 10px}
 dialog{border:1.5px solid var(--ink);background:var(--land);color:var(--ink);width:min(34em,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px}dialog::backdrop{background:rgb(8 22 30/.62)}dialog h3{font-size:22px;font-weight:900;margin-bottom:8px}dialog ol{list-style:none;counter-reset:n;margin:0;padding:0}dialog li:not([hidden]){counter-increment:n;border-top:1px solid color-mix(in srgb,var(--ink) 22%,transparent);padding:12px 0 12px 2em;position:relative}dialog li::before{content:counter(n);position:absolute;left:0;top:14px;font-weight:900;font-size:20px;line-height:36px}dialog li label{display:block;font-weight:700;margin-bottom:6px}dialog img{display:block;max-width:100%;max-height:190px;margin-bottom:10px;border:1px solid var(--line)}dialog .note{margin:8px 0 0}dialog .act{padding-top:4px}dialog .hb{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .btn{display:inline-flex;align-items:center;min-height:44px;border:1.5px solid var(--ink);padding:6px 14px;color:inherit;text-decoration:none}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 28px;margin-top:18px}.four p{margin:0}@media(max-width:900px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.four{grid-template-columns:minmax(0,1fr);gap:12px}}
 .wrap{overflow-x:auto;margin:8px auto 16px}.tb{border-collapse:collapse;width:100%;max-width:760px;font-variant-numeric:tabular-nums}.tb th,.tb td{padding:7px 12px 7px 0;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-weight:400}.tb th:first-child{text-align:left;white-space:normal}.tb td{font-size:18px}.tb small{display:block;font-size:13px}.tb .yes small{color:var(--up);font-weight:700}
 #knact .buy:not(:disabled){background:var(--up);border-color:var(--up);color:light-dark(#fff,#06231b)}#knact .sell:not(:disabled){background:var(--dn);border-color:var(--dn);color:light-dark(#fff,#2b0b07)}@media(max-width:680px){.tb td{font-size:16px}.tb th,.tb td{padding-right:7px}.tb thead th{font-size:13px}}
 </style>
@@ -81,10 +82,44 @@ dialog{border:1.5px solid var(--ink);background:var(--land);color:var(--ink);wid
 <header class="band sea">
 <h1>看图五步</h1>
 <p class="lead"><span>先学怎么看图，再拿 204 张真实的图练手：在图上画，选做不做，写为什么。也能贴你自己的截图。</span></p>
-<div class="jump" id="jump" style="margin-bottom:0"><button data-v="shapes">短线形态</button><button data-v="quarter">练一个季度</button><button data-v="night">纳指夜盘</button><button data-v="five">五步看一张图</button><button data-v="back">强势股回踩</button><button data-v="quiz">做练习</button><button data-v="mine">贴自己的截图</button><button data-v="ai">接上 GPT</button></div>
+<div class="jump" id="jump" style="margin-bottom:0"><button data-v="watching">练盯盘</button><button data-v="shapes">短线形态</button><button data-v="quarter">练一个季度</button><button data-v="night">纳指夜盘</button><button data-v="five">五步看一张图</button><button data-v="back">强势股回踩</button><button data-v="quiz">做练习</button><button data-v="mine">贴自己的截图</button><button data-v="ai">接上 GPT</button></div>
 </header>
 
-<section class="band" id="shapes">
+<section class="band" id="watching">
+<h2>练盯盘：找一个买点，隔天卖</h2>
+<p class="txt"><span>盯盘不是猜涨跌，是等一个条件到位。每晚最多买一次，买到就拿过夜。</span></p>
+<div class="four">
+<div><h3>1:00 前　看昨天</h3><p>SOXL 昨天收跌才盯。昨天收涨的晚上，怎么买平均都不太赚，直接去睡。</p></div>
+<div><h3>1:00　算买点</h3><p>买点 = 开盘价 + 昨天波幅的一半。波幅就是最高减最低。看板会算好，那里叫触发价。</p></div>
+<div><h3>3:00 前　涨过就买</h3><p>涨过买点，说明买的人回来了。也可以提前挂好买入止损单，不用一直看。没涨过就撤单去睡。</p></div>
+<div><h3>隔天 1:00　开盘卖</h3><p>赚亏都卖。一半以上的钱是隔夜赚的，别当晚就卖。嫌晚，19:30 以后盘前挂限价单卖也差不多。</p></div>
+</div>
+<div class="read" id="wread" aria-live="off" style="min-height:44px;margin-top:22px"></div>
+<svg id="wsvg" role="img" aria-label="SOXL 开盘头两个小时，三分钟一根"></svg>
+<div class="act" id="wact" style="margin:8px auto 10px"></div>
+<div class="pick" id="wplay"><button id="wgo">开始</button><button id="wstep">走一根</button><button id="wspeed">快一点</button></div>
+<div class="rev" id="wres" aria-live="polite"></div>
+<div class="tally" id="wtally"></div>
+<p class="note" style="margin-top:14px">真实的 SOXL，日期先盖住，三分钟一根，从 1:00 走到 3:00。昨天收盘算 100，最左边那根是昨天全天，蓝线是均价（VWAP）。昨天收跌的晚上，10 个里大约 3 个会涨过买点，多数时候不买才对。</p>
+<h3 style="font-size:24px;font-weight:900;margin-top:30px">几种买法，隔天开盘卖</h3>
+<p class="note">2018 年到 2026 年 3 月的 SOXL 一分钟线，2,029 个晚上，每晚最多买一次，3:00 前买。大字是赚钱的比例，小字是平均赚多少，已扣 0.1% 成本。</p>
+<div class="wrap"><table class="tb"><thead><tr><th>什么时候买</th><th>昨天收跌</th><th>昨天收涨</th></tr></thead><tbody>
+<tr><th>涨过买点</th><td class=yes>59%<small>+1.10%</small></td><td>56%<small>+0.32%</small></td></tr>
+<tr><th>1:00 一开盘就买</th><td>56%<small>+0.73%</small></td><td>51%<small>−0.30%</small></td></tr>
+<tr><th>从今晚高点跌 5% 就接</th><td>55%<small>+1.14%</small></td><td>45%<small>−1.13%</small></td></tr>
+<tr><th>一直没涨过，3:00 照样买</th><td>57%<small>+0.53%</small></td><td>50%<small>−0.46%</small></td></tr>
+</tbody></table></div>
+<p class="note">换到别处，昨天收跌、涨过买点再买的结果差不多：TQQQ、LABU、TECL、TNA 抽样 213 次，60% 赚，平均 +0.94%。按纳指期货的三倍算 336 次，60% 赚，平均 +0.60%。一开盘就买，换到那 4 只 ETF 只剩 +0.12%，跌 5% 就接只剩 +0.28%。</p>
+<div class="four">
+<div><h3>为什么要等</h3><p>昨天收跌、后来一直没涨过买点的晚上，一开盘就买只有 46% 赚，平均亏 0.8%。换成那 4 只 ETF 是平均亏 1.5%。</p></div>
+<div><h3>加分项</h3><p>低开 3% 以上，或者连跌两天以上。2010 年以来，至少有一个的平均 +1.37%，都没有的 +0.55%。2018 到 2021 年反过来，所以只当加分。</p></div>
+<div><h3>最不该接的刀</h3><p>昨天刚涨，今晚从高点急跌 5%。看着便宜，历史上只有 45% 赚，平均亏 1.1%。</p></div>
+<div><h3>亏的时候</h3><p>10 次里有 4 次亏，平均亏将近 4%，最差一晚亏 18%。2026 年 10 月以来更差，10 次只赚 4 次。所以一次只用账户的 25%。</p></div>
+</div>
+<p class="note" style="margin-top:14px">时间是阿德莱德的夏天。美国 3 月 14 日换夏令时，开盘变成 0:00，4 月 4 日以后是 23:00，其他时间跟着往前挪。</p>
+</section>
+
+<section class="band" id="shapes" style="border-top:1px solid var(--line)">
 <h2>短线形态：先学这两种</h2>
 <p class="txt"><span>一天 1% 听着不多。连着做到，一个季度就是 +87%，比 2025 年的比赛冠军还快。所以别想着每天都赚，等有优势的形态出现才动手，没有就空着。</span></p>
 <p class="note">平均一个季度赚多少。</p>
@@ -857,5 +892,7 @@ new MutationObserver(all).observe(document.documentElement,{attributes:true,attr
 <script src="quarter.js"></script>
 <script src="night-data.js"></script>
 <script src="night.js"></script>
+<script src="watching-data.js"></script>
+<script src="watching.js"></script>
 </body>
 </html>

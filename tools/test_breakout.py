@@ -98,6 +98,7 @@ class ServiceTests(unittest.TestCase):
         view = rule.view(start+20)
         self.assertEqual([(r["state"], r["opening"], r["level"]) for r in view["rows"]], [("waiting", 40, 41.5), ("waiting", 201, 205.)])
         self.assertEqual(view["rows"][0]["live"], dict(day=DAYS[2], time=start+60, price=40, average=40))
+        self.assertEqual([r["fell"] for r in view["rows"]], [1, 1])
         self.assertIsNone(rule.view(start+600)["rows"][0]["live"])          # an old price is not shown
         self.at(rule, start+41*60)
         row = rule.view(start+41*60)["rows"][0]
@@ -185,6 +186,16 @@ class StudyTests(unittest.TestCase):
         (_, _, tripled), = study.trades(self.ROWS, .001, times=3)
         self.assertAlmostEqual(tripled, 3*(11*.5/10-1)-.001)
         self.assertEqual(study.trades(self.ROWS, 0, first="2020-01-07"), [])
+
+    def test_signs_known_at_the_opening(self):
+        # closes 100, 95, 90, then an opening 4% lower that recovers by half of the last range and is sold a day later
+        rows = [("2020-01-02", 100, 101, 99, 100, 1.), ("2020-01-03", 99, 100, 94, 95, 1.), ("2020-01-06", 95, 95, 89, 90, 1.), ("2020-01-07", 86.4, 92, 86, 91, 1.),
+                ("2020-01-08", 93, 94, 90, 90.5, 1.), ("2020-01-09", 91, 95, 90, 94, 1.), ("2020-01-10", 95, 96, 94, 95, 1.)]
+        found = study.signs(rows, 0)
+        self.assertEqual([t[0] for t in found["both"]], ["2020-01-07"])
+        self.assertAlmostEqual(found["both"][0][2], 93/89.4-1)
+        self.assertEqual([t[0] for t in found["neither"]], ["2020-01-09"])
+        self.assertEqual({k: len(v) for k, v in found.items()}, {"two lower closes or more": 1, "opens 3% lower": 1, "both": 1, "one lower close": 1, "does not": 1, "neither": 1})
 
     def test_nights_in_the_account(self):
         days, d = [], date(2025, 1, 2)

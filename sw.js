@@ -1,6 +1,6 @@
 /* 没有网也能打开：先去网上拿新的，拿不到就用上次存下来的。只管自己的文件和字体，不碰 GPT 那边的请求 */
-const NAME = 'kantu-3';
-const FILES = ['./', 'index.html', 'outside.js', 'pools.js', 'quarter.js', 'quarter-data.js', 'night.js', 'night-data.js', 'today.json', 'app.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const NAME = 'kantu-4';
+const FILES = ['./', 'index.html', 'outside.js', 'pools.js', 'quarter.js', 'quarter-data.js', 'night.js', 'night-data.js', 'watching.js', 'watching-data.js', 'today.json', 'app.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

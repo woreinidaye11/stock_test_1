@@ -212,6 +212,8 @@
         else if (x.state==='hit') todo(3,'已触发',`突破单在 ${fmt(x.paid)} 触发，买到的在${later}卖。`);
         else if (valid(x.level)) todo(2,'挂单',`突破单触发价 ${fmt(x.level)}，用 ${amount(b.share, x.level)}。没碰到就不买。`+(x.live ? `现价 ${fmt(x.live.price)}，在当天均价 ${fmt(x.live.average)} ${x.live.price>=x.live.average ? '上方' : '下方'}，离触发价还差 ${(100*(x.level/x.live.price-1)).toFixed(1)}%。` : ''));
         else todo(2,'挂单',`突破单：${b.open ? '等开盘价出来' : opening+'后'}，在开盘价加 ${fmt(x.step)} 挂买入止损单，用 ${amount(b.share)}。`);
+        const signs = fund==='SOXL' && [x.fell>=2 && `连跌 ${x.fell} 天`, valid(x.opening) && x.opening<=.97*x.close && `低开 ${(100*(1-x.opening/x.close)).toFixed(1)}%`].filter(Boolean);
+        if (fits && x.state!=='hit' && signs?.length) say.push(`加分项：${signs.join('、')}。`);
       } else if (x?.state==='loading') say.push('等收盘价。');
       if (fund==='TQQQ' && t && rank>4) {
         const checks = t.checks.filter(c=>!c.quiet).map(c=>adelaideTime(c.time)).join('、'), s = t.signal;

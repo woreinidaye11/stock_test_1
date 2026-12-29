@@ -106,9 +106,11 @@ class Breakout:
         if last not in rows or before not in rows:
             raise market.FeedError(f"缺少 {fund} 最近两次收盘的价格")
         high, low, close = rows[last]
-        step = distance(rows[before][2], high, low, close)
+        step, days, day = distance(rows[before][2], high, low, close), 0, last
+        while strategy.previous(day) in rows and rows[day][2] < rows[strategy.previous(day)][2]:
+            days, day = days+1, strategy.previous(day)
         return dict(fund=fund, day=str(today.after(date.fromisoformat(last))), last=last, close=round(close, 4), before=round(rows[before][2], 4),
-                    step=step and round(step, 4), seen=now)
+                    step=step and round(step, 4), fell=days, seen=now)
 
     def follow(self, fund, now):
         """Opening price, breakout and sale of the orders that are due. One request, or none."""
