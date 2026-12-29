@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
+import classic
 import daytrade
 import market
 import market_news
@@ -36,7 +37,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 27  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 28  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -440,6 +441,8 @@ class Handler(BaseHTTPRequestHandler):
             if getattr(self.server, "trend", None):
                 day = result["clock"]["day"] if result["clock"]["open"] else str(market.day_of(result["clock"]["nextOpen"]))
                 result["trend"] = self.server.trend.view(result["now"], occupied(self.server, day))
+            if getattr(self.server, "classic", None):
+                result["classic"] = self.server.classic.view(result["now"])
             result["observation"] = self.server.screen.focus(result["detail"], result["clock"], result["now"])
             result["behind"] = self.server.screen.behind(result["detail"])
             if getattr(self.server, "mobile_url", None):
@@ -591,6 +594,7 @@ def main():
             server.plan = plan.Plan(LOCAL/"plan.json")
             server.watch.intraday = daytrade.Observer(LOCAL/"daytrade.json", server.screen, server.plan)
             server.trend = trend.Trend(LOCAL/"trend.json", server.updates)
+            server.classic = classic.Classic(LOCAL/"classic.json", server.updates)
             try:
                 server.watch.archive = watch_bars.Archive(LOCAL/"watch-bars.sqlite3")
             except Exception:
@@ -607,7 +611,7 @@ def main():
                     private.plan = server.plan
                     private.korea = server.korea
                     private.updates = server.updates
-                    private.trend = server.trend
+                    private.trend, private.classic = server.trend, server.classic
                     threading.Thread(target=private.serve_forever, daemon=True).start()
                     stack.callback(private.shutdown)
                     server.mobile_url = f'http://{phone["name"]}:{PORT}/'
@@ -623,6 +627,7 @@ def main():
             threading.Thread(target=server.screen.universe.run, daemon=True).start()
             threading.Thread(target=server.korea.run, daemon=True).start()
             threading.Thread(target=server.trend.run, daemon=True).start()
+            threading.Thread(target=server.classic.run, daemon=True).start()
             if args.open:
                 webbrowser.open(URL)
             server.serve_forever()

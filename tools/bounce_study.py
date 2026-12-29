@@ -27,10 +27,10 @@ FEE = .0005         # each side, for these very liquid funds
 SINCE = "2010-03-31"   # both 3x funds exist, and the next quarter counts from its first session
 
 
-def fetch(folder):
+def fetch(folder, symbols=None):
     folder.mkdir(parents=True, exist_ok=True)
     clock = market.market_clock(time.time())
-    for symbol in SYMBOLS:
+    for symbol in dict.fromkeys(symbols or SYMBOLS):
         url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?period1=0&period2={int(time.time())}&interval=1d"
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
             doc = json.load(r)["chart"]["result"][0]

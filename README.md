@@ -77,6 +77,10 @@ After caching the daily snapshot below, run `python tools/replay_signals.py` for
 
 **次日观察** is an additional filter on the automatic list described below. It counts confirmed rebounds over the last three completed trading sessions, including separate dates for the same ticker. At least three occurrences qualify the final day's rebounds for observation. Only the following regular session can touch the signal high. The watchlist tracks qualifying names between scans. Extended quotes never trigger it. Expand the rules to review the latest completed session. Touching both levels does not reveal their order in daily data.
 
+### Classic short-term rule
+
+Below the sharp-fall panel the page follows the RSI 25 of Connors and Alvarez (2009) on SPY, DIA, IWM, XLK, XLF, XLE and XBI. After a close above the 200-day average with a 4-day RSI under 25 the leveraged fund is bought at the next open, and sold once the RSI closes over 55 or the price is 3% under the average. Since 2010 there were 666 signals, 74% of them profitable, with a mean of +1.8% and a worst loss of −39%. It only uses money the sharp-fall rule leaves free, 25% a trade and two trades at most. See the [results and risks](docs/classic.md) (Chinese).
+
 ### Morning trend
 
 [早盘顺势](http://127.0.0.1:8765/#intraday) checks completed QQQ minutes every half hour from 10:00 through noon in New York, skipping entries from 03:00 until 07:00 in Adelaide. The panel shows at most one TQQQ or SQQQ setup per day and warns when the manual exit falls during quiet hours. No orders are sent. A Nasdaq futures proxy from January 2015 to July 2025 yielded 1,174 trades, 47.8% profitable, a mean of +1.82% per quarter and a −7.65% drawdown. This assumes an exit at the close. The original five-check rule lost 1.7% in an October–December 2026 replay using five-minute candles. See the [schedule comparison and limitations](docs/trend.md) (Chinese).

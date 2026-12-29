@@ -378,6 +378,9 @@ td button {color: var(--blue); padding: 3px 10px}
 #trendOrder {background:var(--accent); padding:12px; margin:12px 0; border-radius:10px}
 #trendTable {max-width:640px; margin-top:6px}
 #trend .tableWrap small, #pairTable small {display:block; color:var(--soft); font-size:11px; font-weight:400}
+#classic {margin-top:14px; padding-top:12px; border-top:1px solid var(--line)}
+#classicTable {max-width:760px; margin-top:6px}
+#classicTable td:last-child {white-space:normal; min-width:150px}
 #pairs {margin-top:14px; padding-top:12px; border-top:1px solid var(--line)}
 #pairs button {color:var(--blue)}
 #pairs .hint b {color:var(--ink)}
@@ -459,4 +462,8 @@ td button {color: var(--blue); padding: 3px 10px}
   #pairTable td:nth-child(7)::before {content:"止损参考"}
   #pairTable td:nth-child(7) small {display:none}
   #pairTable td:nth-child(6) {display:flex; flex-direction:column-reverse}
+}
+@media(max-width: 540px) {
+  #classicTable td,#classicTable th {padding-right: 7px; font-size: 12px}
+  #classicTable td:last-child {min-width: 104px}
 }

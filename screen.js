@@ -132,10 +132,52 @@
   share.onchange = () => {
     try { localStorage.setItem('kantu-dip-denominator',share.value); } catch {}
     renderBounce(data?.bounce);
+    renderClassic();
   };
-  budget.oninput = () => renderBounce(data?.bounce);
+  budget.oninput = () => { renderBounce(data?.bounce); renderClassic(); };
 
   // What the rule holds, not what the owner holds. The amounts typed here stay in the page.
+  let classicDrawn = '';
+  function renderClassic() {
+    const c = board?.classic, info = data?.bounce;
+    $('classic').hidden = !c;
+    if (!c) return;
+    const divisor = Number(share.value), input = budget.validity.valid && budget.valueAsNumber>0 ? budget.valueAsNumber : 0;
+    const key = JSON.stringify([c, divisor, input, info?.rows, info?.idle, offline, board.clock.open]);
+    if (key===classicDrawn) return;
+    classicDrawn = key;
+    const day = value => value.slice(5).replace('-','/');
+    const when = value => board.clock.open && board.clock.day===value ? '今天开盘' : `美东 ${day(value)} 开盘`;
+    const dollars = x => x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+    const used = (info?.rows || []).filter(r=>r.action==='buy' || r.action==='hold').length/divisor;
+    const room = Math.min(c.most, Math.floor((1-used)/c.share+1e-9)), size = `${100*c.share}%${input ? `（${dollars(input*c.share)}）` : ''}`;
+    const buys = c.rows.filter(r=>r.action==='buy'), sells = c.rows.filter(r=>r.action==='sell'), near = c.rows.find(r=>valid(r.buyAt));
+    const weak = info?.idle && !info.idle.hold && info.idle.day===c.day;
+    const old = offline || !c.rows.length;
+    text('classicDay', `按美东 ${day(c.day)} 收盘`);
+    text('classicState', old ? '等收盘价' : buys.length && room ? '要买' : sells.length ? '要卖' : '没有新买卖');
+    $('classicState').className = 'pill'+(old || sells.length || buys.length && room ? ' warn' : ' match');
+    const lines = [];
+    if (old) lines.push('正在读取 7 只 ETF 的收盘价。');
+    else {
+      if (sells.length) lines.push(`手上有 ${sells.map(r=>r.fund).join('、')} 的，${when(sells[0].next)}卖掉。`);
+      if (buys.length) lines.push(room ? `${when(buys[0].next)}买 ${buys.slice(0,room).map(r=>r.fund).join('、')}，每只 ${size}。${buys.length>room ? '其余的不买，同时最多两笔。' : ''}手上已经有两笔就不加。` :
+        `${buys.map(r=>r.fund).join('、')} 有信号，但钱都给急跌反弹用了，这次不买。`);
+      else lines.push(near ? `现在没有要买的。最近的是 ${near.index}：下次收盘在 ${fmt(near.buyAt)} 或更低（${pct(near.change)}），再下一个开盘买 ${near.fund}，${size}。` : '现在没有要买的，也没有快到的。');
+      if (weak && room && (buys.length || near)) lines.push('不过 QQQ 在 200 日均线下方，这种时候历史上几乎没有优势（28 次，平均 +0.4%），可以不做。');
+      if (c.missing.length) lines.push(`${c.missing.join('、')} 的收盘价还没读到。`);
+    }
+    text('classicLead', lines.join(''));
+    $('classicTable').hidden = old;
+    $('classicRows').replaceChildren(...c.rows.map(r => {
+      const tr = element('tr',''), now = element('td', {buy:`${when(r.next)}买`, sell:`${when(r.next)}卖`, hold:`拿着，第 ${r.held} 天`,
+        wait:!r.above ? '在 200 日均线下方，不看' : valid(r.buyAt) ? `等。收盘 ${fmt(r.buyAt)} 或更低才买` : '等。跌到那里就破均线了，不买'}[r.action], r.action==='wait' ? '' : 'up');
+      if (r.action==='hold') now.append(element('small',`收盘高过 ${fmt(r.sellAbove)} 或低过 ${fmt(r.sellBelow)} 就卖。当时没买的别补`));
+      tr.append(element('th',r.index), element('td',r.fund), element('td',fmt(r.close)), element('td',r.rsi.toFixed(0)), now);
+      return tr;
+    }));
+  }
+
   function renderBounce(info) {
     $('bounce').hidden = !info?.rows?.length || !info.idle;
     if ($('bounce').hidden) return;
@@ -262,6 +304,7 @@
     const last = data?.latest;
     showPlan(last);
     renderBounce(data?.bounce);
+    renderClassic();
     const names = new Set(board?.quotes.map(q=>q.symbol));
     renderMarket(last,names);
     const group = last?.themes?.find(g=>g.name===theme);
@@ -435,6 +478,7 @@
   document.addEventListener('boardrender',()=>{
     renderFunds(data?.latest,new Set(board.quotes.map(q=>q.symbol)));
     renderBounce(data?.bounce);
+    renderClassic();
   });
   document.addEventListener('kantu:screen',update);
   document.addEventListener('kantu:progress',e=>{
