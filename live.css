@@ -387,6 +387,7 @@ td button {color: var(--blue); padding: 3px 10px}
   #journal td:nth-child(2) {grid-column: span 2; text-align: right}
   #journal td:nth-child(n+3)::before {content: attr(data-label); display: block; font-size: 11px; font-weight: 400; color: var(--soft)}
   #journal td:nth-child(10) {grid-column: span 2; text-align: right}
+  #barPanel td.blank {display: none}
   #journal td:nth-child(10)::before {display: none}
 }
 .pill.warn {background: var(--wash); color: var(--warn)}
@@ -394,6 +395,19 @@ td button {color: var(--blue); padding: 3px 10px}
 #round,#bounce,#intraday,#breakout,#focus,#opening {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
 #focus {border: 2px solid var(--blue)}
 #focusLead {font-size: 15px; font-weight: 600; margin-top: 6px}
+#focusSteps {display:flex; flex-wrap:wrap; gap:6px 8px; margin:10px 0 2px; padding:0; list-style:none; font-size:13px}
+#focusSteps[hidden] {display:none}
+#focusSteps li {padding:4px 10px; border-radius:8px; background:var(--bg); border:1px solid var(--line)}
+#focusSteps li b {font-variant-numeric:tabular-nums; margin-right:2px}
+#focusSteps .coming {background:var(--accent); border-color:var(--blue); color:var(--blue)}
+#focusSteps .gone {color:var(--soft); text-decoration:line-through}
+#focusMoney {margin-top:4px; padding-top:10px; border-top:1px solid var(--line)}
+#focusMoney .dipControls {margin:0 0 6px}
+#focusMoney p {max-width:92ch}
+#research {margin-top:16px; padding:12px 16px; background:var(--card); border:1px solid var(--line); border-radius:14px; scroll-margin-top:12px}
+#research > summary {font-size:14px}
+#research > summary b {color:var(--ink); font-size:16px}
+#research section {box-shadow:none; border:0; border-radius:0; border-top:1px solid var(--line); margin:12px 0 0; padding:14px 0 0; scroll-margin-top:12px}
 .focusRow {display: grid; grid-template-columns: 92px 76px minmax(0,1fr); gap: 4px 14px; align-items: start; padding: 11px 0; border-top: 1px solid var(--line)}
 .focusRow:first-child {margin-top: 8px}
 .focusRow b {font-size: 17px}

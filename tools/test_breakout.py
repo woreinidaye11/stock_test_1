@@ -93,18 +93,21 @@ class ServiceTests(unittest.TestCase):
 
         start = OPEN[DAYS[2]]
         self.assertEqual(rule.view(start+3)["rows"][0]["state"], "opening")
-        self.assertEqual(self.at(rule, start+20), 60)
+        self.assertEqual(self.at(rule, start+20), 20)
         self.assertEqual(self.calls, [("SOXL", "1m", "1d"), ("LABU", "1m", "1d")])
         view = rule.view(start+20)
         self.assertEqual([(r["state"], r["opening"], r["level"]) for r in view["rows"]], [("waiting", 40, 41.5), ("waiting", 201, 205.)])
-        self.assertEqual(view["rows"][0]["live"], dict(day=DAYS[2], time=start+60, price=40, average=40))
+        self.assertEqual(view["rows"][0]["live"], dict(day=DAYS[2], time=start+20, price=40, average=40))
         self.assertEqual([r["fell"] for r in view["rows"]], [1, 1])
         self.assertIsNone(rule.view(start+600)["rows"][0]["live"])          # an old price is not shown
         self.at(rule, start+41*60)
         row = rule.view(start+41*60)["rows"][0]
         self.assertEqual((row["state"], row["hit"], row["paid"]), ("hit", start+40*60, 41.5))
-        self.at(rule, start+7200)
-        self.assertEqual(self.calls, [(name, "1m", "1d") for name in breakout.FUNDS])  # finish all comparison windows
+        self.assertEqual(self.at(rule, start+7200), 60)                     # nobody sits in front of it any more
+        self.assertEqual(self.calls, [(name, "1m", "1d") for name in breakout.FUNDS])
+        self.at(rule, start+7200+660)
+        self.at(rule, start+7200+720)
+        self.assertEqual(self.calls, [("LABU", "1m", "1d")])                # SOXL is bought and its two hours are over, LABU still waits
 
         rule = breakout.Breakout(self.path)                                 # a restart in between changes nothing
         self.at(rule, CLOSE[DAYS[2]]+61)
@@ -132,7 +135,7 @@ class ServiceTests(unittest.TestCase):
         self.path_of["SOXL"][DAYS[2]] = {}
         self.assertEqual(self.at(rule, OPEN[DAYS[2]]+5), 10)
         self.assertEqual(rule.view(OPEN[DAYS[2]]+5)["rows"][0]["state"], "opening")
-        self.assertEqual(self.at(rule, OPEN[DAYS[2]]+1000), 60)
+        self.assertEqual(self.at(rule, OPEN[DAYS[2]]+1000), 20)
 
     def test_the_quote_fills_an_empty_last_day(self):
         self.blank = {("SOXL", DAYS[1]), ("LABU", DAYS[1])}
@@ -143,22 +146,50 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(market.FeedError):
             self.at(breakout.Breakout(self.path.with_name("other")), CLOSE[DAYS[1]]+1000)
 
-    def test_window_ends_before_1130_and_the_later_breakout_is_ignored(self):
+    def test_the_order_works_until_the_close(self):
         rule = breakout.Breakout(self.path)
         self.at(rule, CLOSE[DAYS[1]]+1000)
-        self.path_of["SOXL"][DAYS[2]] = {0: 40, 120: 42}
+        self.path_of["SOXL"][DAYS[2]] = {0: 40, 130: 41.2, 389: 42}         # the last minute of the session, and nothing in the first two hours
         start = OPEN[DAYS[2]]
-        self.at(rule, start+7199)
-        view = rule.view(start+7199)
-        self.assertEqual((view["cutoff"], view["rows"][0]["state"]), (start+7200, "waiting"))
-        self.assertEqual(rule.view(start+7200)["rows"][0]["state"], "expired")
         self.at(rule, start+7300)
-        item = rule.items["SOXL"][DAYS[2]]
-        self.assertTrue(item["over"])
-        self.assertNotIn("hit", item)
-        self.assertFalse(item.get("trials"))
-        self.at(rule, start+8000)
-        self.assertFalse(self.calls)
+        view = rule.view(start+7300)
+        self.assertEqual((view["early"], view["next"], view["rows"][0]["state"]), (start+7200, OPEN[DAYS[3]], "waiting"))
+        self.at(rule, start+8100)
+        self.assertFalse(rule.items["SOXL"][DAYS[2]].get("trials"))         # those are watched for two hours only
+        self.assertEqual(rule.view(start+8100)["rows"][0]["state"], "waiting")
+        self.at(rule, CLOSE[DAYS[2]]+61)
+        items = {f: rule.items[f][DAYS[2]] for f in breakout.FUNDS}
+        self.assertEqual((items["SOXL"]["hit"], items["SOXL"]["paid"]), (start+389*60, 41.5))
+        self.assertNotIn("timing", items["SOXL"])
+        self.assertTrue(items["LABU"]["finished"])                          # never got there, so the order is gone
+        self.assertNotIn("hit", items["LABU"])
+        self.at(rule, OPEN[DAYS[3]]+20)
+        view = rule.view(OPEN[DAYS[3]]+20)
+        self.assertEqual((view["rows"][0]["held"]["sold"], view["record"]["trades"]), (43, 1))
+
+    def test_minutes_without_a_trade_hide_nothing(self):
+        rule = breakout.Breakout(self.path)
+        self.at(rule, CLOSE[DAYS[1]]+1000)
+        full, start = self.fetch, OPEN[DAYS[2]]
+
+        def thin(name, interval, period=None, extended=False):
+            data = full(name, interval, period, extended)
+            if interval == "1m":                                            # as for LABU: minutes 1, 2 and the last one have no price
+                quote = data["indicators"]["quote"][0]
+                for i, t in enumerate(data["timestamp"]):
+                    if (t-start)//60 in (1, 2, 389):
+                        for k in quote:
+                            quote[k][i] = None
+            return data
+        with patch.object(market, "fetch", thin):
+            for second in range(20, 180, 20):
+                self.at(rule, start+second)
+                row = rule.view(start+second)["rows"][0]
+                self.assertEqual((row["state"], row["live"]["price"]), ("waiting", 40))
+            self.at(rule, CLOSE[DAYS[2]]+61)
+            self.assertFalse(rule.items["LABU"][DAYS[2]].get("over"))       # the last minute may still come
+            self.at(rule, CLOSE[DAYS[2]]+601)
+            self.assertTrue(rule.items["LABU"][DAYS[2]]["over"])
 
     def test_confirmations_use_the_next_open_and_do_not_create_a_holding(self):
         rule = breakout.Breakout(self.path)
@@ -173,7 +204,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(saved["trials"]["reclaim"]["time"], start+600)
         self.assertEqual(saved["trials"]["range15"]["paid"], 40.41)
         self.assertNotIn("hit", saved)
-        self.at(rule, start+7300)
+        self.at(rule, CLOSE[DAYS[2]]+61)
         again = breakout.Breakout(self.path)
         self.at(again, OPEN[DAYS[3]]+60)
         view = again.view(OPEN[DAYS[3]]+60)

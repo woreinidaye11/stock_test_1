@@ -38,65 +38,49 @@
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
       <a href="#breakout">突破单</a>
       <a href="#intraday">早盘顺势</a>
-      <a href="#opening">开盘与长线</a>
       <a href="#bounce">急跌反弹</a>
       <a href="#turns">分钟反转</a>
       <a href="#semis">半导体方向</a>
+      <a href="#research">研究记录</a>
       <a href="#top" id="toTop" title="回到顶部" aria-label="回到顶部">↑<span> 顶部</span></a>
     </div>
     <section id="focus" hidden>
       <div class="title"><h2>今晚只看这 3 只 <small class="hint" id="focusDay"></small></h2><span class="pill" id="focusState" role="status"></span></div>
       <p id="focusLead"></p>
+      <ol id="focusSteps" hidden></ol>
       <div id="focusRows"></div>
+      <div id="focusMoney">
+        <div class="dipControls">
+          <label>账户（美元） <input id="dipBudget" type="number" min="1" max="1000000000" step="any" inputmode="decimal" placeholder="选填"></label>
+          <label>抄底每只用 <select id="dipShare"><option value="2">50%</option><option value="3">33%</option><option value="4">25%</option></select></label>
+          <label>大盘强时闲钱放 <select id="idleFund"><option value="QQQ">QQQ</option><option value="SGOV">SGOV 短期国债</option></select></label>
+        </div>
+        <p id="focusRisk"></p>
+        <p class="hint" id="focusWeak"></p>
+      </div>
       <p class="hint"><a href="practice/#watching">练盯盘：哪一刻买，隔天开盘卖</a></p>
-      <p class="hint" id="focusWeak"></p>
+      <details><summary>怎么选仓位，闲钱放哪</summary>
+        <div class="tableWrap"><table class="odds"><thead><tr><th>2010 年 4 月以来，整个账户</th><th>赚钱的季度</th><th>平均每季度</th><th>最差的季度</th><th>最多跌过</th></tr></thead><tbody>
+          <tr><th>抄底 50%，大盘强时拿 QQQ</th><td>54 / 67</td><td>+10.9%</td><td>−30%</td><td>−43%</td></tr>
+          <tr><th>抄底 50%，闲钱都放 SGOV</th><td>56 / 67</td><td>+8.5%</td><td>−22%</td><td>−35%</td></tr>
+          <tr><th>抄底 25%，大盘强时拿 QQQ</th><td>53 / 67</td><td>+9.7%</td><td>−24%</td><td>−36%</td></tr>
+          <tr><th>抄底 25%，闲钱都放 SGOV</th><td>57 / 67</td><td>+7.0%</td><td>−13%</td><td>−27%</td></tr>
+        </tbody></table></div>
+        <p>突破单都是每只 25%。到 2026 年 12 月 24 日，没过完的第四季度也算，它就是上面最差的那个季度。想少亏，选最后一行：赚钱的季度最多，最差的季度只有第一行的一半不到。</p>
+        <p><b>要打折扣看</b>　SOXL 早年的开盘价不准。突破单改用 SMH、XBI 的三倍推算，最后一行变成 52 / 67、+6.3%。突破单每次成本多算 0.2% 到 0.3%，是 50 / 67、+5.7%。没有算早盘顺势、税和换汇。</p>
+        <p><b>SGOV 是什么</b>　只买 3 个月以内美国国债的 ETF，几乎不波动，年息跟着美国短期利率走，2026 年 12 月 23 日是 4.0%。IBKR 对每个币种的前 1 万美元现金不付利息，所以小账户的闲钱放着是白放。</p>
+        <p><b>为什么突破单不用先卖 QQQ</b>　突破的那天，QQQ 从开盘到 SOXL 触发平均已经涨了 0.5%，到隔天开盘平均再涨 0.2%。为了买突破单先卖 QQQ，会丢掉后面这一段，还要多付两次买卖成本，一个季度大约少赚 1 个百分点。一开盘就先卖好，会少赚 2 个。用保证金借一晚，利息可以忽略。没开保证金的账户只能先卖一部分。</p>
+      </details>
       <details><summary>为什么是这 3 只，不挑最强的股票</summary>
         <div class="tableWrap"><table class="odds"><thead><tr><th>2016 年 12 月以来</th><th>赚钱的季度</th><th>平均每季度</th><th>最差的季度</th><th>最多跌过</th></tr></thead><tbody>
-          <tr><th>SOXL、TQQQ、LABU，旧版全天突破</th><td>32 / 40</td><td>+9.9%</td><td>−30%</td><td>−42%</td></tr>
+          <tr><th>SOXL、TQQQ、LABU，按下面的规则</th><td>34 / 40</td><td>+12.6%</td><td>−30%</td><td>−43%</td></tr>
+          <tr><th>　闲钱一直放 SGOV</th><td>33 / 40</td><td>+9.3%</td><td>−22%</td><td>−35%</td></tr>
           <tr><th>拿着最强的 3 只科技股</th><td>22 / 41</td><td>+6.3%</td><td>−42%</td><td>−74%</td></tr>
           <tr><th>拿着最强的 1 只科技股</th><td>19 / 41</td><td>−0.3%</td><td>−55%</td><td>−98%</td></tr>
           <tr><th>最强的 3 只科技股，急跌才买</th><td>23 / 41</td><td>+0.8%</td><td>−31%</td><td>−58%</td></tr>
         </tbody></table></div>
-        <p>最强按半年涨幅排，名单里补回了后来跌没的公司。拿着的那两种，QQQ 在 50 日均线上方才买，跌破自己的 20 日均线就换，每次只有三成多赚钱。急跌才买的那种，QQQ 在 200 日均线上方才做。第一行是急跌反弹每只 50% 加突破单每只 25%，闲钱拿 QQQ，没有算早盘顺势。</p>
-        <p>三只基金的杠杆目标都按单日计算，持有过夜仍有跳空和集中亏损的风险。切换到两小时窗口后的结果见突破单里的短线对照。</p>
-      </details>
-    </section>
-    <section id="opening">
-      <div class="title"><h2>开盘与长线 <small class="hint" id="openDate"></small></h2><span class="pill" id="openState">读取中</span></div>
-      <p id="openNight"></p>
-      <div id="openLive" hidden>
-        <div class="openGrid">
-          <div>
-            <div class="studyFilters"><select id="openSymbol" aria-label="查看近期美股开盘"><option>SOXL</option><option>QQQ</option><option>SOXS</option></select><b>近期常规盘</b></div>
-            <div class="tableWrap"><table class="odds"><thead><tr><th>美东</th><th>NQ 夜盘</th><th>开盘价</th><th>跳空</th><th>首半小时</th><th>开到收</th></tr></thead><tbody id="openRows"></tbody></table></div>
-            <p class="hint" id="openRange"></p>
-          </div>
-          <div>
-            <div class="studyFilters"><b>模型对照</b><span class="hint">从当日开盘算起 · 仅研究</span></div>
-            <div class="tableWrap"><table class="odds"><thead><tr><th>区间</th><th>截至前收</th><th>加夜盘</th><th>加开盘</th><th>历史误差</th></tr></thead><tbody id="openForecast"></tbody></table></div>
-            <p class="hint" id="openExplain"></p>
-            <p class="hint" id="openHalf"></p>
-          </div>
-        </div>
-      </div>
-      <details id="fitHistory" hidden>
-        <summary>夜盘能否改善判断 · 急跌反弹和长线持仓回测</summary>
-        <p id="fitRisk"></p>
-        <div class="studyFilters">
-          <select id="fitSlice" aria-label="长短线回测时段"><option value="full">2019 年起</option><option value="before">2019 至 2023 年</option><option value="recent">2024 年起</option></select>
-          <select id="fitTarget" aria-label="模型检验目标"><option value="QQQ63">QQQ 63 日</option><option value="QQQ252">QQQ 252 日</option><option value="QQQday">QQQ 当天</option><option value="SOXLnext">SOXL 到次日开盘</option><option value="SOXLhalf">SOXL 10:00 到次日开盘</option></select>
-        </div>
-        <div class="openGrid">
-          <div>
-            <div class="tableWrap"><table class="odds"><thead><tr><th>持仓方法</th><th>年化</th><th>最大回撤</th></tr></thead><tbody id="portfolioRows"></tbody></table></div>
-            <p class="hint" id="portfolioNote"></p>
-          </div>
-          <div>
-            <div class="tableWrap"><table class="odds"><thead><tr><th>当时可用的数据</th><th>方向命中</th><th>均方根误差</th></tr></thead><tbody id="fitRows"></tbody></table></div>
-            <p class="hint" id="fitNote"></p>
-          </div>
-        </div>
-        <p class="hint">原组合按 QQQ 和 SMH 的急跌反弹规则交易 TQQQ 和 SOXL，闲钱在 QQQ 高于 200 日线时持有 QQQ。择时仅在 63 日拟合为负时暂停闲钱持有。降仓只影响新开的反弹仓。各方案分开回测，单边成本 0.05%，回撤按收盘净值计算，历史表现不保证未来收益。</p>
+        <p>最强按半年涨幅排，名单里补回了后来跌没的公司。拿着的那两种，QQQ 在 50 日均线上方才买，跌破自己的 20 日均线就换，每次只有三成多赚钱。急跌才买的那种，QQQ 在 200 日均线上方才做。头两行是急跌反弹每只 50% 加突破单每只 25%，没有算早盘顺势。</p>
+        <p>单只股票一夜就可能跌掉一半，这 3 只是一篮子公司，没有这个问题。但它们都是 3 倍，隔夜跳空仍然可能亏掉一两成，所以每只只用一部分钱。</p>
       </details>
     </section>
     <details id="marketNews">
@@ -113,45 +97,19 @@
       <p id="breakLead"></p>
       <div class="tableWrap" id="breakTable" hidden><table class="odds"><thead><tr><th>基金</th><th>收盘</th><th>触发价</th><th>规则仓位</th><th>现在</th></tr></thead><tbody id="breakRows"></tbody></table></div>
       <p class="hint" id="breakRecord"></p>
-      <div class="studyBoards">
-      <div id="breakStudy" hidden>
-        <div class="title"><b>短线对照</b><span class="hint">只记录，不加仓</span></div>
-        <p class="hint" id="trialNote"></p>
-        <div class="tableWrap"><table class="odds"><thead><tr><th>条件</th><th>SOXL</th><th>LABU</th></tr></thead><tbody id="trialRows"></tbody></table></div>
-        <details><summary>三种观察条件和记录方式</summary>
-          <p>都要求上一场收跌。5 分钟确认等一根完整 5 分钟线收在触发价或以上且高于日内 VWAP。15 分钟突破看开盘前 15 分钟最高价再加一美分。跌后收复等 5 分钟线从开盘价和 VWAP 下方收回到两者上方。</p>
-          <p>收线条件按下一分钟开盘价记录，突破按触价或更高的跳空价记录。每种条件每天只记第一次，按下一个交易日开盘价估算退出。小字显示上线后及时记录的胜负和每笔均值。晚到超过两分钟的信号只回看，不计入均值。各行分开统计，不叠加交易。</p>
-        </details>
-      </div>
-      <div id="shortHistory" hidden>
-        <div class="title"><b>账户一天涨跌 2% 有多常见</b><span class="hint">仅切换历史回测</span></div>
-        <div class="studyFilters">
-          <select id="studyFund" aria-label="回测基金"><option>SOXL</option><option>LABU</option></select>
-          <select id="studySlice" aria-label="回测时段"><option value="all">历史分钟线</option><option value="recent">近期 5 分钟线</option></select>
-          <select id="studySize" aria-label="回测仓位"><option value="12.5">仓位 12.5%</option><option value="25.0" selected>仓位 25%</option><option value="50.0">仓位 50%</option></select>
-        </div>
-        <p id="targetNote"></p>
-        <div class="tableWrap"><table class="odds"><thead><tr><th>条件</th><th>笔数</th><th>日均</th><th>最大回撤</th><th>涨 ≥2%</th><th>跌 ≥2%</th></tr></thead><tbody id="targetRows"></tbody></table></div>
-        <p class="hint" id="targetFoot"></p>
-        <details id="executionStudy" hidden>
-          <summary>手机晚看到信号，等回踩还是直接跟进</summary>
-          <div class="studyFilters"><select id="timingRule" aria-label="延迟入场对照条件"><option value="early">原突破</option><option value="hold5">5 分钟确认</option><option value="range15">15 分钟突破</option></select><span class="hint">独立回测 · 仓位上限 25%</span></div>
-          <p id="timingLive"></p>
-          <div class="tableWrap"><table class="odds"><thead><tr><th>入场方式</th><th>笔数</th><th>平均仓位</th><th>账户日均</th><th>最大回撤</th></tr></thead><tbody id="timingRows"></tbody></table></div>
-          <p class="hint" id="timingNote"></p>
-        </details>
-      </div>
-      </div>
       <details><summary>规则和下单</summary>
         <p><a href="practice/#watching">练盯盘</a>，<a href="practice/#shapes">看两个真实例子</a>，或者<a href="practice/#quarter">拿真实行情练一个季度</a>。</p>
-        <p><b>入场窗口</b>　上一场收跌才观察。触发价为开盘价加上一场高低差的一半，向上取整到美分。仅统计美东 09:30 至 11:30 前的首次触价。看板不会撤销券商委托，未成交的订单需要在 IBKR 手动核对和撤销。</p>
+        <p><b>什么时候买</b>　SOXL 或 LABU 收盘比前一场低，下一场才挂单。触发价是那一场的开盘价，加上前一场最高价和最低价之差的一半。开盘价出来后，在 IBKR 挂买入止损单（STP，当天有效 DAY），挂好就能去睡，当天没碰到会自动作废。差一点没碰到也别提前买，那种情况平均是亏的。</p>
+        <p><b>3:00 要不要撤单</b>　不用。头两个小时以后才触发的也赚钱：2018 年以来 SOXL 130 次，62% 赚，平均 +0.86%，头两小时是 +1.33%。LABU 87 次平均 +0.38%，头两小时是 +0.98%。撤掉就白丢这一部分。</p>
         <p><b>什么时候卖</b>　买到之后的下一个开盘就卖，赚亏都卖，只拿一晚。买到后可以先挂好开盘市价单（MKT、OPG）。</p>
-        <p><b>买多少</b>　每只用账户的 25%，钱先给急跌反弹用。没有闲钱就不做，也不借钱。</p>
+        <p><b>早上醒来亏着，要不要先卖</b>　别卖。收盘时亏着的，隔夜平均补回得更多：SOXL 平均 +0.77%，收盘时赚着的是 +0.44%。亏着就在收盘前卖掉的话，平均每次从 +0.98% 降到 +0.70%。LABU、另外 17 只基金和 2010 年以前的推算都是这样。</p>
+        <p><b>买多少</b>　每只用账户的 25%，钱先给急跌反弹用。闲钱在 QQQ 或 SGOV 里也不用先卖，用保证金借一晚。</p>
         <p><b>为什么没有止损</b>　用纳指期货十年的分钟线试过：当晚跌回开盘价就卖，每次平均赚的从 +0.43% 降到 +0.23%。隔夜跳空时止损也挡不住，所以靠仓位控制。</p>
-        <p><b>触发后</b>　看板按观察到的价格记账，不能确认实际成交。报价可能滞后，错过触发不补发新入场提示。</p>
+        <p><b>触发时没买到</b>　15 分钟内、价格还在触发价附近可以补买，平均少赚一些。再晚就算了。</p>
+        <p><b>大盘弱的时候</b>　这条规则反而更好。QQQ 在 200 日均线下方时，SOXL 162 次里 65% 赚钱，平均 +1.93%，上方时是 +0.73%。</p>
         <p><b>从哪来的</b>　Larry Williams 1999 年书里的波动突破，他在 1987 年的期货实盘比赛一年赚了 11,376%。开盘价加上一场波幅的一部分是他的做法，这里用一半。「上一场收跌才做」是看板加的：19 只 2 倍或 3 倍 ETF 里有 18 只，这样做比收涨后做更好。2010 年以前的 6 个市场也都是这样。各家高手的打法和实测见仓库里的 docs/masters.md。</p>
       </details>
-      <details><summary>旧版全天触发的日线回测</summary>
+      <details><summary>回测：赚多少，亏多少</summary>
         <div class="tableWrap"><table class="odds"><thead><tr><th>每次买卖</th><th>次数</th><th>赚钱</th><th>平均</th><th>最差</th></tr></thead><tbody>
           <tr><th>SOXL，2010 年以来</th><td>782</td><td>62%</td><td>+0.98%</td><td>−19%</td></tr>
           <tr><th>　2018 年以来</th><td>416</td><td>62%</td><td>+1.18%</td><td>−19%</td></tr>
@@ -159,10 +117,10 @@
           <tr><th>　2022 年以来</th><td>241</td><td>55%</td><td>+0.50%</td><td>−15%</td></tr>
         </tbody></table></div>
         <div class="tableWrap"><table class="odds"><thead><tr><th>整个账户，67 个季度</th><th>赚钱</th><th>平均</th><th>最差</th><th>最多跌过</th></tr></thead><tbody>
-          <tr><th>急跌反弹 50%，闲钱 QQQ</th><td>51</td><td>+6.8%</td><td>−26%</td><td>−36%</td></tr>
-          <tr><th>　加上突破单</th><td>52</td><td>+8.7%</td><td>−30%</td><td>−42%</td></tr>
-          <tr><th>急跌反弹 33%，闲钱现金</th><td>47</td><td>+2.6%</td><td>−12%</td><td>−22%</td></tr>
-          <tr><th>　加上突破单</th><td>52</td><td>+6.8%</td><td>−17%</td><td>−31%</td></tr>
+          <tr><th>抄底 50%，闲钱 QQQ</th><td>51</td><td>+6.8%</td><td>−26%</td><td>−36%</td></tr>
+          <tr><th>　加上突破单</th><td>54</td><td>+10.9%</td><td>−30%</td><td>−43%</td></tr>
+          <tr><th>抄底 25%，闲钱 SGOV</th><td>50</td><td>+2.4%</td><td>−8%</td><td>−16%</td></tr>
+          <tr><th>　加上突破单</th><td>57</td><td>+7.0%</td><td>−13%</td><td>−27%</td></tr>
         </tbody></table></div>
         <p>赚的时候平均 +3.6%，亏的时候平均 −3.3%。到 2026 年 12 月 24 日，没过完的第四季度也算。SOXL 每次来回扣 0.1%，LABU 扣 0.2%，没算税和换汇。</p>
         <p><b>要打折扣看</b>　SOXL 在 2010 到 2013 年成交少，开盘价不准，成绩偏高。往后每次按 +0.6% 到 +0.9% 估计更稳妥。最好的 20 次占了四成利润，别挑着做。</p>
@@ -246,17 +204,13 @@
       <p id="bounceLead"></p>
       <p id="bounceStress" class="hint"></p>
       <div id="bounceRows"></div>
-      <div class="dipControls">
-        <label>每只用多少钱 <select id="dipShare"><option value="2">50%</option><option value="3">33%</option><option value="4">25%</option></select></label>
-        <label>一共（美元） <input id="dipBudget" type="number" min="1" max="1000000000" step="any" inputmode="decimal" placeholder="选填"></label>
-      </div>
       <details><summary>规则和下单</summary>
         <p><a href="practice/#shapes">看两个真实例子</a>，或者<a href="practice/#quarter">拿真实行情练一个季度</a>。</p>
         <p><b>什么时候买</b>　QQQ 收盘后两日 RSI 低于 5，并且不高于 5 日均线，第二天开盘买 TQQQ。SMH 同样，买 SOXL。两边独立判断。回测按开盘成交。当天收盘前补买，胜率一样，每笔平均少 0.4 个百分点，再晚就别追。</p>
         <p><b>什么时候卖</b>　QQQ（或 SMH）收盘高于 5 日均线，或者拿满 10 个交易日，第二天开盘卖。回测平均持有 3.4 天。漏卖了就在下一个开盘卖，以 IBKR 的实际持仓为准。</p>
         <p><b>没有急跌时为什么不买</b>　试过手上空着就买、用同样的卖法。平均每季度从 +7.3% 变成 +10.0%，但赚钱的季度从 51 个减到 43 个，最差的季度亏 55%，整个账户从高点跌过 77%。平时的上涨，闲钱拿 QQQ 已经赚到一部分。</p>
-        <p><b>为什么没有止损线</b>　试过 3 倍 ETF 收盘亏 8%、12% 或 20% 就卖：平均每季度少赚 0.3 到 1.4 个百分点。2026 年第四季度会少亏（约 15%，不是 26%），2020 年第一季度会多亏（23% 到 30%，不是 17%），合起来没有更好。想少亏，就把“每只用多少钱”调小。</p>
-        <p><b>闲钱放哪</b>　QQQ 收盘高于 200 日均线就拿 QQQ，低于就留现金。要买 TQQQ 或 SOXL 时，同一个开盘先卖出一部分 QQQ。现金账户可能要等 QQQ 卖出后才能买，先看 IBKR 的下单预览。不借钱，涨跌以后也不用调回原来的比例。</p>
+        <p><b>为什么没有止损线</b>　试过 3 倍 ETF 收盘亏 8%、12% 或 20% 就卖：平均每季度少赚 0.3 到 1.4 个百分点。2026 年第四季度会少亏（约 15%，不是 26%），2020 年第一季度会多亏（23% 到 30%，不是 17%），合起来没有更好。想少亏，就把最上面的「抄底每只用」调小。</p>
+        <p><b>闲钱放哪</b>　QQQ 收盘高于 200 日均线就拿 QQQ，低于就换成短期国债 SGOV。也可以一直放 SGOV，少赚一些，跌得浅很多，数字见最上面的「怎么选仓位」。要买 TQQQ 或 SOXL 时，同一个开盘先卖出一部分闲钱。涨跌以后也不用调回原来的比例。</p>
         <p><b>怎么下单</b>　看板不发单。使用 <a href="https://www.interactivebrokers.com/en/trading/ordertypes.php" target="_blank" rel="noopener noreferrer">IBKR 开盘市价单</a>（MKT、OPG）时，先在预览中核对可用资金、股数和截止时间。交易所发布订单失衡数据后可能无法撤改。</p>
         <p>这里和「本轮计划」是两套做法，各用各的钱。比例只记在这个浏览器里，金额不会传出去。页面不知道你手上有什么，成交以 IBKR 为准。</p>
       </details>
@@ -558,6 +512,78 @@
       </details>
       </div>
     </section>
+    <details id="research">
+      <summary><b>研究记录</b> <span>开盘和夜盘、三种买法对照、晚几分钟买差多少。只作参考，今晚怎么做看最上面</span></summary>
+    <section id="opening">
+      <div class="title"><h2>开盘与长线 <small class="hint" id="openDate"></small></h2><span class="pill" id="openState">读取中</span></div>
+      <p id="openNight"></p>
+      <div id="openLive" hidden>
+        <div class="openGrid">
+          <div>
+            <div class="studyFilters"><select id="openSymbol" aria-label="查看近期美股开盘"><option>SOXL</option><option>QQQ</option><option>SOXS</option></select><b>近期常规盘</b></div>
+            <div class="tableWrap"><table class="odds"><thead><tr><th>美东</th><th>NQ 夜盘</th><th>开盘价</th><th>跳空</th><th>首半小时</th><th>开到收</th></tr></thead><tbody id="openRows"></tbody></table></div>
+            <p class="hint" id="openRange"></p>
+          </div>
+          <div>
+            <div class="studyFilters"><b>模型对照</b><span class="hint">从当日开盘算起 · 仅研究</span></div>
+            <div class="tableWrap"><table class="odds"><thead><tr><th>区间</th><th>截至前收</th><th>加夜盘</th><th>加开盘</th><th>历史误差</th></tr></thead><tbody id="openForecast"></tbody></table></div>
+            <p class="hint" id="openExplain"></p>
+            <p class="hint" id="openHalf"></p>
+          </div>
+        </div>
+      </div>
+      <details id="fitHistory" hidden>
+        <summary>夜盘能否改善判断 · 急跌反弹和长线持仓回测</summary>
+        <p id="fitRisk"></p>
+        <div class="studyFilters">
+          <select id="fitSlice" aria-label="长短线回测时段"><option value="full">2019 年起</option><option value="before">2019 至 2023 年</option><option value="recent">2024 年起</option></select>
+          <select id="fitTarget" aria-label="模型检验目标"><option value="QQQ63">QQQ 63 日</option><option value="QQQ252">QQQ 252 日</option><option value="QQQday">QQQ 当天</option><option value="SOXLnext">SOXL 到次日开盘</option><option value="SOXLhalf">SOXL 10:00 到次日开盘</option></select>
+        </div>
+        <div class="openGrid">
+          <div>
+            <div class="tableWrap"><table class="odds"><thead><tr><th>持仓方法</th><th>年化</th><th>最大回撤</th></tr></thead><tbody id="portfolioRows"></tbody></table></div>
+            <p class="hint" id="portfolioNote"></p>
+          </div>
+          <div>
+            <div class="tableWrap"><table class="odds"><thead><tr><th>当时可用的数据</th><th>方向命中</th><th>均方根误差</th></tr></thead><tbody id="fitRows"></tbody></table></div>
+            <p class="hint" id="fitNote"></p>
+          </div>
+        </div>
+        <p class="hint">原组合按 QQQ 和 SMH 的急跌反弹规则交易 TQQQ 和 SOXL，闲钱在 QQQ 高于 200 日线时持有 QQQ。择时仅在 63 日拟合为负时暂停闲钱持有。降仓只影响新开的反弹仓。各方案分开回测，单边成本 0.05%，回撤按收盘净值计算，历史表现不保证未来收益。</p>
+      </details>
+    </section>
+      <section id="studies">
+      <div class="studyBoards">
+      <div id="breakStudy" hidden>
+        <div class="title"><b>短线对照</b><span class="hint">只记录，不加仓</span></div>
+        <p class="hint" id="trialNote"></p>
+        <div class="tableWrap"><table class="odds"><thead><tr><th>条件</th><th>SOXL</th><th>LABU</th></tr></thead><tbody id="trialRows"></tbody></table></div>
+        <details><summary>三种观察条件和记录方式</summary>
+          <p>都要求上一场收跌，只看开盘后两小时。5 分钟确认等一根完整 5 分钟线收在触发价或以上且高于日内 VWAP。15 分钟突破看开盘前 15 分钟最高价再加一美分。跌后收复等 5 分钟线从开盘价和 VWAP 下方收回到两者上方。</p>
+          <p>收线条件按下一分钟开盘价记录，突破按触价或更高的跳空价记录。每种条件每天只记第一次，按下一个交易日开盘价估算退出。小字显示上线后及时记录的胜负和每笔均值。晚到超过四分钟的信号只回看，不计入均值。各行分开统计，不叠加交易。</p>
+        </details>
+      </div>
+      <div id="shortHistory" hidden>
+        <div class="title"><b>账户一天涨跌 2% 有多常见</b><span class="hint">仅切换历史回测</span></div>
+        <div class="studyFilters">
+          <select id="studyFund" aria-label="回测基金"><option>SOXL</option><option>LABU</option></select>
+          <select id="studySlice" aria-label="回测时段"><option value="all">历史分钟线</option><option value="recent">近期 5 分钟线</option></select>
+          <select id="studySize" aria-label="回测仓位"><option value="12.5">仓位 12.5%</option><option value="25.0" selected>仓位 25%</option><option value="50.0">仓位 50%</option></select>
+        </div>
+        <p id="targetNote"></p>
+        <div class="tableWrap"><table class="odds"><thead><tr><th>条件</th><th>笔数</th><th>日均</th><th>最大回撤</th><th>涨 ≥2%</th><th>跌 ≥2%</th></tr></thead><tbody id="targetRows"></tbody></table></div>
+        <p class="hint" id="targetFoot"></p>
+        <details id="executionStudy" hidden>
+          <summary>手机晚看到信号，等回踩还是直接跟进</summary>
+          <div class="studyFilters"><select id="timingRule" aria-label="延迟入场对照条件"><option value="early">看板的突破单</option><option value="hold5">5 分钟确认</option><option value="range15">15 分钟突破</option></select><span class="hint">独立回测 · 仓位上限 25%</span></div>
+          <p id="timingLive"></p>
+          <div class="tableWrap"><table class="odds"><thead><tr><th>入场方式</th><th>笔数</th><th>平均仓位</th><th>账户日均</th><th>最大回撤</th></tr></thead><tbody id="timingRows"></tbody></table></div>
+          <p class="hint" id="timingNote"></p>
+        </details>
+      </div>
+      </div>
+      </section>
+    </details>
     <footer><span>Yahoo Finance · 美元 · 时段以美东为准 · 行情可能延迟 · 仅供参考</span><span id="sync"></span></footer>
   </main>
   <dialog id="account">

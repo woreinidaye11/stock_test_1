@@ -31,7 +31,8 @@
       function cell(value,note='',cls='') {
         const el=tr.insertCell();
         el.dataset.label=head[el.cellIndex].textContent;
-        el.className=cls;
+        el.classList.toggle('blank',value==='—' && (!note || note==='—' || note==='缺量'));
+        if (cls) el.classList.add(cls);
         el.textContent=value;
         if(note) {
           const sub=document.createElement('small');
