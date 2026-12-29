@@ -104,11 +104,12 @@ class ServiceTests(unittest.TestCase):
         row = rule.view(start+41*60)["rows"][0]
         self.assertEqual((row["state"], row["hit"], row["paid"]), ("hit", start+40*60, 41.5))
         self.at(rule, start+7200)
-        self.assertEqual(self.calls, [("LABU", "1m", "1d")])               # a bought fund is left alone until its sale
+        self.assertEqual(self.calls, [(name, "1m", "1d") for name in breakout.FUNDS])  # finish all comparison windows
 
         rule = breakout.Breakout(self.path)                                 # a restart in between changes nothing
         self.at(rule, CLOSE[DAYS[2]]+61)
-        self.assertTrue(rule.items["LABU"][DAYS[2]]["over"])
+        self.assertTrue(rule.items["LABU"][DAYS[2]]["finished"])
+        self.assertNotIn("hit", rule.items["LABU"][DAYS[2]])
         self.at(rule, CLOSE[DAYS[2]]+901)
         self.assertEqual(self.calls, [("SOXL", "1d", "1mo"), ("LABU", "1d", "1mo")])
         view = rule.view(CLOSE[DAYS[2]]+901)
@@ -141,6 +142,46 @@ class ServiceTests(unittest.TestCase):
         self.blank = {("SOXL", DAYS[0])}
         with self.assertRaises(market.FeedError):
             self.at(breakout.Breakout(self.path.with_name("other")), CLOSE[DAYS[1]]+1000)
+
+    def test_window_ends_before_1130_and_the_later_breakout_is_ignored(self):
+        rule = breakout.Breakout(self.path)
+        self.at(rule, CLOSE[DAYS[1]]+1000)
+        self.path_of["SOXL"][DAYS[2]] = {0: 40, 120: 42}
+        start = OPEN[DAYS[2]]
+        self.at(rule, start+7199)
+        view = rule.view(start+7199)
+        self.assertEqual((view["cutoff"], view["rows"][0]["state"]), (start+7200, "waiting"))
+        self.assertEqual(rule.view(start+7200)["rows"][0]["state"], "expired")
+        self.at(rule, start+7300)
+        item = rule.items["SOXL"][DAYS[2]]
+        self.assertTrue(item["over"])
+        self.assertNotIn("hit", item)
+        self.assertFalse(item.get("trials"))
+        self.at(rule, start+8000)
+        self.assertFalse(self.calls)
+
+    def test_confirmations_use_the_next_open_and_do_not_create_a_holding(self):
+        rule = breakout.Breakout(self.path)
+        self.at(rule, CLOSE[DAYS[1]]+1000)
+        self.path_of["SOXL"][DAYS[2]] = {0: 40, 3: 39, 9: 40.4, 15: 41}
+        start = OPEN[DAYS[2]]
+        self.at(rule, start+599)
+        self.assertFalse(rule.items["SOXL"][DAYS[2]].get("trials"))
+        self.at(rule, start+610)
+        self.at(rule, start+960)
+        saved = rule.items["SOXL"][DAYS[2]]
+        self.assertEqual(saved["trials"]["reclaim"]["time"], start+600)
+        self.assertEqual(saved["trials"]["range15"]["paid"], 40.41)
+        self.assertNotIn("hit", saved)
+        self.at(rule, start+7300)
+        again = breakout.Breakout(self.path)
+        self.at(again, OPEN[DAYS[3]]+60)
+        view = again.view(OPEN[DAYS[3]]+60)
+        self.assertIsNone(view["rows"][0]["held"])
+        self.assertEqual(view["record"]["trades"], 0)
+        self.assertEqual(view["study"]["SOXL"]["range15"]["count"], 1)
+        self.assertEqual(view["study"]["SOXL"]["reclaim"]["won"], 1)
+        self.assertEqual(view["study"]["SOXL"]["hold5"]["count"], 0)
 
     def test_a_service_that_was_off_catches_up(self):
         rule = breakout.Breakout(self.path)

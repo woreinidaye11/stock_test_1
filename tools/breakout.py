@@ -1,12 +1,12 @@
 """Larry Williams' volatility breakout on two fast 3x funds, one night at a time.
 
 Only after a close under the close before. At the next session a buy stop waits at the opening price plus half of the
-last session's range. If the fund trades there it is bought, and it is sold at the opening of the session after,
+last session's range. If the fund trades there in the first two hours it is bought and sold at the following opening,
 whatever it stands at. The entry is the one of his 1999 book, Long-Term Secrets to Short-Term Trading. Waiting for a
 lower close is the only thing added. A quarter of the account per fund, from money the dip rule of tools/bounce.py leaves
 free. There is no stop: on ten years of minutes a stop on the first evening cost more than it saved.
 
-tools/breakout_study.py replays the rule with the functions here. The dashboard sends no orders.
+tools/watching_study.py compares these windows. The dashboard never sends or cancels orders.
 """
 from datetime import date
 import json
@@ -25,6 +25,8 @@ PART = .5                   # of the last session's range, on top of the opening
 SHARE = .25                 # of the account in each fund
 COST = {"SOXL": .001}       # buying and selling together
 WIDER = .002                # for a fund with less trading
+WINDOW = 120                # minutes from the regular open, exclusive
+TRIALS = ("hold5", "range15", "reclaim")
 READY = 900                 # seconds after a close until its prices no longer change
 
 
@@ -47,6 +49,49 @@ def reached(bars, price):
     return next(((b[0], max(b[1], price)) for b in bars if b[2] >= price), None)
 
 
+def entries(bars, width, previous, step):
+    """Threshold orders pay gaps. Decisions on bar closes must wait for a subsequent open."""
+    opening = bars[0][1]
+    target = level(opening, step)
+    ordered = [bars[i] for i in sorted(bars)]
+    hit = reached(ordered, target)
+    result = {}
+    if hit:
+        result["all_day"] = hit
+        if hit[0] < WINDOW:
+            result["early"] = hit
+            if hit[0] >= width:
+                result["delay"] = hit
+    if width == 60:
+        return result  # hourly data supports only comparisons of the two stop-order windows
+    if all(i in bars for i in range(0, 15, width)):
+        trigger = level(max(bars[i][2] for i in range(0, 15, width)), .01)
+        orb = reached([b for b in ordered if 15 <= b[0] < WINDOW], trigger)
+        if orb:
+            result["range15"] = orb
+    amount = volume = 0.
+    below = None
+    for m, _, h, low, c, v in ordered:
+        end = m+width
+        if end >= WINDOW:
+            break
+        volume += v
+        amount += v*(h+low+c)/3
+        if not volume or end % 5 or not all(j in bars for j in range(end-5, end, width)):
+            continue
+        vwap = amount/volume
+        if end in bars and c > vwap:
+            paid = (end, bars[end][1])
+            if c >= target:
+                result.setdefault("hold5", paid)
+            if end == 30 and c > previous:
+                result["momentum30"] = paid
+            if below == end-5 and c > opening:
+                result.setdefault("reclaim", paid)
+        below = end if c < vwap and c < opening else None
+    return result
+
+
 def settled(now):
     """The last session with final prices."""
     clock = market.market_clock(now)
@@ -59,10 +104,11 @@ def sale(item):
 
 
 def due(item, now):
-    """The session whose minutes this order needs now, if any: its own until the breakout, then the one of the sale."""
+    """Collect the two-hour window, then the exact next regular open for every observed setup."""
     if not item["step"] or item.get("over"):
         return None
-    day = sale(item) if "hit" in item else item["day"]
+    pending = "hit" in item or item.get("trials")
+    day = sale(item) if pending and item.get("finished", True) else item["day"]
     return day if now >= market.session(date.fromisoformat(day))[0] else None
 
 
@@ -112,38 +158,75 @@ class Breakout:
         return dict(fund=fund, day=str(today.after(date.fromisoformat(last))), last=last, close=round(close, 4), before=round(rows[before][2], 4),
                     step=step and round(step, 4), fell=days, seen=now)
 
+    def watch_window(self, item, start, now, prints):
+        """Keep the first two hours only. A late restart may reconstruct a hit, never a new order."""
+        stop = start+WINDOW*60
+        bars = {}
+        for t, o, h, low, c, v in prints:
+            if not start <= t < stop or t > now or not v:
+                continue
+            m = (t-start)//60
+            bars[m] = (m, o, h, low, c, v)
+        if 0 in bars:
+            opening = bars[0][1]
+            if "level" not in item:
+                item.update(opening=round(opening, 4), level=level(opening, item["step"]))
+            volume = sum(b[5] for b in bars.values())
+            if now < stop:
+                last = bars[max(bars)]
+                self.running[item["fund"]] = dict(day=item["day"], time=start+(last[0]+1)*60, price=round(last[4], 4),
+                    average=round(sum((b[2]+b[3]+b[4])/3*b[5] for b in bars.values())/volume, 4))
+            signals = entries(bars, 1, item["close"], item["step"])
+            if "early" in signals and "hit" not in item:
+                minute, paid = signals["early"]
+                item.update(hit=start+60*minute, paid=round(paid, 4), detected=now)
+            trials = dict(item.get("trials", {}))
+            for name in TRIALS:
+                if name not in signals or name in trials:
+                    continue
+                minute, paid = signals[name]
+                trials[name] = dict(time=start+minute*60, paid=round(paid, 4), detected=now)
+            if trials:
+                item["trials"] = trials
+            if "rangeLevel" not in item and all(i in bars for i in range(15)) and now >= start+900:
+                item["rangeLevel"] = level(max(bars[i][2] for i in range(15)), .01)
+        # Allow the last minute to arrive. Never treat a data gap as a confirmed miss.
+        finished = now >= stop+60 and 0 in bars and WINDOW-1 in bars or now >= stop+600
+        item["finished"] = bool(finished)
+        if finished:
+            item["missing"] = WINDOW-len(bars)
+            if "hit" not in item and not item.get("trials"):
+                item["over"] = True
+
     def follow(self, fund, now):
-        """Opening price, breakout and sale of the orders that are due. One request, or none."""
-        waiting = {x["day"]: due(x, now) for x in self.items[fund].values() if due(x, now)}
+        """Use one request for the active window and any unsettled observations."""
+        waiting = {x["day"]: d for x in self.items[fund].values() if (d := due(x, now))}
         if not waiting:
             return
         running = market.market_clock(now)["day"]
         days = {}
         for b in market.candles(market.fetch(fund, "1m", "1d" if set(waiting.values()) == {running} else "5d")):
-            days.setdefault(str(market.day_of(b[0])), []).append(b)
+            if b[0] <= now:
+                days.setdefault(str(market.day_of(b[0])), []).append(b)
         for day in sorted(waiting):
             old = self.items[fund][day]
-            item, (start, close) = dict(old), market.session(date.fromisoformat(day))
-            bars = [b for b in days.get(day, []) if start <= b[0] < close]
-            if "level" not in item and bars and bars[0][0] < start+300:
-                item.update(opening=round(bars[0][1], 4), level=level(bars[0][1], item["step"]))
-            volume = sum(b[5] for b in bars)
-            if day == running and volume:
-                self.running[fund] = dict(day=day, time=bars[-1][0]+60, price=round(bars[-1][4], 4),
-                                          average=round(sum((b[2]+b[3]+b[4])/3*b[5] for b in bars)/volume, 4))
-            if "level" in item and "hit" not in item:
-                found = reached(bars, item["level"])
-                if found:
-                    item.update(hit=found[0], paid=round(found[1], 4))
-            if "hit" in item:
+            item = dict(old)
+            if day == waiting[day]:
+                start = market.session(date.fromisoformat(day))[0]
+                self.watch_window(item, start, now, days.get(day, []))
+            if "hit" in item or item.get("trials"):
                 opened = market.session(date.fromisoformat(sale(item)))[0]
-                first = next((b for b in days.get(sale(item), []) if opened <= b[0] < opened+300), None)
+                first = next((b for b in days.get(sale(item), []) if b[0] == opened), None)
                 if first:
-                    item.update(sold=round(first[1], 4), net=round(first[1]/item["paid"]-1-cost(fund), 6), over=True)
+                    sold = first[1]
+                    if "hit" in item:
+                        item.update(sold=round(sold, 4), net=round(sold/item["paid"]-1-cost(fund), 6))
+                    if item.get("trials"):
+                        item["trials"] = {name: dict(r, sold=round(sold, 4), net=round(sold/r["paid"]-1-cost(fund), 6))
+                                          for name, r in item["trials"].items()}
+                    item["over"] = True
                 elif now >= opened+5*86400:
-                    item["over"] = True         # the source keeps minutes for a few days only
-            elif now >= close+60 and (bars and bars[-1][0] >= close-600 or now >= close+5*86400):
-                item["over"] = True
+                    item["over"] = True
             if item != old:
                 self.save(item)
 
@@ -188,15 +271,34 @@ class Breakout:
         for fund in FUNDS:
             item = items[fund].get(day)
             state = ("loading" if not item else "none" if not item["step"] else "hit" if "hit" in item else
-                     "before" if now < start else "opening" if "level" not in item else "waiting")
+                     "before" if now < start else "expired" if now >= start+WINDOW*60 else
+                     "opening" if "level" not in item else "waiting")
             held = next((x for x in items[fund].values() if sale(x) == day and "hit" in x), None)
             live = self.running.get(fund)
-            rows.append(dict(item or dict(fund=fund), state=state, late=bool(item) and item["seen"] > start, held=held,
-                             live=live if live and state == "waiting" and live["day"] == day and now-live["time"] <= 240 else None))
-        past = [x for f in FUNDS for x in items[f].values() if "net" in x and x["seen"] < market.session(date.fromisoformat(x["day"]))[0]]
+            rows.append(dict(item or dict(fund=fund), state=state, late=bool(item) and item["seen"] >= start, held=held,
+                             live=live if live and now < start+WINDOW*60 and live["day"] == day and -60 <= now-live["time"] <= 60 else None))
+        past, study = [], {}
+        for f in FUNDS:
+            results = {key: [] for key in ("early", *TRIALS)}
+            for x in items[f].values():
+                opening = market.session(date.fromisoformat(x["day"]))[0]
+                if x["seen"] >= opening:
+                    continue
+                if "net" in x and x["hit"] < opening+WINDOW*60 and x.get("detected", x["hit"])-x["hit"] <= 120:
+                    past.append(x)
+                    results["early"].append(x["net"])
+                for key, row in x.get("trials", {}).items():
+                    if key in results and "net" in row and row["detected"]-row["time"] <= 120:
+                        results[key].append(row["net"])
+            study[f] = {k: dict(count=len(v), won=sum(x>0 for x in v), mean=round(sum(v)/len(v), 6) if v else None)
+                        for k, v in results.items()}
         account = 1.
+        returns = {}
         for x in past:
-            account *= 1+SHARE*x["net"]
-        return dict(day=day, open=clock["open"], start=start, close=close, sale=sale(dict(day=day)), rows=rows, share=SHARE, busy=busy,
+            returns[x["day"]] = returns.get(x["day"], 0)+SHARE*x["net"]
+        for net in returns.values():
+            account *= 1+net
+        return dict(day=day, open=clock["open"], start=start, cutoff=start+WINDOW*60, close=close, sale=sale(dict(day=day)),
+                    rows=rows, share=SHARE, busy=busy, study=study,
                     warning=self.warning or ("本机记录读取失败，不再保存" if self.failed else ""),
                     record=dict(trades=len(past), won=sum(x["net"] > 0 for x in past), account=round(account-1, 6)))

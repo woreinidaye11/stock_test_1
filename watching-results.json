@@ -1,0 +1,782 @@
+{
+  "SOXL.all": {
+    "first": "2018-01-02",
+    "last": "2026-03-31",
+    "days": 2069,
+    "width": 1,
+    "costs": 0.001,
+    "settings": {
+      "12.5": {
+        "early": {
+          "trades": 270,
+          "won": 61.4815,
+          "fundMean": 1.3087,
+          "accountMean": 0.0213,
+          "worstDay": -2.3092,
+          "drawdown": -6.9163,
+          "plus2": 3,
+          "minus2": 2
+        },
+        "hold5": {
+          "trades": 236,
+          "won": 61.0169,
+          "fundMean": 1.4193,
+          "accountMean": 0.0202,
+          "worstDay": -2.3255,
+          "drawdown": -3.8635,
+          "plus2": 2,
+          "minus2": 1
+        },
+        "range15": {
+          "trades": 556,
+          "won": 59.8921,
+          "fundMean": 1.1606,
+          "accountMean": 0.039,
+          "worstDay": -2.9523,
+          "drawdown": -7.2153,
+          "plus2": 9,
+          "minus2": 3
+        },
+        "reclaim": {
+          "trades": 228,
+          "won": 59.2105,
+          "fundMean": 1.1899,
+          "accountMean": 0.0164,
+          "worstDay": -3.0561,
+          "drawdown": -6.7427,
+          "plus2": 5,
+          "minus2": 2
+        },
+        "all_day": {
+          "trades": 387,
+          "won": 61.2403,
+          "fundMean": 1.107,
+          "accountMean": 0.0259,
+          "worstDay": -2.3092,
+          "drawdown": -7.3222,
+          "plus2": 4,
+          "minus2": 2
+        },
+        "intraday": {
+          "trades": 265,
+          "won": 56.2264,
+          "fundMean": 0.3563,
+          "accountMean": 0.0057,
+          "worstDay": -0.9975,
+          "drawdown": -4.023,
+          "plus2": 1,
+          "minus2": 0
+        }
+      },
+      "25.0": {
+        "early": {
+          "trades": 270,
+          "won": 61.4815,
+          "fundMean": 1.3087,
+          "accountMean": 0.0427,
+          "worstDay": -4.6185,
+          "drawdown": -13.4668,
+          "plus2": 24,
+          "minus2": 12
+        },
+        "hold5": {
+          "trades": 236,
+          "won": 61.0169,
+          "fundMean": 1.4193,
+          "accountMean": 0.0405,
+          "worstDay": -4.651,
+          "drawdown": -7.638,
+          "plus2": 19,
+          "minus2": 7
+        },
+        "range15": {
+          "trades": 556,
+          "won": 59.8921,
+          "fundMean": 1.1606,
+          "accountMean": 0.078,
+          "worstDay": -5.9046,
+          "drawdown": -14.0801,
+          "plus2": 51,
+          "minus2": 35
+        },
+        "reclaim": {
+          "trades": 228,
+          "won": 59.2105,
+          "fundMean": 1.1899,
+          "accountMean": 0.0328,
+          "worstDay": -6.1122,
+          "drawdown": -13.1406,
+          "plus2": 28,
+          "minus2": 17
+        },
+        "all_day": {
+          "trades": 387,
+          "won": 61.2403,
+          "fundMean": 1.107,
+          "accountMean": 0.0518,
+          "worstDay": -4.6185,
+          "drawdown": -14.2318,
+          "plus2": 31,
+          "minus2": 14
+        },
+        "intraday": {
+          "trades": 265,
+          "won": 56.2264,
+          "fundMean": 0.3563,
+          "accountMean": 0.0114,
+          "worstDay": -1.9949,
+          "drawdown": -7.9179,
+          "plus2": 2,
+          "minus2": 0
+        }
+      },
+      "50.0": {
+        "early": {
+          "trades": 270,
+          "won": 61.4815,
+          "fundMean": 1.3087,
+          "accountMean": 0.0854,
+          "worstDay": -9.2369,
+          "drawdown": -25.5192,
+          "plus2": 75,
+          "minus2": 32
+        },
+        "hold5": {
+          "trades": 236,
+          "won": 61.0169,
+          "fundMean": 1.4193,
+          "accountMean": 0.0809,
+          "worstDay": -9.3019,
+          "drawdown": -14.9202,
+          "plus2": 60,
+          "minus2": 25
+        },
+        "range15": {
+          "trades": 556,
+          "won": 59.8921,
+          "fundMean": 1.1606,
+          "accountMean": 0.1559,
+          "worstDay": -11.8092,
+          "drawdown": -26.7743,
+          "plus2": 149,
+          "minus2": 82
+        },
+        "reclaim": {
+          "trades": 228,
+          "won": 59.2105,
+          "fundMean": 1.1899,
+          "accountMean": 0.0656,
+          "worstDay": -12.2243,
+          "drawdown": -24.9449,
+          "plus2": 67,
+          "minus2": 35
+        },
+        "all_day": {
+          "trades": 387,
+          "won": 61.2403,
+          "fundMean": 1.107,
+          "accountMean": 0.1035,
+          "worstDay": -9.2369,
+          "drawdown": -26.8717,
+          "plus2": 97,
+          "minus2": 49
+        },
+        "intraday": {
+          "trades": 265,
+          "won": 56.2264,
+          "fundMean": 0.3563,
+          "accountMean": 0.0228,
+          "worstDay": -3.9898,
+          "drawdown": -15.3348,
+          "plus2": 13,
+          "minus2": 11
+        }
+      }
+    }
+  },
+  "SOXL.recent": {
+    "first": "2026-10-02",
+    "last": "2026-12-23",
+    "days": 58,
+    "width": 5,
+    "costs": 0.001,
+    "settings": {
+      "12.5": {
+        "early": {
+          "trades": 7,
+          "won": 28.5714,
+          "fundMean": -2.5832,
+          "accountMean": -0.039,
+          "worstDay": -1.2923,
+          "drawdown": -3.0174,
+          "plus2": 0,
+          "minus2": 0
+        },
+        "hold5": {
+          "trades": 7,
+          "won": 28.5714,
+          "fundMean": -3.1529,
+          "accountMean": -0.0476,
+          "worstDay": -1.4559,
+          "drawdown": -3.309,
+          "plus2": 0,
+          "minus2": 0
+        },
+        "range15": {
+          "trades": 18,
+          "won": 38.8889,
+          "fundMean": 0.0063,
+          "accountMean": 0.0002,
+          "worstDay": -1.2446,
+          "drawdown": -4.8587,
+          "plus2": 1,
+          "minus2": 0
+        },
+        "reclaim": {
+          "trades": 13,
+          "won": 53.8462,
+          "fundMean": 1.1229,
+          "accountMean": 0.0315,
+          "worstDay": -0.7912,
+          "drawdown": -2.5509,
+          "plus2": 0,
+          "minus2": 0
+        },
+        "all_day": {
+          "trades": 10,
+          "won": 40.0,
+          "fundMean": -0.6375,
+          "accountMean": -0.0137,
+          "worstDay": -1.5233,
+          "drawdown": -3.2444,
+          "plus2": 0,
+          "minus2": 0
+        },
+        "intraday": {
+          "trades": 7,
+          "won": 28.5714,
+          "fundMean": 0.5315,
+          "accountMean": 0.008,
+          "worstDay": -0.2695,
+          "drawdown": -0.7282,
+          "plus2": 0,
+          "minus2": 0
+        }
+      },
+      "25.0": {
+        "early": {
+          "trades": 7,
+          "won": 28.5714,
+          "fundMean": -2.5832,
+          "accountMean": -0.0779,
+          "worstDay": -2.5845,
+          "drawdown": -5.9676,
+          "plus2": 0,
+          "minus2": 1
+        },
+        "hold5": {
+          "trades": 7,
+          "won": 28.5714,
+          "fundMean": -3.1529,
+          "accountMean": -0.0951,
+          "worstDay": -2.9118,
+          "drawdown": -6.5375,
+          "plus2": 0,
+          "minus2": 1
+        },
+        "range15": {
+          "trades": 18,
+          "won": 38.8889,
+          "fundMean": 0.0063,
+          "accountMean": 0.0005,
+          "worstDay": -2.4892,
+          "drawdown": -9.5222,
+          "plus2": 2,
+          "minus2": 2
+        },
+        "reclaim": {
+          "trades": 13,
+          "won": 53.8462,
+          "fundMean": 1.1229,
+          "accountMean": 0.0629,
+          "worstDay": -1.5823,
+          "drawdown": -5.0556,
+          "plus2": 2,
+          "minus2": 0
+        },
+        "all_day": {
+          "trades": 10,
+          "won": 40.0,
+          "fundMean": -0.6375,
+          "accountMean": -0.0275,
+          "worstDay": -3.0466,
+          "drawdown": -6.4136,
+          "plus2": 2,
+          "minus2": 2
+        },
+        "intraday": {
+          "trades": 7,
+          "won": 28.5714,
+          "fundMean": 0.5315,
+          "accountMean": 0.016,
+          "worstDay": -0.5391,
+          "drawdown": -1.4528,
+          "plus2": 0,
+          "minus2": 0
+        }
+      },
+      "50.0": {
+        "early": {
+          "trades": 7,
+          "won": 28.5714,
+          "fundMean": -2.5832,
+          "accountMean": -0.1559,
+          "worstDay": -5.1691,
+          "drawdown": -11.6702,
+          "plus2": 0,
+          "minus2": 3
+        },
+        "hold5": {
+          "trades": 7,
+          "won": 28.5714,
+          "fundMean": -3.1529,
+          "accountMean": -0.1903,
+          "worstDay": -5.8237,
+          "drawdown": -12.7589,
+          "plus2": 0,
+          "minus2": 3
+        },
+        "range15": {
+          "trades": 18,
+          "won": 38.8889,
+          "fundMean": 0.0063,
+          "accountMean": 0.001,
+          "worstDay": -4.9785,
+          "drawdown": -18.2881,
+          "plus2": 3,
+          "minus2": 5
+        },
+        "reclaim": {
+          "trades": 13,
+          "won": 53.8462,
+          "fundMean": 1.1229,
+          "accountMean": 0.1258,
+          "worstDay": -3.1647,
+          "drawdown": -9.928,
+          "plus2": 4,
+          "minus2": 3
+        },
+        "all_day": {
+          "trades": 10,
+          "won": 40.0,
+          "fundMean": -0.6375,
+          "accountMean": -0.055,
+          "worstDay": -6.0932,
+          "drawdown": -12.531,
+          "plus2": 2,
+          "minus2": 4
+        },
+        "intraday": {
+          "trades": 7,
+          "won": 28.5714,
+          "fundMean": 0.5315,
+          "accountMean": 0.0321,
+          "worstDay": -1.0782,
+          "drawdown": -2.8911,
+          "plus2": 2,
+          "minus2": 0
+        }
+      }
+    }
+  },
+  "LABU.all": {
+    "first": "2018-02-01",
+    "last": "2026-03-31",
+    "days": 641,
+    "width": 1,
+    "costs": 0.002,
+    "settings": {
+      "12.5": {
+        "early": {
+          "trades": 95,
+          "won": 65.2632,
+          "fundMean": 1.7128,
+          "accountMean": 0.0317,
+          "worstDay": -1.8602,
+          "drawdown": -3.0512,
+          "plus2": 3,
+          "minus2": 0
+        },
+        "hold5": {
+          "trades": 85,
+          "won": 60.0,
+          "fundMean": 1.2647,
+          "accountMean": 0.021,
+          "worstDay": -1.9698,
+          "drawdown": -2.2133,
+          "plus2": 1,
+          "minus2": 0
+        },
+        "range15": {
+          "trades": 158,
+          "won": 53.1646,
+          "fundMean": 0.7264,
+          "accountMean": 0.0224,
+          "worstDay": -1.7847,
+          "drawdown": -4.9874,
+          "plus2": 3,
+          "minus2": 0
+        },
+        "reclaim": {
+          "trades": 65,
+          "won": 46.1538,
+          "fundMean": -0.0126,
+          "accountMean": -0.0002,
+          "worstDay": -1.6852,
+          "drawdown": -5.3642,
+          "plus2": 1,
+          "minus2": 0
+        },
+        "all_day": {
+          "trades": 122,
+          "won": 63.1148,
+          "fundMean": 1.4599,
+          "accountMean": 0.0347,
+          "worstDay": -1.8602,
+          "drawdown": -3.0512,
+          "plus2": 3,
+          "minus2": 0
+        },
+        "intraday": {
+          "trades": 95,
+          "won": 52.6316,
+          "fundMean": 0.279,
+          "accountMean": 0.0052,
+          "worstDay": -1.1856,
+          "drawdown": -2.492,
+          "plus2": 0,
+          "minus2": 0
+        }
+      },
+      "25.0": {
+        "early": {
+          "trades": 95,
+          "won": 65.2632,
+          "fundMean": 1.7128,
+          "accountMean": 0.0635,
+          "worstDay": -3.7204,
+          "drawdown": -6.0546,
+          "plus2": 8,
+          "minus2": 3
+        },
+        "hold5": {
+          "trades": 85,
+          "won": 60.0,
+          "fundMean": 1.2647,
+          "accountMean": 0.0419,
+          "worstDay": -3.9397,
+          "drawdown": -4.4221,
+          "plus2": 6,
+          "minus2": 3
+        },
+        "range15": {
+          "trades": 158,
+          "won": 53.1646,
+          "fundMean": 0.7264,
+          "accountMean": 0.0448,
+          "worstDay": -3.5693,
+          "drawdown": -9.8323,
+          "plus2": 12,
+          "minus2": 7
+        },
+        "reclaim": {
+          "trades": 65,
+          "won": 46.1538,
+          "fundMean": -0.0126,
+          "accountMean": -0.0003,
+          "worstDay": -3.3704,
+          "drawdown": -10.625,
+          "plus2": 8,
+          "minus2": 4
+        },
+        "all_day": {
+          "trades": 122,
+          "won": 63.1148,
+          "fundMean": 1.4599,
+          "accountMean": 0.0695,
+          "worstDay": -3.7204,
+          "drawdown": -6.0546,
+          "plus2": 9,
+          "minus2": 3
+        },
+        "intraday": {
+          "trades": 95,
+          "won": 52.6316,
+          "fundMean": 0.279,
+          "accountMean": 0.0103,
+          "worstDay": -2.3711,
+          "drawdown": -4.9479,
+          "plus2": 1,
+          "minus2": 1
+        }
+      },
+      "50.0": {
+        "early": {
+          "trades": 95,
+          "won": 65.2632,
+          "fundMean": 1.7128,
+          "accountMean": 0.1269,
+          "worstDay": -7.4408,
+          "drawdown": -11.9176,
+          "plus2": 27,
+          "minus2": 11
+        },
+        "hold5": {
+          "trades": 85,
+          "won": 60.0,
+          "fundMean": 1.2647,
+          "accountMean": 0.0839,
+          "worstDay": -7.8794,
+          "drawdown": -8.8247,
+          "plus2": 20,
+          "minus2": 13
+        },
+        "range15": {
+          "trades": 158,
+          "won": 53.1646,
+          "fundMean": 0.7264,
+          "accountMean": 0.0895,
+          "worstDay": -7.1387,
+          "drawdown": -19.0831,
+          "plus2": 39,
+          "minus2": 27
+        },
+        "reclaim": {
+          "trades": 65,
+          "won": 46.1538,
+          "fundMean": -0.0126,
+          "accountMean": -0.0006,
+          "worstDay": -6.7407,
+          "drawdown": -20.7825,
+          "plus2": 14,
+          "minus2": 18
+        },
+        "all_day": {
+          "trades": 122,
+          "won": 63.1148,
+          "fundMean": 1.4599,
+          "accountMean": 0.1389,
+          "worstDay": -7.4408,
+          "drawdown": -11.9176,
+          "plus2": 29,
+          "minus2": 12
+        },
+        "intraday": {
+          "trades": 95,
+          "won": 52.6316,
+          "fundMean": 0.279,
+          "accountMean": 0.0207,
+          "worstDay": -4.7422,
+          "drawdown": -9.7516,
+          "plus2": 8,
+          "minus2": 5
+        }
+      }
+    }
+  },
+  "LABU.recent": {
+    "first": "2026-10-02",
+    "last": "2026-12-23",
+    "days": 58,
+    "width": 5,
+    "costs": 0.002,
+    "settings": {
+      "12.5": {
+        "early": {
+          "trades": 9,
+          "won": 33.3333,
+          "fundMean": -2.0638,
+          "accountMean": -0.04,
+          "worstDay": -1.0975,
+          "drawdown": -2.784,
+          "plus2": 0,
+          "minus2": 0
+        },
+        "hold5": {
+          "trades": 8,
+          "won": 25.0,
+          "fundMean": -2.1951,
+          "accountMean": -0.0378,
+          "worstDay": -0.9902,
+          "drawdown": -2.592,
+          "plus2": 0,
+          "minus2": 0
+        },
+        "range15": {
+          "trades": 19,
+          "won": 42.1053,
+          "fundMean": -0.749,
+          "accountMean": -0.0307,
+          "worstDay": -1.1124,
+          "drawdown": -2.8137,
+          "plus2": 0,
+          "minus2": 0
+        },
+        "reclaim": {
+          "trades": 9,
+          "won": 55.5556,
+          "fundMean": 0.6235,
+          "accountMean": 0.0121,
+          "worstDay": -0.6329,
+          "drawdown": -0.6329,
+          "plus2": 0,
+          "minus2": 0
+        },
+        "all_day": {
+          "trades": 10,
+          "won": 40.0,
+          "fundMean": -1.281,
+          "accountMean": -0.0276,
+          "worstDay": -1.0975,
+          "drawdown": -2.784,
+          "plus2": 0,
+          "minus2": 0
+        },
+        "intraday": {
+          "trades": 9,
+          "won": 22.2222,
+          "fundMean": -1.1765,
+          "accountMean": -0.0228,
+          "worstDay": -0.5258,
+          "drawdown": -1.5481,
+          "plus2": 0,
+          "minus2": 0
+        }
+      },
+      "25.0": {
+        "early": {
+          "trades": 9,
+          "won": 33.3333,
+          "fundMean": -2.0638,
+          "accountMean": -0.0801,
+          "worstDay": -2.195,
+          "drawdown": -5.5167,
+          "plus2": 0,
+          "minus2": 1
+        },
+        "hold5": {
+          "trades": 8,
+          "won": 25.0,
+          "fundMean": -2.1951,
+          "accountMean": -0.0757,
+          "worstDay": -1.9805,
+          "drawdown": -5.1395,
+          "plus2": 0,
+          "minus2": 0
+        },
+        "range15": {
+          "trades": 19,
+          "won": 42.1053,
+          "fundMean": -0.749,
+          "accountMean": -0.0613,
+          "worstDay": -2.2248,
+          "drawdown": -5.5706,
+          "plus2": 0,
+          "minus2": 1
+        },
+        "reclaim": {
+          "trades": 9,
+          "won": 55.5556,
+          "fundMean": 0.6235,
+          "accountMean": 0.0242,
+          "worstDay": -1.2658,
+          "drawdown": -1.2658,
+          "plus2": 1,
+          "minus2": 0
+        },
+        "all_day": {
+          "trades": 10,
+          "won": 40.0,
+          "fundMean": -1.281,
+          "accountMean": -0.0552,
+          "worstDay": -2.195,
+          "drawdown": -5.5167,
+          "plus2": 0,
+          "minus2": 1
+        },
+        "intraday": {
+          "trades": 9,
+          "won": 22.2222,
+          "fundMean": -1.1765,
+          "accountMean": -0.0456,
+          "worstDay": -1.0516,
+          "drawdown": -3.0783,
+          "plus2": 0,
+          "minus2": 0
+        }
+      },
+      "50.0": {
+        "early": {
+          "trades": 9,
+          "won": 33.3333,
+          "fundMean": -2.0638,
+          "accountMean": -0.1601,
+          "worstDay": -4.39,
+          "drawdown": -10.8296,
+          "plus2": 0,
+          "minus2": 2
+        },
+        "hold5": {
+          "trades": 8,
+          "won": 25.0,
+          "fundMean": -2.1951,
+          "accountMean": -0.1514,
+          "worstDay": -3.961,
+          "drawdown": -10.1017,
+          "plus2": 0,
+          "minus2": 2
+        },
+        "range15": {
+          "trades": 19,
+          "won": 42.1053,
+          "fundMean": -0.749,
+          "accountMean": -0.1227,
+          "worstDay": -4.4497,
+          "drawdown": -10.9166,
+          "plus2": 2,
+          "minus2": 3
+        },
+        "reclaim": {
+          "trades": 9,
+          "won": 55.5556,
+          "fundMean": 0.6235,
+          "accountMean": 0.0484,
+          "worstDay": -2.5315,
+          "drawdown": -2.5315,
+          "plus2": 1,
+          "minus2": 1
+        },
+        "all_day": {
+          "trades": 10,
+          "won": 40.0,
+          "fundMean": -1.281,
+          "accountMean": -0.1104,
+          "worstDay": -4.39,
+          "drawdown": -10.8296,
+          "plus2": 1,
+          "minus2": 2
+        },
+        "intraday": {
+          "trades": 9,
+          "won": 22.2222,
+          "fundMean": -1.1765,
+          "accountMean": -0.0913,
+          "worstDay": -2.1032,
+          "drawdown": -6.0853,
+          "plus2": 0,
+          "minus2": 1
+        }
+      }
+    }
+  }
+}

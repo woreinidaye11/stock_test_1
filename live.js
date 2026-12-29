@@ -541,6 +541,70 @@ function renderTrend() {
     (l && valid(l.net) ? `上次是 ${l.day.slice(5).replace('-','/')} 的 ${l.fund}，${pct(100*l.net)}。` : '')+'记录为行情推算，实际成交请在 IBKR 核对。');
 }
 
+const shortLabels = {early:'原突破', hold5:'5 分钟确认', range15:'15 分钟突破', reclaim:'跌后收复', all_day:'旧版全天', intraday:'11:25 退出'};
+function studyCell(row, tag, main, note, color) {
+  const cell = document.createElement(tag);
+  cell.textContent = main;
+  if (color) cell.className = color;
+  if (note) {
+    const extra = document.createElement('small');
+    extra.textContent = note;
+    cell.append(extra);
+  }
+  row.append(cell);
+}
+function drawTrials(b, old, ended) {
+  $('breakStudy').hidden = !b.study;
+  if (!b.study) return;
+  text('trialNote', `美东 ${b.day} · 11:30 截止（阿德莱德 ${adelaideTime(b.cutoff)}）。表内为美东触发时间和基金收益。`);
+  $('trialRows').replaceChildren(...['early','hold5','range15','reclaim'].map(name=>{
+    const tr = document.createElement('tr');
+    studyCell(tr,'th',shortLabels[name]);
+    for (const item of b.rows) {
+      const record = b.study[item.fund][name];
+      const signal = name==='early' && item.hit ? {...item,time:item.hit} : item.trials?.[name];
+      const delayed = signal && (item.late || signal.detected-signal.time>120);
+      const label = old ? '等待刷新' : item.state==='loading' ? '读取中' : !item.step ? '未收跌' :
+        signal ? `${et.format(signal.time*1000)} · ${fmt(signal.paid)}${delayed?' 回看':''}` :
+        ended ? (item.missing ? '有缺口' : item.finished ? '未触发' : '待核对') :
+        !b.open ? '待开盘' : !item.live ? '等行情' :
+        name==='range15' ? (valid(item.rangeLevel) ? '观察 '+fmt(item.rangeLevel) : '等前 15 分钟') :
+        name==='hold5' ? '等收线确认' : name==='early' ? '等触价' : '等收复';
+      const note = record.count ? `${record.won} 胜 / ${record.count} 笔 · ${pct(record.mean*100)}` : '尚无结算';
+      studyCell(tr,'td',label,note,delayed?'warn':'');
+    }
+    return tr;
+  }));
+}
+
+async function loadShortHistory() {
+  try {
+    const reply = await fetch('/watching-results.json');
+    if (!reply.ok) return;
+    const history = await reply.json();
+    function render() {
+      const fund = $('studyFund').value, slice = $('studySlice').value, size = $('studySize').value;
+      const sample = history[fund+'.'+slice], runs = sample.settings[size], base = runs.early;
+      text('targetNote',`${fund} 用账户的 ${Number(size)}%，单笔扣费后需涨 ${fmt(200/Number(size))}% 才能让账户涨 2%。原突破在 ${sample.days.toLocaleString('en-US')} 个样本日中达到 ${base.plus2} 天（${fmt(100*base.plus2/sample.days)}%），最差一天 ${pct(base.worstDay)}。`);
+      $('targetRows').replaceChildren(...Object.entries(runs).map(([key,r])=>{
+        const tr = document.createElement('tr');
+        studyCell(tr,'th',shortLabels[key]);
+        studyCell(tr,'td',r.trades);
+        studyCell(tr,'td',(r.accountMean>0?'+':'')+r.accountMean.toFixed(3)+'%',null,direction(r.accountMean));
+        studyCell(tr,'td',pct(r.drawdown));
+        studyCell(tr,'td',r.plus2+' 天');
+        studyCell(tr,'td',r.minus2+' 天');
+        return tr;
+      }));
+      text('targetFoot',`${sample.first} 至 ${sample.last}，${sample.width} 分钟线${fund==='LABU' && slice==='all'?'（抽样月份）':''}，往返成本 ${fmt(sample.costs*100)}%。按入场日归属收益，空仓日计零，回撤按结算后账户计算。除 11:25 退出外均在下一交易日开盘退出。历史表现不保证未来收益。`);
+      $('shortHistory').hidden = false;
+    }
+    for (const id of ['studyFund','studySlice','studySize']) $(id).onchange = render;
+    render();
+  } catch (error) { console.warn('回测数据未加载',error); }
+}
+loadShortHistory();
+
 let breakDrawn = '';
 function renderBreakout() {
   const b = board?.breakout, now = Date.now()/1000;
@@ -548,47 +612,46 @@ function renderBreakout() {
   if (!b) return;
   const input = $('dipBudget'), money = input.validity.valid && input.valueAsNumber>0 ? input.valueAsNumber : 0;
   const old = offline || Math.abs(now-board.now)>90, divisor = Number($('dipShare').value);
-  const orders = b.rows.filter(r=>r.step), room = b.busy?.round ? 0 : Math.floor((1-(b.busy?.funds?.length || 0)/divisor)/b.share+1e-9);
+  const end = b.cutoff || b.start+7200, ended = now>=end || board.now>=end;
+  const until = `美东 11:30（阿德莱德 ${adelaideTime(end)}）`;
+  const expired = b.rows.filter(r=>r.step && ended && r.state!=='hit');
+  const orders = b.rows.filter(r=>r.step && !expired.includes(r));
+  const room = b.busy?.round ? 0 : Math.floor((1-(b.busy?.funds?.length || 0)/divisor)/b.share+1e-9);
   const prices = Object.fromEntries(orders.map(r=>{
     const q = board.quotes.find(q=>q.symbol===r.fund);
     return [r.fund, b.open && q && !q.error && !q.stale ? q.price : r.live?.price ?? null];
   }));
-  const key = JSON.stringify([{...b,now:0}, money, prices, old, room, divisor]);
+  const key = JSON.stringify([{...b,now:0}, money, prices, old, room, divisor, ended]);
   if (key===breakDrawn) return;
   breakDrawn = key;
+  drawTrials(b,old,ended);
   const day = value => value.slice(5).replace('-','/'), names = list => list.map(r=>r.fund).join('、');
   const cash = x => x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
-  const opens = `美东 ${day(b.day)} 开盘（阿德莱德 ${adelaideTime(b.start)}）`;
   const held = b.rows.filter(r=>r.held).map(r=>r.held), selling = held.filter(h=>!valid(h.net));
-  const waiting = orders.filter(r=>r.state!=='hit'), hits = orders.filter(r=>r.state==='hit'), loading = b.rows.some(r=>r.state==='loading');
-  text('breakDay', `美东 ${day(b.day)} · 只拿一晚`);
-  const state = old ? '等待更新' : selling.length ? '开盘要卖' : loading ? '读取中' : orders.length && !room ? (b.busy?.round ? '已有计划' : '没有闲钱') : hits.length ? names(hits)+' 已触发' :
-    !orders.length ? '这场不做' : orders.some(r=>valid(r.level)) ? '等触发' : b.open ? '等开盘价' : '开盘后挂单';
+  const hits = orders.filter(r=>r.state==='hit'), loading = b.rows.some(r=>r.state==='loading');
+  const state = old ? '等待更新' : selling.length ? '核对退出' : loading ? '读取中' : hits.length ? names(hits)+' 已触发' :
+    expired.length ? '窗口结束' : orders.length && !room ? (b.busy?.round ? '已有计划' : '没有闲钱') :
+    !orders.length ? '这场不做' : b.open ? '等待触发' : '等待开盘';
+  text('breakDay', `美东 ${day(b.day)} · 开盘后两小时`);
   text('breakState', state);
-  $('breakState').className = 'pill'+(old || selling.length ? ' warn' : hits.length && room ? ' up' : orders.length && room ? ' match' : '');
-  const lines = [], chosen = orders.slice(0, room);
+  $('breakState').className = 'pill'+(old || selling.length || expired.length ? ' warn' : hits.length ? ' up' : '');
+  const lines = [], chosen = old ? [] : orders.slice(0, room);
   if (old) lines.push('页面没有更新，请先核对行情。');
-  if (selling.length) lines.push(`手上有上一场触发时买的 ${selling.map(h=>h.fund).join('、')}，${b.open ? '现在就卖' : opens+'卖'}。`);
-  if (loading) lines.push('收盘 15 分钟后算出下一场的挂单。');
-  else if (!orders.length) lines.push(`${names(b.rows)} 上一场都没有收跌，这场没有突破单。`);
-  else if (!room) lines.push(b.busy?.round ? '本轮计划有持仓或没核对的单，突破单先不做。' : `钱都给急跌反弹的 ${b.busy.funds.join('、')} 用了，这场不挂。`);
-  else {
-    if (waiting.length) lines.push(waiting.some(r=>valid(r.level)) ? `${names(waiting)} 挂买入止损单，碰到触发价才买，当天没碰到就作废。` :
-      `${names(waiting)} 上一场收跌。${b.open ? '开盘价出来后' : opens+'后'}，按下面的触发价挂买入止损单，当天有效。`);
-    if (hits.length) lines.push(`${names(hits)} 已经触发，买到的在美东 ${day(b.sale)} 开盘卖，赚亏都卖。`);
-    if (orders.length>room) lines.push(`闲钱只够 ${room} 只，先做 ${chosen[0].fund}。`);
+  if (selling.length) lines.push(`上一场 ${selling.map(h=>h.fund).join('、')} 触发过，若已成交，请核对本场开盘退出。`);
+  if (expired.length) lines.push(`${names(expired)} 观察窗口已结束。请在 IBKR 核对成交并撤销未成交委托，看板不会自动撤单。`);
+  if (loading) lines.push('收盘后等待完整日线。');
+  else if (!orders.length && !expired.length) lines.push('上一场没有符合条件的基金。');
+  else if (!old && orders.length) {
+    if (hits.length) lines.push(`${names(hits)} 盘中触及过条件，若成交，规则退出为美东 ${day(b.sale)} 开盘。`);
+    if (!room) lines.push('已有计划或资金不足，暂停新入场。');
+    else if (orders.length>hits.length) lines.push(`开盘后观察首次突破，${until}截止。到时请在 IBKR 手动核对并撤销未成交委托。`);
+    if (orders.length>room && room) lines.push(`剩余仓位按 ${chosen[0].fund} 优先展示。`);
   }
   if (b.warning) lines.push(`行情读取有问题（${b.warning}），正在重试。`);
   text('breakLead', lines.join(''));
   $('breakTable').hidden = loading && !held.length;
   $('breakRows').replaceChildren(...b.rows.map(r => {
-    const tr = document.createElement('tr'), add = (tag, main, note, color) => {
-      const cell = document.createElement(tag);
-      cell.textContent = main;
-      if (color) cell.className = color;
-      if (note) { const extra = document.createElement('small'); extra.textContent = note; cell.append(extra); }
-      tr.append(cell);
-    };
+    const tr = document.createElement('tr'), add = (...args)=>studyCell(tr,...args);
     const h = r.held, price = prices[r.fund], shares = money && valid(r.level) ? Math.floor(money*b.share/r.level) : 0;
     const last = h ? valid(h.net) ? `上一场买的已按 ${fmt(h.sold)} 卖，${pct(100*h.net)}` : `上一场 ${fmt(h.paid)} 触发，${b.open?'现在':'开盘'}卖` : '';
     add('th', r.fund);
@@ -596,8 +659,11 @@ function renderBreakout() {
     add('td', !r.step ? '—' : valid(r.level) ? fmt(r.level) : '开盘价 + '+fmt(r.step), r.step && valid(r.level) ? '开盘 '+fmt(r.opening) : '');
     const use = chosen.includes(r);
     add('td', use ? Math.round(100*b.share)+'%' : '—', use && money ? cash(money*b.share)+(shares ? ` 约 ${shares} 股` : '') : '');
-    add('td', r.step && !use && r.state!=='hit' ? (b.busy?.round ? '先不挂' : '闲钱不够，不挂') : {loading:'等收盘价', none:'没跌，不做', before:'开盘后挂单', opening:'等开盘价', waiting:valid(price) ? `还差 ${(100*(r.level/price-1)).toFixed(1)}%` : '等触发',
-      hit:'已触发'}[r.state], r.state==='hit' ? `阿德莱德 ${adelaideTime(r.hit)}，${fmt(r.paid)}`+(last ? '。'+last : '') : last, r.state==='hit' ? 'up' : '');
+    const label = expired.includes(r) ? (r.missing ? '已截止，数据有缺口' : '已截止，核对撤单') : old ? '等待刷新' :
+      r.step && !use && r.state!=='hit' ? '暂停新入场' : {loading:'等收盘价', none:'未收跌', before:'开盘后计算', opening:'等开盘价',
+        waiting:valid(price) ? (price>=r.level ? '触价待核对' : `还差 ${(100*(r.level/price-1)).toFixed(1)}%`) : '等待新报价',
+        hit:'曾触发'}[r.state];
+    add('td', label, r.state==='hit' ? `美东 ${et.format(r.hit*1000)}，${fmt(r.paid)}`+(last ? '。'+last : '') : last, r.state==='hit' && !old ? 'up' : '');
     return tr;
   }));
   const r = b.record;

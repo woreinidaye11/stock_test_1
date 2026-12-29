@@ -388,6 +388,16 @@ td button {color: var(--blue); padding: 3px 10px}
 #trendOrder {background:var(--accent); padding:12px; margin:12px 0; border-radius:10px}
 #trendTable {max-width:640px; margin-top:6px}
 #breakTable {max-width:760px; margin-top:6px}
+#breakStudy, #shortHistory {max-width:780px; margin-top:16px; border-top:1px solid var(--line); padding-top:12px}
+#breakStudy table, #shortHistory table {font-variant-numeric:tabular-nums}
+#breakStudy th, #breakStudy td {white-space:normal}
+#shortHistory tbody tr:first-child {background:var(--accent)}
+#shortHistory tbody tr:first-child th {background:inherit; color:var(--ink)}
+.studyFilters {display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 6px}
+.studyFilters select {font:inherit; color:var(--ink); font-size:13px; border:1px solid var(--line); border-radius:7px; background:var(--card); padding:6px}
+@media(min-width:1120px) {
+  .studyBoards {display:grid; grid-template-columns: 4fr 5fr; gap:28px}
+}
 #breakTable td:last-child {white-space:normal; min-width:150px}
 #breakout .odds th:first-child {white-space:normal}
 #breakTable td small {white-space:normal}
@@ -467,6 +477,10 @@ td button {color: var(--blue); padding: 3px 10px}
   dialog {padding: 18px}
 }
 @media(max-width: 730px) {
+  #shortHistory .odds :is(td,th), #breakStudy .odds :is(td,th) {padding:6px 3px; font-size:12px}
+  #shortHistory .odds th {white-space:normal}
+  #shortHistory .odds td {font-size:11px}
+  .studyFilters select {font-size:12px; padding:6px 4px}
   #pairTable :is(table,thead,tbody) {display:block}
   #pairTable tr {display:grid; grid-template-columns:16% 28% 28% 28%; align-items:center; border-bottom:1px solid var(--line)}
   #pairTable th, #pairTable td {font-size:12px; padding:5px 2px; border:none; white-space:normal; overflow-wrap:anywhere}

@@ -87,7 +87,7 @@ The top of the page turns the sharp-fall rule, the breakout and the morning tren
 
 ### Breakout
 
-[突破单](http://127.0.0.1:8765/#breakout) is Larry Williams' volatility breakout on SOXL and LABU. After a lower close a buy stop goes in at the next session's open plus half of the last session's range. What is bought is sold at the opening after that. The panel shows the stop price, the shares and the day of the sale, and sends no orders. SOXL since 2010: 782 trades, 62% won, +0.98% on average, flattered by thin opening prices before 2014. In one account with the sharp-fall rule the average quarter goes from +6.8% to +8.7%, with a deeper worst fall. See [docs/breakout.md](docs/breakout.md), and [docs/masters.md](docs/masters.md) for the methods of other well-known traders and how they tested (both in Chinese).
+[突破单](http://127.0.0.1:8765/#breakout) watches SOXL and LABU after a lower close, from 09:30 until 11:30 Eastern, and models an exit at the next session's open. The owner handles orders and cancellations in IBKR. Three additional signals are tracked independently using closed five-minute candles or a 15-minute opening range. Switch the history panel between allocations and sample periods to compare account returns and drawdowns. At 25% exposure the SOXL rule gained at least 2% on 24 of 2,069 observed days and lost at least 2% on 12. See the [study and limitations](docs/watching-study.md), [legacy full-day research](docs/breakout.md) and [other methods](docs/masters.md) in Chinese.
 
 ### Morning trend
 

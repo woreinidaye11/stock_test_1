@@ -187,7 +187,8 @@
     if ($('focus').hidden) return;
     const divisor = Number(share.value), input = budget.validity.valid && budget.valueAsNumber>0 ? budget.valueAsNumber : 0;
     const old = offline || Math.abs(Date.now()/1000-board.now)>90;
-    const key = JSON.stringify([b.rows, b.day, b.open, b.busy, t?.state, t?.signal, t?.next, info, divisor, input, old]);
+    const cutoff = b.cutoff || b.start+7200, ended = Math.max(Date.now()/1000,board.now)>=cutoff;
+    const key = JSON.stringify([b.rows, b.day, b.open, b.busy, ended, t?.state, t?.signal, t?.next, info, divisor, input, old]);
     if (key===focusDrawn) return;
     focusDrawn = key;
     const dollars = x => x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
@@ -204,14 +205,18 @@
         if (dip.action==='buy') todo(1,'要买',`${opening}买，用 ${amount(1/divisor)}。${dip.index} 急跌了。`);
         if (dip.action==='hold') todo(4,'拿着',`急跌反弹拿着，第 ${dip.held} 天。${dip.index} 收盘高过 ${fmt(dip.sellAbove)}，再下一个开盘卖。`);
       }
-      if (x?.held && !valid(x.held.net)) todo(0,'要卖',`${opening}卖掉上一场突破单买的。`);
-      if (x?.step) {
+      if (x?.held && !valid(x.held.net)) todo(0,'核对退出',`若上一场突破单已成交，请核对本场开盘退出。`);
+      if (x?.step && ended && x.state!=='hit') {
+        todo(4, '已截止', '突破观察已结束。请在 IBKR 核对成交并撤销未成交委托。');
+      } else if (x?.step) {
         const fits = room>=b.share-1e-9 || x.state==='hit';
         if (fits) room -= b.share;
         if (!fits) say.push('有突破单，但闲钱不够，这场不挂。');
         else if (x.state==='hit') todo(3,'已触发',`突破单在 ${fmt(x.paid)} 触发，买到的在${later}卖。`);
-        else if (valid(x.level)) todo(2,'挂单',`突破单触发价 ${fmt(x.level)}，用 ${amount(b.share, x.level)}。没碰到就不买。`+(x.live ? `现价 ${fmt(x.live.price)}，在当天均价 ${fmt(x.live.average)} ${x.live.price>=x.live.average ? '上方' : '下方'}，离触发价还差 ${(100*(x.level/x.live.price-1)).toFixed(1)}%。` : ''));
-        else todo(2,'挂单',`突破单：${b.open ? '等开盘价出来' : opening+'后'}，在开盘价加 ${fmt(x.step)} 挂买入止损单，用 ${amount(b.share)}。`);
+        else if (old || (b.open && !x.live)) say.push('等待有效开盘价和当前报价，暂不提示入场。');
+        else if (valid(x.level)) todo(2,'观察突破',`触发价 ${fmt(x.level)}，规则仓位 ${amount(b.share, x.level)}。`+(x.live ? `现价 ${fmt(x.live.price)}，当天均价 ${fmt(x.live.average)}。` : ''));
+        else todo(2,'待开盘',`${opening}后，观察开盘价加 ${fmt(x.step)}，规则仓位 ${amount(b.share)}。`);
+        if (fits && x.state!=='hit') say.push(`阿德莱德 ${adelaideTime(cutoff)} 前有效，到时手动核对撤单。`);
         const signs = fund==='SOXL' && [x.fell>=2 && `连跌 ${x.fell} 天`, valid(x.opening) && x.opening<=.97*x.close && `低开 ${(100*(1-x.opening/x.close)).toFixed(1)}%`].filter(Boolean);
         if (fits && x.state!=='hit' && signs?.length) say.push(`加分项：${signs.join('、')}。`);
       } else if (x?.state==='loading') say.push('等收盘价。');
