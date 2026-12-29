@@ -93,7 +93,7 @@ def evaluate(bars, width, previous, step, next_open, fee):
     return result
 
 
-def replay(source, daily, calendar, fee, width):
+def windows(source, daily, calendar):
     """Require the actual previous two and next trading dates. No joining across missing months."""
     dates = {d: (a, b, e) for a, b, d, e in zip(calendar, calendar[1:], calendar[2:], calendar[3:])}
     prices = {r[0]: r for r in daily}
@@ -110,8 +110,14 @@ def replay(source, daily, calendar, fee, width):
         step = breakout.distance(prices[a][4], high, low, close)
         # The exit is the next regular open in today's units, including cash distributions.
         exit_price = prices[e][1]*prices[e][5]/prices[day][5]*scale
-        trades = evaluate(bars, width, close*scale, step*scale, exit_price, fee) if step else {}
+        yield day, bars, close*scale, step*scale if step else None, exit_price
+
+
+def replay(source, daily, calendar, fee, width):
+    for day, bars, previous, step, exit_price in windows(source, daily, calendar):
+        trades = evaluate(bars, width, previous, step, exit_price, fee) if step else {}
         yield day, trades
+
 
 def delta_interval(days, rule):
     """Paired month-block resampling of incremental account bps per observed session."""

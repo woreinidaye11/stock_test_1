@@ -89,6 +89,12 @@ The top of the page turns the sharp-fall rule, the breakout and the morning tren
 
 [突破单](http://127.0.0.1:8765/#breakout) watches SOXL and LABU after a lower close, from 09:30 until 11:30 Eastern, and models an exit at the next session's open. The owner handles orders and cancellations in IBKR. Three additional signals are tracked independently using closed five-minute candles or a 15-minute opening range. Switch the history panel between allocations and sample periods to compare account returns and drawdowns. At 25% exposure the SOXL rule gained at least 2% on 24 of 2,069 observed days and lost at least 2% on 12. See the [study and limitations](docs/watching-study.md), [legacy full-day research](docs/breakout.md) and [other methods](docs/masters.md) in Chinese.
 
+### Opening gaps, overnight context and longer horizons
+
+[开盘与长线](http://127.0.0.1:8765/#opening) compares recent US opens, gaps, first half-hours and regular-session returns. The fixed 20:00–01:00 ET NQ window is a futures proxy. Direct overnight ETF samples stay separate. The dashboard adds the actual open when available and a separate SOXL estimate after 10:00. Missing inputs and synthetic overnight prices never substitute for observed prices.
+
+The [walk-forward study](docs/open-fit.md) compares daily, next-open, 63-session and 252-session estimates and replays the sharp-fall portfolio with and without sizing changes. The [entry-delay study](docs/execution.md) compares fixed waits and retests. Both are research panels. Existing trading signals, allocations, quiet hours and manual IBKR execution remain in place.
+
 ### Morning trend
 
 [早盘顺势](http://127.0.0.1:8765/#intraday) checks completed QQQ minutes every half hour from 10:00 through noon in New York, skipping entries from 03:00 until 07:00 in Adelaide. The panel shows at most one TQQQ or SQQQ setup per day and warns when the manual exit falls during quiet hours. No orders are sent. A Nasdaq futures proxy from January 2015 to July 2025 yielded 1,174 trades, 47.8% profitable, a mean of +1.82% per quarter and a −7.65% drawdown. This assumes an exit at the close. The original five-check rule lost 1.7% in an October–December 2026 replay using five-minute candles. See the [schedule comparison and limitations](docs/trend.md) (Chinese).

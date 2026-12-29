@@ -23,6 +23,7 @@ import market
 import market_news
 import korea
 import night_quotes
+import open_panel
 import plan
 import screener
 import setups
@@ -38,7 +39,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 35  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 36  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "quarter.js", "quarter-data.js", "night.js", "night-data.js", "watching.js", "watching-data.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -62,6 +63,7 @@ class Watch:
         self.journal = journal
         self.intraday = None
         self.archive = None
+        self.openings = None
         self.updates = updates or Updates()
         self.lock = threading.RLock()
         self.wake = threading.Event()
@@ -431,6 +433,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/board":
             selected = parse_qs(route.query).get("symbol", [""])[0]
             result = self.server.watch.snapshot(selected)
+            if self.server.watch.openings:
+                result["openings"] = self.server.watch.openings.view(result["clock"], result["now"])
             if self.server.watch.intraday:
                 try:
                     result["intraday"] = self.server.watch.intraday.view(self.server.watch, result["now"])
@@ -452,8 +456,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(result)
         if path == "/":
             name = "live.html"
-        elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/icon-192.png",
-                      "/watching-results.json"):
+        elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/icon-192.png",
+                      "/watching-results.json", "/fit-results.json", "/execution-results.json"):
             name = path[1:]
         elif path == "/practice/":
             name = "index.html"
@@ -623,7 +627,8 @@ def main():
                     logging.exception("Tailscale listener not started")
             threading.Thread(target=server.watch.run, daemon=True).start()
             if server.watch.archive:
-                for task in (server.watch.archive.run, server.watch.archive.warm):
+                server.watch.openings = open_panel.Panel(LOCAL)
+                for task in (server.watch.archive.run, server.watch.archive.warm, server.watch.openings.run):
                     threading.Thread(target=task, args=(server.watch,), daemon=True).start()
             threading.Thread(target=server.watch.nights.run, args=(server.watch,), daemon=True).start()
             threading.Thread(target=server.watch.news.run, args=(server.watch, server.screen), daemon=True).start()

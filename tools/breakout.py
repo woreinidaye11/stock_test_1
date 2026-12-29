@@ -15,6 +15,7 @@ import math
 import threading
 import time
 
+import entry_timing
 import market
 import strategy
 import today
@@ -163,7 +164,7 @@ class Breakout:
         stop = start+WINDOW*60
         bars = {}
         for t, o, h, low, c, v in prints:
-            if not start <= t < stop or t > now or not v:
+            if not start <= t < stop or t > now or not v or (t-start) % 60:
                 continue
             m = (t-start)//60
             bars[m] = (m, o, h, low, c, v)
@@ -180,6 +181,13 @@ class Breakout:
             if "early" in signals and "hit" not in item:
                 minute, paid = signals["early"]
                 item.update(hit=start+60*minute, paid=round(paid, 4), detected=now)
+            if "hit" in item:
+                # Benchmark theoretical fills from the trigger minute, never the delayed receipt time.
+                prior = item.get("timing", {})
+                alternatives = entry_timing.decision(bars, (item["hit"]-start)//60,
+                                                     item["level"], (now-start)//60, WINDOW)
+                item["timing"] = {key: prior[key] if prior.get(key, {}).get("state") == "filled" else result
+                                  for key, result in alternatives.items()}
             trials = dict(item.get("trials", {}))
             for name in TRIALS:
                 if name not in signals or name in trials:
@@ -221,6 +229,9 @@ class Breakout:
                     sold = first[1]
                     if "hit" in item:
                         item.update(sold=round(sold, 4), net=round(sold/item["paid"]-1-cost(fund), 6))
+                        if item.get("timing"):
+                            item["timing"] = {k: dict(r, net=round(sold/r["price"]-1-cost(fund), 6))
+                                              if r["state"] == "filled" else r for k, r in item["timing"].items()}
                     if item.get("trials"):
                         item["trials"] = {name: dict(r, sold=round(sold, 4), net=round(sold/r["paid"]-1-cost(fund), 6))
                                           for name, r in item["trials"].items()}

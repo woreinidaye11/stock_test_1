@@ -8,6 +8,7 @@
   <link rel="icon" href="icon-192.png">
   <link rel="stylesheet" href="live.css">
   <script defer src="live.js"></script>
+  <script defer src="opening.js"></script>
   <script defer src="screen.js"></script>
   <script defer src="journal.js"></script>
   <script defer src="plan.js"></script>
@@ -37,6 +38,7 @@
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
       <a href="#breakout">突破单</a>
       <a href="#intraday">早盘顺势</a>
+      <a href="#opening">开盘与长线</a>
       <a href="#bounce">急跌反弹</a>
       <a href="#turns">分钟反转</a>
       <a href="#semis">半导体方向</a>
@@ -57,6 +59,44 @@
         </tbody></table></div>
         <p>最强按半年涨幅排，名单里补回了后来跌没的公司。拿着的那两种，QQQ 在 50 日均线上方才买，跌破自己的 20 日均线就换，每次只有三成多赚钱。急跌才买的那种，QQQ 在 200 日均线上方才做。第一行是急跌反弹每只 50% 加突破单每只 25%，闲钱拿 QQQ，没有算早盘顺势。</p>
         <p>三只基金的杠杆目标都按单日计算，持有过夜仍有跳空和集中亏损的风险。切换到两小时窗口后的结果见突破单里的短线对照。</p>
+      </details>
+    </section>
+    <section id="opening">
+      <div class="title"><h2>开盘与长线 <small class="hint" id="openDate"></small></h2><span class="pill" id="openState">读取中</span></div>
+      <p id="openNight"></p>
+      <div id="openLive" hidden>
+        <div class="openGrid">
+          <div>
+            <div class="studyFilters"><select id="openSymbol" aria-label="查看近期美股开盘"><option>SOXL</option><option>QQQ</option><option>SOXS</option></select><b>近期常规盘</b></div>
+            <div class="tableWrap"><table class="odds"><thead><tr><th>美东</th><th>NQ 夜盘</th><th>开盘价</th><th>跳空</th><th>首半小时</th><th>开到收</th></tr></thead><tbody id="openRows"></tbody></table></div>
+            <p class="hint" id="openRange"></p>
+          </div>
+          <div>
+            <div class="studyFilters"><b>模型对照</b><span class="hint">从当日开盘算起 · 仅研究</span></div>
+            <div class="tableWrap"><table class="odds"><thead><tr><th>区间</th><th>截至前收</th><th>加夜盘</th><th>加开盘</th><th>历史误差</th></tr></thead><tbody id="openForecast"></tbody></table></div>
+            <p class="hint" id="openExplain"></p>
+            <p class="hint" id="openHalf"></p>
+          </div>
+        </div>
+      </div>
+      <details id="fitHistory" hidden>
+        <summary>夜盘能否改善判断 · 急跌反弹和长线持仓回测</summary>
+        <p id="fitRisk"></p>
+        <div class="studyFilters">
+          <select id="fitSlice" aria-label="长短线回测时段"><option value="full">2019 年起</option><option value="before">2019 至 2023 年</option><option value="recent">2024 年起</option></select>
+          <select id="fitTarget" aria-label="模型检验目标"><option value="QQQ63">QQQ 63 日</option><option value="QQQ252">QQQ 252 日</option><option value="QQQday">QQQ 当天</option><option value="SOXLnext">SOXL 到次日开盘</option><option value="SOXLhalf">SOXL 10:00 到次日开盘</option></select>
+        </div>
+        <div class="openGrid">
+          <div>
+            <div class="tableWrap"><table class="odds"><thead><tr><th>持仓方法</th><th>年化</th><th>最大回撤</th></tr></thead><tbody id="portfolioRows"></tbody></table></div>
+            <p class="hint" id="portfolioNote"></p>
+          </div>
+          <div>
+            <div class="tableWrap"><table class="odds"><thead><tr><th>当时可用的数据</th><th>方向命中</th><th>均方根误差</th></tr></thead><tbody id="fitRows"></tbody></table></div>
+            <p class="hint" id="fitNote"></p>
+          </div>
+        </div>
+        <p class="hint">原组合按 QQQ 和 SMH 的急跌反弹规则交易 TQQQ 和 SOXL，闲钱在 QQQ 高于 200 日线时持有 QQQ。择时仅在 63 日拟合为负时暂停闲钱持有。降仓只影响新开的反弹仓。各方案分开回测，单边成本 0.05%，回撤按收盘净值计算，历史表现不保证未来收益。</p>
       </details>
     </section>
     <details id="marketNews">
@@ -93,6 +133,13 @@
         <p id="targetNote"></p>
         <div class="tableWrap"><table class="odds"><thead><tr><th>条件</th><th>笔数</th><th>日均</th><th>最大回撤</th><th>涨 ≥2%</th><th>跌 ≥2%</th></tr></thead><tbody id="targetRows"></tbody></table></div>
         <p class="hint" id="targetFoot"></p>
+        <details id="executionStudy" hidden>
+          <summary>手机晚看到信号，等回踩还是直接跟进</summary>
+          <div class="studyFilters"><select id="timingRule" aria-label="延迟入场对照条件"><option value="early">原突破</option><option value="hold5">5 分钟确认</option><option value="range15">15 分钟突破</option></select><span class="hint">独立回测 · 仓位上限 25%</span></div>
+          <p id="timingLive"></p>
+          <div class="tableWrap"><table class="odds"><thead><tr><th>入场方式</th><th>笔数</th><th>平均仓位</th><th>账户日均</th><th>最大回撤</th></tr></thead><tbody id="timingRows"></tbody></table></div>
+          <p class="hint" id="timingNote"></p>
+        </details>
       </div>
       </div>
       <details><summary>规则和下单</summary>

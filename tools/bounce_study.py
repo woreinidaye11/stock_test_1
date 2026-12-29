@@ -126,13 +126,16 @@ def any_day(plain, fund, first=SINCE, fee=FEE):
     return result
 
 
-def account(pairs, share=bounce.SHARE, first=SINCE, last="9999", fee=FEE, idle=None, trend=True, signal=None, stop=None, above=False, follow=bounce.follow, extra=None):
+def account(pairs, share=bounce.SHARE, first=SINCE, last="9999", fee=FEE, idle=None, trend=True, signal=None, stop=None, above=False, follow=bounce.follow, extra=None,
+            entry_scale=None, idle_gate=None):
     """Value of an account after every close. pairs: name -> (plain fund, 3x fund).
 
     idle is the fund that holds the rest of the money, with trend only above its 200-day average.
     Two changes that were turned down: stop also sells after a close of the 3x fund that far under its purchase,
     and above only buys while the plain fund is over its own 200-day average. Both then wait for the next signal.
     extra adds day trades of tools/trend_study.py, as day -> change of the account, on days without a 3x fund.
+    entry_scale and idle_gate are optional day-indexed decisions fixed BEFORE that day's open.
+    Missing days use the original rule. A smaller budget applies to new purchases only.
     """
     steps, high, paid = {}, {}, {}
     for name, (plain, _) in pairs.items():
@@ -150,8 +153,11 @@ def account(pairs, share=bounce.SHARE, first=SINCE, last="9999", fee=FEE, idle=N
         buying = [n for n in pairs if steps[n][before][0] == "buy" and n not in shares and (high[n][before] or not above)]
         # Equal budgets decided at the prior close. The cash actually released at the open
         # (including sale costs) can be less after an overnight gap. Never borrow the difference.
-        budget = share*value*len(buying)
-        keep = bool(idle) and (not trend or up[before])
+        scale = entry_scale.get(day, 1.) if entry_scale is not None else 1.
+        if not 0 <= scale <= 1:
+            raise ValueError("Entry scale must be between zero and one")
+        budget = share*value*len(buying)*scale
+        keep = bool(idle) and (not trend or up[before]) and (idle_gate is None or idle_gate.get(day, True))
         if idle and rest:
             price = idle[day][0]
             units = min(rest, max(0., budget-cash)/(price*(1-fee))) if keep else rest

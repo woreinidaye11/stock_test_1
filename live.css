@@ -105,6 +105,30 @@ h1 {font-size: 26px}
 .usShortcuts small {color: var(--soft); font-weight: 500}
 #marketNews {padding: 10px 15px; margin-bottom: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px}
 #marketNews summary {color: var(--blue)}
+#opening .studyFilters {align-items:center; min-height:32px; margin-top:6px}
+#opening .openGrid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px}
+#opening .openGrid > div {min-width:0}
+#opening .odds {width:100%}
+#opening p {margin-top:6px}
+#opening .odds th {white-space:normal}
+#opening #openRows th {white-space:nowrap}
+#opening .odds tbody th {padding-left:5px}
+#openExplain,#openHalf {max-width:84ch}
+#openHalf {border-left:3px solid var(--line); padding-left:10px}
+#opening .openGrid .studyFilters {gap:9px}
+#opening .odds :is(th,td):last-child, #executionStudy .odds :is(th,td):last-child {padding-right:0}
+#openRows tr:first-child,#portfolioRows tr:first-child {background:var(--accent)}
+#openNight {margin:6px 0}
+#fitHistory {margin-top:10px; border-top:1px solid var(--line); padding-top:9px}
+#fitHistory summary,#executionStudy summary {color:var(--blue)}
+@media(max-width:1070px) {
+  #opening .openGrid {grid-template-columns:minmax(0,1fr); gap:2px}
+}
+@media(max-width:560px) {
+  #opening .odds :is(td,th),#executionStudy .odds :is(td,th) {padding-right:4px; font-size:12px; white-space:normal}
+  #opening .odds td, #executionStudy .odds td {white-space:nowrap}
+  #opening .odds tbody th {padding-left:2px}
+}
 #newsTopics {margin-inline: 6px; font-size: 13px; color: var(--ink)}
 #newsStatus {display: inline-block; margin-block: 2px}
 .newsView {margin-top: 10px; padding: 10px 13px; border-radius: 8px; background: var(--accent); font-size: 13px}
@@ -367,7 +391,7 @@ td button {color: var(--blue); padding: 3px 10px}
 }
 .pill.warn {background: var(--wash); color: var(--warn)}
 .pill.up {background: var(--accent); color: var(--up)}
-#round,#bounce,#intraday,#breakout,#focus {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
+#round,#bounce,#intraday,#breakout,#focus,#opening {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
 #focus {border: 2px solid var(--blue)}
 #focusLead {font-size: 15px; font-weight: 600; margin-top: 6px}
 .focusRow {display: grid; grid-template-columns: 92px 76px minmax(0,1fr); gap: 4px 14px; align-items: start; padding: 11px 0; border-top: 1px solid var(--line)}
@@ -464,7 +488,7 @@ td button {color: var(--blue); padding: 3px 10px}
   .planRow > .rowActions {grid-column: 1 / -1; justify-content: flex-start}
 }
 @media(max-width: 540px) {
-  #round,#bounce,#intraday,#breakout,#focus {padding: 14px}
+  #round,#bounce,#intraday,#breakout,#focus,#opening {padding: 14px}
   .focusRow {grid-template-columns: minmax(0,1fr) auto}
   .focusRow p {grid-column: 1/-1}
   #focus .odds td,#focus .odds th {padding-right: 7px; font-size: 12px; white-space: normal}
