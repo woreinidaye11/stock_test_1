@@ -103,6 +103,8 @@ The [walk-forward study](docs/open-fit.md) compares daily, next-open, 63-session
 
 The [late-session volume study](docs/closing-volume.md) compares green and red candles, relative volume, repeated flips and next-open exits using actual ETF prices. See the [aggregate win rates and returns](docs/closing-volume.csv).
 
+The [expanded study](docs/closing-all.md) uses the same execution times across historical minutes and recent five-minute bars. It also checks the watchlist, movers, overnight context and VWAP. Both intraday ETF pairs lost money on average. The live rules remain unchanged. [Download grouped results](docs/closing-all.csv).
+
 The [VWAP and account-stop review](docs/vwap-revisit.md) compares intraday signals using actual TQQQ and SQQQ minute bars, delayed manual execution and alternative fees. A separate cash-only study starts flat, reserves funds before breakout orders trigger, and measures next-open proceeds after an account threshold is crossed. Both studies run offline.
 
 [早盘顺势](http://127.0.0.1:8765/#intraday) checks completed QQQ minutes every half hour from 10:00 through noon in New York, skipping entries from 03:00 until 07:00 in Adelaide. The panel shows at most one TQQQ or SQQQ setup per day and warns when the manual exit falls during quiet hours. No orders are sent. A Nasdaq futures proxy from January 2015 to July 2025 yielded 1,174 trades, 47.8% profitable, a mean of +1.82% per quarter and a −7.65% drawdown. This assumes an exit at the close. The original five-check rule lost 1.7% in an October–December 2026 replay using five-minute candles. See the [schedule comparison and limitations](docs/trend.md) (Chinese).
