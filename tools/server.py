@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
+import breakout
 import classic
 import daytrade
 import market
@@ -37,7 +38,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 29  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 30  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -438,9 +439,10 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     logging.exception("Intraday observation unavailable")
                     result["intraday"] = None
-            if getattr(self.server, "trend", None):
-                day = result["clock"]["day"] if result["clock"]["open"] else str(market.day_of(result["clock"]["nextOpen"]))
-                result["trend"] = self.server.trend.view(result["now"], occupied(self.server, day))
+            day = result["clock"]["day"] if result["clock"]["open"] else str(market.day_of(result["clock"]["nextOpen"]))
+            for name in ("trend", "breakout"):
+                if getattr(self.server, name, None):
+                    result[name] = getattr(self.server, name).view(result["now"], occupied(self.server, day))
             if getattr(self.server, "classic", None):
                 result["classic"] = self.server.classic.view(result["now"])
             result["observation"] = self.server.screen.focus(result["detail"], result["clock"], result["now"])
@@ -595,6 +597,7 @@ def main():
             server.watch.intraday = daytrade.Observer(LOCAL/"daytrade.json", server.screen, server.plan)
             server.trend = trend.Trend(LOCAL/"trend.json", server.updates)
             server.classic = classic.Classic(LOCAL/"classic.json", server.updates)
+            server.breakout = breakout.Breakout(LOCAL/"breakout.json", server.updates)
             try:
                 server.watch.archive = watch_bars.Archive(LOCAL/"watch-bars.sqlite3")
             except Exception:
@@ -611,7 +614,7 @@ def main():
                     private.plan = server.plan
                     private.korea = server.korea
                     private.updates = server.updates
-                    private.trend, private.classic = server.trend, server.classic
+                    private.trend, private.classic, private.breakout = server.trend, server.classic, server.breakout
                     threading.Thread(target=private.serve_forever, daemon=True).start()
                     stack.callback(private.shutdown)
                     server.mobile_url = f'http://{phone["name"]}:{PORT}/'
@@ -628,6 +631,7 @@ def main():
             threading.Thread(target=server.korea.run, daemon=True).start()
             threading.Thread(target=server.trend.run, daemon=True).start()
             threading.Thread(target=server.classic.run, daemon=True).start()
+            threading.Thread(target=server.breakout.run, daemon=True).start()
             if args.open:
                 webbrowser.open(URL)
             server.serve_forever()

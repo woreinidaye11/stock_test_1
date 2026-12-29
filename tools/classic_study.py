@@ -9,6 +9,7 @@ import statistics
 
 import bounce
 import bounce_study
+import breakout
 import classic
 
 FOLDER = bounce_study.FOLDER
@@ -30,10 +31,12 @@ def trades(plain, fund, first=SINCE, last="9999", fee=bounce_study.FEE):
     return result
 
 
-def account(plain, funds, dips, idle, signal, share, use=True, first=SINCE, last="9999", fee=bounce_study.FEE):
+def account(plain, funds, dips, idle, signal, share, use=True, first=SINCE, last="9999", fee=bounce_study.FEE, nights=None):
     """Value after every close. The dip rule takes its share first, then at most two classic trades use what is left.
 
     A classic trade is only opened on the evening of its signal, as on the page. The rest is in QQQ above its 200-day average.
+    nights adds the breakouts of tools/breakout_study.py, as day -> results until the next opening. Their money is taken out of
+    QQQ at the opening before, because the time of the breakout is not known from daily prices.
     """
     steps, values = {}, {}
     for name, (closes, _) in dips.items():
@@ -46,8 +49,9 @@ def account(plain, funds, dips, idle, signal, share, use=True, first=SINCE, last
     up = dict(zip(sorted(signal), bounce.rising([signal[d][1] for d in sorted(signal)])))
     price = {**{n: f for n, (_, f) in dips.items()}, **funds}
     calendar = [d for d in sorted(set(idle).intersection(*(set(f) for _, f in dips.values()))) if first <= d < last]
-    cash, held, rest, value, curve, results = 1., {}, 0., 1., [(calendar[0], 1.)], []
+    cash, held, rest, value, curve, results, night = 1., {}, 0., 1., [(calendar[0], 1.)], [], (0., 0.)
     for before, day in zip(calendar, calendar[1:]):
+        cash, night = cash+sum(night), (0., 0.)
         for name in [n for n in held if steps[n][before][0] == "sell" and day in price[n]]:
             units, paid = held.pop(name)
             cash += units*price[name][day][0]*(1-fee)
@@ -67,9 +71,14 @@ def account(plain, funds, dips, idle, signal, share, use=True, first=SINCE, last
             if money > .02*value:
                 held[name] = money/(price[name][day][0]*(1+fee)), price[name][day][0]
                 cash -= money
+        if nights and day in nights:
+            each = min(breakout.SHARE*value, (cash+rest*opening*(1-fee))/len(nights[day]))
+            needed = each*len(nights[day])
+            rest -= max(0., needed-cash)/(opening*(1-fee))
+            cash, night = max(0., cash-needed), (needed, each*sum(nights[day]))
         if keep and cash > 1e-9:
             rest, cash = rest+cash/(opening*(1+fee)), 0.
-        value = cash+rest*idle[day][1]+sum(units*price[n].get(day, (0, paid))[1] for n, (units, paid) in held.items())
+        value = cash+night[0]+rest*idle[day][1]+sum(units*price[n].get(day, (0, paid))[1] for n, (units, paid) in held.items())
         curve.append((day, value))
     return curve, results
 

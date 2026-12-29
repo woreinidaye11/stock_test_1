@@ -81,6 +81,10 @@ After caching the daily snapshot below, run `python tools/replay_signals.py` for
 
 Below the sharp-fall panel the page follows the RSI 25 of Connors and Alvarez (2009) on SPY, DIA, IWM, XLK, XLF, XLE and XBI. After a close above the 200-day average with a 4-day RSI under 25 the leveraged fund is bought at the next open, and sold once the RSI closes over 55 or the price is 3% under the average. Since 2010 there were 666 signals, 74% of them profitable, with a mean of +1.8% and a worst loss of −39%. It only uses money the sharp-fall rule leaves free, 25% a trade and two trades at most. See the [results and risks](docs/classic.md) (Chinese).
 
+### Breakout
+
+[突破单](http://127.0.0.1:8765/#breakout) is Larry Williams' volatility breakout on SOXL and LABU. After a lower close a buy stop goes in at the next session's open plus half of the last session's range. What is bought is sold at the opening after that. The panel shows the stop price, the shares and the day of the sale, and sends no orders. SOXL since 2010: 782 trades, 62% won, +0.98% on average, flattered by thin opening prices before 2014. In one account with the sharp-fall rule the average quarter goes from +6.8% to +8.7%, with a deeper worst fall. See [docs/breakout.md](docs/breakout.md), and [docs/masters.md](docs/masters.md) for the methods of other well-known traders and how they tested (both in Chinese).
+
 ### Morning trend
 
 [早盘顺势](http://127.0.0.1:8765/#intraday) checks completed QQQ minutes every half hour from 10:00 through noon in New York, skipping entries from 03:00 until 07:00 in Adelaide. The panel shows at most one TQQQ or SQQQ setup per day and warns when the manual exit falls during quiet hours. No orders are sent. A Nasdaq futures proxy from January 2015 to July 2025 yielded 1,174 trades, 47.8% profitable, a mean of +1.82% per quarter and a −7.65% drawdown. This assumes an exit at the close. The original five-check rule lost 1.7% in an October–December 2026 replay using five-minute candles. See the [schedule comparison and limitations](docs/trend.md) (Chinese).
