@@ -57,6 +57,7 @@
       <div class="tableWrap" id="breakTable" hidden><table class="odds"><thead><tr><th>基金</th><th>收盘</th><th>触发价</th><th>买多少</th><th>现在</th></tr></thead><tbody id="breakRows"></tbody></table></div>
       <p class="hint" id="breakRecord"></p>
       <details><summary>规则和下单</summary>
+        <p><a href="practice/#shapes">看两个真实例子</a>，或者<a href="practice/#quarter">拿真实行情练一个季度</a>。</p>
         <p><b>什么时候买</b>　SOXL 或 LABU 收盘比前一场低，下一场才挂单。触发价是那一场的开盘价，加上一场最高价和最低价之差的一半。开盘价出来后，在 IBKR 挂买入止损单（STP，当天有效 DAY）。SOXL 2025 年以来有一半在开盘后 40 分钟内触发。当天没碰到就作废，不用守着。差一点没碰到也别提前买，那种情况平均是亏的。</p>
         <p><b>什么时候卖</b>　买到之后的下一个开盘就卖，赚亏都卖，只拿一晚。买到后可以先挂好开盘市价单（MKT、OPG）。</p>
         <p><b>买多少</b>　每只用账户的 25%，钱先给急跌反弹用。没有闲钱就不做，也不借钱。</p>
@@ -164,6 +165,7 @@
         <label>一共（美元） <input id="dipBudget" type="number" min="1" max="1000000000" step="any" inputmode="decimal" placeholder="选填"></label>
       </div>
       <details><summary>规则和下单</summary>
+        <p><a href="practice/#shapes">看两个真实例子</a>，或者<a href="practice/#quarter">拿真实行情练一个季度</a>。</p>
         <p><b>什么时候买</b>　QQQ 收盘后两日 RSI 低于 5，并且不高于 5 日均线，第二天开盘买 TQQQ。SMH 同样，买 SOXL。两边独立判断。回测按开盘成交。当天收盘前补买，胜率一样，每笔平均少 0.4 个百分点，再晚就别追。</p>
         <p><b>什么时候卖</b>　QQQ（或 SMH）收盘高于 5 日均线，或者拿满 10 个交易日，第二天开盘卖。回测平均持有 3.4 天。漏卖了就在下一个开盘卖，以 IBKR 的实际持仓为准。</p>
         <p><b>没有急跌时为什么不买</b>　试过手上空着就买、用同样的卖法。平均每季度从 +7.3% 变成 +10.0%，但赚钱的季度从 51 个减到 43 个，最差的季度亏 55%，整个账户从高点跌过 77%。平时的上涨，闲钱拿 QQQ 已经赚到一部分。</p>

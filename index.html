@@ -79,8 +79,46 @@ dialog{border:1.5px solid var(--ink);background:var(--land);color:var(--ink);wid
 <header class="band sea">
 <h1>看图五步</h1>
 <p class="lead"><span>先学怎么看图，再拿 204 张真实的图练手：在图上画，选做不做，写为什么。也能贴你自己的截图。</span></p>
-<div class="jump" id="jump" style="margin-bottom:0"><button data-v="five">五步看一张图</button><button data-v="back">强势股回踩</button><button data-v="quiz">做练习</button><button data-v="mine">贴自己的截图</button><button data-v="ai">接上 GPT</button></div>
+<div class="jump" id="jump" style="margin-bottom:0"><button data-v="shapes">短线形态</button><button data-v="quarter">练一个季度</button><button data-v="five">五步看一张图</button><button data-v="back">强势股回踩</button><button data-v="quiz">做练习</button><button data-v="mine">贴自己的截图</button><button data-v="ai">接上 GPT</button></div>
 </header>
+
+<section class="band" id="shapes">
+<h2>短线形态：先学这两种</h2>
+<p class="txt"><span>一天 1% 听着不多。连着做到，一个季度就是 +87%，比 2025 年的比赛冠军还快。所以别想着每天都赚，等有优势的形态出现才动手，没有就空着。</span></p>
+<p class="note">平均一个季度赚多少。</p>
+<div style="margin-bottom:26px">
+<div class="bar"><span>每天赚 1%</span><div><i style="width:60%"></i><em style="left:calc(60% + 8px)">+87%</em></div></div>
+<div class="bar"><span>2025 年冠军</span><div><i style="width:56%"></i><em style="left:calc(56% + 8px)">+81%</em></div></div>
+<div class="bar"><span>下面两种一起</span><div><i class="hot" style="width:6%"></i><em style="left:calc(6% + 8px)">+8.7%，每天约 0.13%</em></div></div>
+<div class="bar"><span>一直拿 QQQ</span><div><i style="width:3.4%"></i><em style="left:calc(3.4% + 8px)">+4.9%</em></div></div>
+</div>
+<div class="seg" id="shape" role="group" aria-label="选形态"><button data-v="dip">急跌反弹</button><button data-v="night">突破单</button></div>
+<div class="seg" id="which" role="group" aria-label="选例子"><button data-v="good">看一次赚的</button><button data-v="bad">看一次亏的</button></div>
+<svg id="shsvg" role="img" aria-label="SOXL 日线图，标出买点和卖点"></svg>
+<p class="txt" aria-live="polite"><span id="shsay"></span></p>
+<div class="three" id="shrule"></div>
+<p class="note" id="shstat" style="margin-top:14px"></p>
+<h3 style="font-size:24px;font-weight:900;margin-top:34px">这几种很有名，但测下来不赚</h3>
+<p class="note">横条是赚钱的比例。后面是扣掉成本，平均一次赚多少。</p>
+<div class="bar"><span>追放量大阳线</span><div><i style="width:27%"></i><em style="left:calc(27% + 8px)">45%，约 0</em></div></div>
+<div class="bar"><span>假跌破再买</span><div><i style="width:26%"></i><em style="left:calc(26% + 8px)">42%–44%，约 0</em></div></div>
+<div class="bar"><span>踩 20 日线</span><div><i style="width:27%"></i><em style="left:calc(27% + 8px)">45%–46%，−0.2%</em></div></div>
+<div class="bar"><span>抄底暴跌小票</span><div><i style="width:22%"></i><em style="left:calc(22% + 8px)">28%–47%，亏 1% 以上</em></div></div>
+<p class="txt" style="margin-top:18px"><span>上面两种也只适合 SOXL、TQQQ 这类跟着指数走的 3 倍 ETF。单只股票急跌，可能是真出了事。</span></p>
+</section>
+
+<section class="band sea" id="quarter">
+<h2>练一个季度</h2>
+<p class="txt"><span>随机抽一段真实的 SOXL，63 个交易日，年份先盖住。每天收盘后你来决定下一场怎么做，选完马上告诉你对不对、为什么。急跌反弹用一半的钱，突破单用四分之一。</span></p>
+<div class="read" id="kqread"></div>
+<svg id="kqsvg" role="img" aria-label="SOXL 日线图，只画到今天"></svg>
+<div class="rev" id="kqend" hidden></div>
+<div class="facts" id="kqfacts"></div>
+<div class="act" id="kqact"></div>
+<div class="res" id="kqres" aria-live="polite"></div>
+<div class="pick" id="kqmore"><button id="kqhint">给我提示</button><button id="kqjump">跳到要动手的那天</button><button id="kqnew">换一段</button></div>
+<div class="tally" id="kqtally"></div>
+</section>
 
 <section class="band" id="today">
 <h2 id="th">最近的回踩</h2>
@@ -783,5 +821,7 @@ let w0=innerWidth;const ro=new ResizeObserver(()=>{if(innerWidth!==w0){w0=innerW
 new MutationObserver(all).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',all);
 }
 </script>
+<script src="quarter-data.js"></script>
+<script src="quarter.js"></script>
 </body>
 </html>
