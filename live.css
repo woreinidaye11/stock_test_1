@@ -203,6 +203,14 @@ textarea {resize: vertical; width: 100%; padding: 10px; background: var(--bg); b
 #coverage,#scanStatus,#screen .note,#screen .actions,.pages {font-weight: 400; font-size: 13px; color: var(--soft)}
 #scanStatus {margin-top: -3px}
 #filters {flex-wrap: wrap}
+#orderFlow {margin-top: 16px; padding: 16px 20px; scroll-margin-top: 14px}
+#orderFlow .title {flex-wrap: wrap; gap: 6px; margin-bottom: 6px}
+#orderFlow summary {color: var(--blue)}
+.flowRow {display: grid; align-items: center; grid-template-columns: 70px 1fr 74px; gap: 8px; margin-top: 10px; font-size: 13px}
+.flowRow b:last-child {text-align: right}
+.flowTrack {height: 9px; position: relative; border-radius: 5px; overflow: hidden; background: var(--bg)}
+.flowTrack::after {content: ''; position: absolute; height: 100%; left: 50%; border-left: 1px solid var(--soft)}
+.flowTrack i {position: absolute; height: 100%; border-radius: 4px}
 #monitor {margin-top: 16px; padding: 16px 20px; font-size: 13px}
 #monitor .title {flex-wrap: wrap; gap: 6px; margin-bottom: 6px}
 #monitor summary {color: var(--blue)}

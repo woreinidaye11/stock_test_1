@@ -42,6 +42,8 @@
       <a href="#intraday">早盘顺势</a>
       <a href="#bounce">急跌反弹</a>
       <a href="#turns">分钟反转</a>
+      <a href="#orderFlow">订单流研究</a>
+      <a href="storage.html">存储复盘 ↗</a>
       <a href="#semis">半导体方向</a>
       <a href="#research">研究记录</a>
       <a href="#top" id="toTop" title="回到顶部" aria-label="回到顶部">↑<span> 顶部</span></a>
@@ -384,6 +386,21 @@
             <details><summary>量能确认与锚定 VWAP</summary>
               <p>只看本时段已完成的 K 线。前一根收阴、本根收阳并收在前高之上，记作向上反转。向下反转条件相反。成交量至少达到前 5 根同周期均量的 1.5 倍，收盘价同时高于低点锚线或低于高点锚线，才确认对应方向。止损参考为信号 K 线的低点或高点。</p>
               <p>每个周期取结束前 30 个完整分钟中最近一次最低点和最高点，用分钟典型价和成交量分别累计 AVWAP。切换到分钟图可查看两条锚线。数据缺失时暂停确认。时间均为美东收线时间。</p>
+            </details>
+          </section>
+          <section id="orderFlow">
+            <div class="title"><h2>订单流研究 <small id="flowSymbol"></small></h2><span class="pill">分钟量价估算 · 无逐笔</span></div>
+            <p class="hint" id="flowState" role="status"></p>
+            <div id="flowNumbers" hidden>
+              <div class="flowRow"><b>近 5 分钟</b><span class="flowTrack"><i id="flow5Bar"></i></span><b id="flow5"></b></div>
+              <p class="hint" id="flow5Note"></p>
+              <div class="flowRow"><b>近 15 分钟</b><span class="flowTrack"><i id="flow15Bar"></i></span><b id="flow15"></b></div>
+              <p class="hint" id="flow15Note"></p>
+            </div>
+            <details><summary>这个数字能证明有人在吸筹吗？</summary>
+              <p>不能。每根 1 分钟线收高于开计为上涨量，收低于开计为下跌量。用两者之差除以全部成交量，平盘量也算在分母里。只读常规盘已结束的分钟，缺线或没有成交量就暂停对应窗口。</p>
+              <p>要判断哪一方主动成交，需要逐笔成交方向或成交时的买卖报价。这个估算无法测量撤单、排队或真实的累计成交量差。SOXS 只显示它自己的量价，不能用作 SOXL 的买卖指令。</p>
+              <p>在早盘顺势的 142 次历史信号中，同时要求 5 和 15 分钟同向，胜率从 52.1% 到 55.1%，但被跳过的机会按零计，每次原信号的平均仓位收益从 +0.32% 降至 +0.18%。不改变实盘信号、提醒或仓位。</p>
             </details>
           </section>
           <section id="monitor">

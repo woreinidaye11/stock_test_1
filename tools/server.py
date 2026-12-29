@@ -25,6 +25,7 @@ import market_news
 import korea
 import night_quotes
 import open_panel
+import order_flow
 import plan
 import screener
 import setups
@@ -40,7 +41,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 39  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 40  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "quarter.js", "quarter-data.js", "night.js", "night-data.js", "watching.js", "watching-data.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -174,6 +175,7 @@ class Watch:
                         boats=market.overnight.enabled(), night=night,
                         chips=setups.chip_context(funds), funds=funds,
                         selected=selected, detail=market.with_readings(detail, now) if detail else None,
+                        flow=order_flow.reading(detail,clock,now,self.errors.get(selected)),
                         warning=self.warning)
 
     def quote(self, symbol, clock, now):
@@ -460,7 +462,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             name = "live.html"
         elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
-                      "/watching-results.json", "/fit-results.json", "/execution-results.json"):
+                      "/watching-results.json", "/fit-results.json", "/execution-results.json",
+                      "/storage.html", "/storage.js", "/storage-cycle.json"):
             name = path[1:]
         elif path == "/practice/":
             name = "index.html"

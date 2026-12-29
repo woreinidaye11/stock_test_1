@@ -847,8 +847,32 @@ function renderDayWatch() {
 
 $('dayChart').onclick=()=>showChart(board?.intraday?.signal?.symbol);
 
+function renderFlow(now) {
+  const f = board.flow;
+  text('flowSymbol',board.selected);
+  const stale = offline || !f || now>=board.clock.boundary ||
+    (board.clock.open && (now-board.detail.asOf>120 || now-f.end>180));
+  const state = stale ? 'stale' : f.state;
+  $('flowNumbers').hidden = state!=='ready';
+  if (state!=='ready') {
+    text('flowState',state==='closed' ? '等待美股常规盘。盘前、盘后及夜盘不推算主动买卖。' :
+      state==='incomplete' ? '等待连续 5 根已收线且有成交量的 1 分钟线。' : '行情未更新，暂停量价估算。');
+    return;
+  }
+  text('flowState',`美东 ${et.format(f.end*1000)} 收线 · 左侧下跌量较多，右侧上涨量较多`);
+  for (const [id,item] of [['flow5',f.five],['flow15',f.fifteen]]) {
+    const score = item?.score || 0, bar = $(id+'Bar');
+    bar.style.left = (50+Math.min(0,score/2))+'%';
+    bar.style.width = Math.abs(score/2)+'%';
+    bar.style.background = score>0 ? 'var(--up)' : 'var(--down)';
+    text(id,item ? pct(item.score) : '—');
+    text(id+'Note',item ? `价格 ${pct(item.change)} · 上涨量 ${compact(item.up)} · 下跌量 ${compact(item.down)} · 平盘量 ${compact(item.flat)}` : '分钟线或成交量不全');
+  }
+}
+
 function renderMonitor(now) {
   if (!board?.detail) return;
+  renderFlow(now);
   turnStatus(now);
   const row = board.quotes.find(q=>q.symbol===board.selected);
   const [label,note,cls] = regularPulse(board.detail,board.clock,now,offline || row?.error || row?.stale);

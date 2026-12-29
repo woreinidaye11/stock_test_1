@@ -107,6 +107,10 @@ The [expanded study](docs/closing-all.md) uses the same execution times across h
 
 The [VWAP and account-stop review](docs/vwap-revisit.md) compares intraday signals using actual TQQQ and SQQQ minute bars, delayed manual execution and alternative fees. A separate cash-only study starts flat, reserves funds before breakout orders trigger, and measures next-open proceeds after an account threshold is crossed. Both studies run offline.
 
+The [storage review](http://127.0.0.1:8765/storage.html) replays the two tops and two lows of the memory fund DRAM, Micron, SanDisk, Western Digital and Seagate between May and December 2026. It shows what could be seen on each evening, the news of the day, what selling under the 21-day line saved, and the prices and dates to watch in January. [Method, history since 1990 and limits](docs/storage-cycle.md) (Chinese).
+
+The [order flow panel](http://127.0.0.1:8765/#orderFlow) estimates rising and falling volume from completed minutes. It is only for watching and changes no signal. [What order flow is and how it tested](docs/order-flow.md) (Chinese).
+
 [早盘顺势](http://127.0.0.1:8765/#intraday) checks completed QQQ minutes every half hour from 10:00 through noon in New York, skipping entries from 03:00 until 07:00 in Adelaide. The panel shows at most one TQQQ or SQQQ setup per day and warns when the manual exit falls during quiet hours. No orders are sent. A Nasdaq futures proxy from January 2015 to July 2025 yielded 1,174 trades, 47.8% profitable, a mean of +1.82% per quarter and a −7.65% drawdown. This assumes an exit at the close. The original five-check rule lost 1.7% in an October–December 2026 replay using five-minute candles. See the [schedule comparison and limitations](docs/trend.md) (Chinese).
 
 ### Older intraday watch on quiet days

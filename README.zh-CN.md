@@ -130,6 +130,10 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 
 [均价线反手与满仓停手复查](docs/vwap-revisit.md)用实际 TQQQ、SQQQ 分钟线比较日内规则、手续费和手机晚一分钟执行的影响。另按每个起点空仓、事前分配资金、次日开盘退出，复算 7,000 美元账户的不同仓位上限。两组仅用于离线研究。
 
+[存储板块复盘](http://127.0.0.1:8765/storage.html)回放 2026 年 5 到 12 月存储基金 DRAM、美光、闪迪、西部数据和希捷的两次见顶、两次见底：当天能看到什么、出了什么消息、跌破 21 日线卖出能少亏多少，还有 1 月要看的价位和日子。见[做法、历史对照和局限](docs/storage-cycle.md)。
+
+看板里的[订单流研究](http://127.0.0.1:8765/#orderFlow)用已收线的分钟量价估算两边的成交量，只供观察。见[订单流是什么、测过的结果](docs/order-flow.md)。
+
 [早盘顺势](http://127.0.0.1:8765/#intraday) 在美东 10:00 到 12:00 每半小时检查 QQQ 已收完的分钟线。跳过阿德莱德 03:00–07:00 的新入场，随两地夏令时自动调整。触发后显示 TQQQ 或 SQQQ、参考仓位、止损和退出时间。每天最多一次，看板不下单。若退出时段也在睡眠时间内，页面会提前标出。
 
 用 2015 年 1 月至 2025 年 7 月纳指期货推算，按作息筛选共 1,174 次，胜率 47.8%，季度均值 +1.82%，最大回撤 −7.65%。回测假设能在收盘退出。原五次规则在 2026 年 10 月 22 日至 12 月 18 日的 5 分钟回放亏损 1.7%。详见[作息对比、样本局限和复算方法](docs/trend.md)。
@@ -289,6 +293,8 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 | `plan.js`、`tools/plan.py`、`tools/sprint.py` | 本轮计划的页面、本机记录和规则 |
 | `tools/bounce.py`、`tools/bounce_study.py` | 急跌反弹的规则和回测 |
 | `double.js`、`tools/double.py`、`tools/breadth.py`、`tools/double_study.py` | SOXL 翻倍单的页面、规则、普涨信号和回测 |
+| `storage.html`、`storage.js`、`tools/storage_cycle.py`、`tools/storage_history.py` | 存储板块复盘的页面、快照和 1990 年以来的对照 |
+| `tools/order_flow.py`、`tools/order_flow_study.py`、`tools/book_sample.py` | 订单流的分钟估算和两项离线测试 |
 | `tools/universe.py` | 每季度重选的自动名单和对应的 2 倍 ETF |
 | `tools/ways_study.py`、`tools/sprint_study.py`、`tools/holding_study.py` | 两种打法、旧名单与持有时间的离线研究 |
 | `tools/setups.py`、`tools/journal.py`、`journal.js`、`tools/replay_signals.py` | 多空扫描、分钟反转、主题排名与本机信号追踪 |

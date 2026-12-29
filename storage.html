@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>存储板块复盘 · 看图五步</title>
+  <link rel="stylesheet" href="live.css">
+  <style>
+    body {margin:0}
+    #review {width:min(1060px,93vw); margin:auto; padding:24px 0 50px}
+    #review h1 {font-size:clamp(23px,4vw,34px); margin:18px 0 6px; letter-spacing:.02em}
+    #review h2 {font-size:18px; margin-bottom:7px}
+    #review h3 {font-size:15px; margin:18px 0 4px}
+    #review small,.sub {color:var(--soft); font-size:13px}
+    #review a {color:var(--blue)}
+    .row {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .edge {justify-content:space-between}
+    .card {border:1px solid var(--line); background:var(--card); margin-top:16px; border-radius:16px; padding:clamp(13px,3vw,25px)}
+    #review button {min-height:36px; padding:5px 10px; font-weight:600}
+    #review button[aria-pressed=true] {color:var(--blue); background:var(--accent); border-color:var(--blue)}
+    #answers dl {margin:0}
+    #answers dt {font-weight:700; font-size:15px; margin-top:14px}
+    #answers dd {margin:3px 0 0; line-height:1.8}
+    #curve {height:clamp(205px,34vw,322px); width:100%; display:block; cursor:crosshair; touch-action:pan-y; margin:5px 0}
+    #curve text {fill:var(--soft); font-size:11px; font-family:inherit}
+    #cursor {width:100%; margin:4px 0 9px; accent-color:var(--blue); min-height:20px; padding:0}
+    #readings {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:14px 0 12px}
+    #readings div {padding:12px; background:var(--bg); border-radius:10px; font-size:12px; color:var(--soft)}
+    #readings b {display:block; font-size:clamp(15px,2.1vw,21px); color:var(--ink); margin-top:2px}
+    #story {border-left:3px solid var(--blue); padding-left:14px; margin:18px 0 0; line-height:1.8}
+    .key span:before {content:""; background:currentColor; width:15px; display:inline-block; height:3px; margin-right:4px; vertical-align:middle}
+    .key {font-size:12px; margin-top:14px; gap:15px}
+    #matrix {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+    #matrix div {border-top:3px solid var(--line); padding:10px 0 5px}
+    #matrix b {display:block;font-size:17px}
+    #review p {margin:6px 0}
+    #dates {gap:6px}
+    #dates button {font-size:12px; white-space:nowrap}
+    #review table {width:100%; border-collapse:collapse; margin:8px 0; font-size:13px}
+    #review th,#review td {padding:7px 4px; border-bottom:1px solid var(--line); text-align:right; vertical-align:top; white-space:normal; min-width:0}
+    #review th {color:var(--soft); font-weight:600}
+    #review tr>:first-child {text-align:left; padding-left:0}
+    #sold small {display:block}
+    #days {margin:8px 0 0; padding:0; list-style:none}
+    #days li {display:grid; grid-template-columns:92px 1fr; gap:10px; padding:7px 0; border-bottom:1px solid var(--line)}
+    @media(max-width:620px) {
+      #readings {grid-template-columns:repeat(2,minmax(0,1fr))}
+      #matrix {grid-template-columns:1fr}
+      #matrix div {display:flex;justify-content:space-between;gap:6px;border-width:1px;align-items:center}
+      .row {gap:5px}
+      #review button {padding:5px 8px}
+      #review #tickers {display:grid; grid-template-columns:repeat(4,1fr); width:100%}
+      #date {margin-top:5px}
+      #dates {flex-wrap:nowrap; overflow-x:auto; padding-bottom:6px}
+      #dates button {flex:none}
+      #days li {grid-template-columns:78px 1fr}
+    }
+  </style>
+  <script src="storage.js" defer></script>
+</head>
+<body>
+<main id="review">
+  <div class="row edge"><a href="/#orderFlow">← 返回自选看板</a><small>美东收盘 · 2026 年 12 月 28 日快照</small></div>
+  <h1>存储板块：两次见顶，两次见底</h1>
+  <p class="sub">2026 年 5 月到 12 月。下面的 DRAM 指存储主题基金，代码 DRAM，装着美光、海力士、三星这些公司。</p>
+  <div class="card" id="answers">
+    <h2>四个问题，先看结论</h2>
+    <dl>
+      <dt>六月顶部为什么没走？</dt>
+      <dd>警报响过两次，第一次是假的。6 月 23 日韩国大盘跌 10%，DRAM 跌 14%，收在 10 日线下。两天后美光业绩创纪录，四只股票又全部回到线上。7 月 1 日再跌破，连 21 日线也丢了，这次才是真的。第二天开盘卖在 64.55，比最高点低 21%。一直拿着，到 7 月 29 日低 45%。</dd>
+      <dt>七月底触底有什么迹象？</dt>
+      <dd>先后有三个。7 月 29 日别的还在跌，希捷公布业绩后涨 2.3%。7 月 30 日微软业绩大好，DRAM 涨 16.7%，收在当天最高价。8 月 3 日回踩没碰到 44.40，第二天四只都站回 10 日线。只看一天大涨不够：11 月 23 日也涨了 18.6%，两天后就创了新低。</dd>
+      <dt>反弹到十月初为什么没走？</dt>
+      <dd>半导体指数还在涨，盖住了存储股转弱。九月最高 63.82，比六月低 22%，四只股票没有一只回到六月的高点。10 月 2 日指数涨 2.1%，四只存储股全跌，两只硬盘股跌了 10%。10 月 6 日跌破 21 日线，第二天开盘卖在 58.15，比最高点低 9%。一直拿着，到 11 月 25 日低 50%。</dd>
+      <dt>12 月和 1 月怎么看？</dt>
+      <dd>12 月还剩三天，按最近的波动，DRAM 多半在 37.3 到 42.8 之间晃。1 月往哪边走，现在看不出来。看两个收盘价：站上 44.90 才算转强，跌破 38.37 就当这轮反弹结束，再往下是 31.92。</dd>
+    </dl>
+  </div>
+  <p id="loading" role="status">正在读取历史快照…</p>
+  <div id="content" hidden>
+    <div class="card">
+      <div class="row edge"><div class="row" id="tickers"></div><b id="date"></b></div>
+      <div class="row key"><span style="color:var(--blue)" id="label"></span><span style="color:var(--ema)">10 日 EMA</span><span style="color:var(--soft)" id="reference"></span></div>
+      <svg id="curve" role="img" aria-label="收盘走势、十日指数均线与对照指数，日期可用下方滑块调整"></svg>
+      <input type="range" id="cursor" min="0" step="1" aria-label="选择交易日">
+      <div id="dates" class="row"></div>
+      <div id="readings">
+        <div>相对 4 月底<b id="indexMove"></b></div>
+        <div>距 10 日 EMA<b id="distance"></b></div>
+        <div>成交量 / 前 20 日均量<b id="volume"></b></div>
+        <div>站上 10 日 EMA<b id="breadth"></b></div>
+      </div>
+      <p class="sub" id="diagnosis"></p>
+      <p id="story"></p>
+    </div>
+    <div class="card">
+      <div class="row edge"><h2 id="headline"></h2><small>固定在 12 月 28 日 · 美元</small></div>
+      <div id="matrix"></div>
+      <p id="context"></p>
+      <p id="band"></p>
+      <h3>跌破 21 日线，第二天开盘卖，能少亏多少</h3>
+      <table><thead><tr><th>哪一次</th><th>最高</th><th>卖在</th><th>之后最低</th></tr></thead><tbody id="sold"></tbody></table>
+      <p class="sub">这两次大跌都省下一大截，平时也常常卖早了。涨了 60% 以后按这条线卖，447 次平均只赚 2.4%，一直拿半年平均赚 20.8%。换来的是最差的一成从亏 40% 变成亏 13%。</p>
+    </div>
+    <div class="card">
+      <h2>哪种信号靠得住</h2>
+      <p class="sub">36 只芯片和存储股，1990 年以来的日线。现在还在交易的才算进来，倒掉的公司没有，所以真实情况会差一些。</p>
+      <h3>涨了 80% 以后，警报准不准</h3>
+      <table>
+        <thead><tr><th>当时看到</th><th>次数</th><th>一个月后还在涨</th></tr></thead>
+        <tbody>
+          <tr><td>创半年新高</td><td>343</td><td>55%</td></tr>
+          <tr><td>一天跌 8% 以上</td><td>104</td><td>53%</td></tr>
+          <tr><td>第一次跌破 21 日线</td><td>300</td><td>61%</td></tr>
+        </tbody>
+      </table>
+      <p>警报响过以后，涨的还是稍多一点。所以六月没走不算看错，当时分不清真假。卖出线的用处是少亏，不是猜顶。</p>
+      <h3>跌了 35% 以后，哪种见底信号更稳</h3>
+      <table>
+        <thead><tr><th>信号</th><th>次数</th><th>已比最低价高</th><th>一个月没破前低</th><th>三个月没破前低</th></tr></thead>
+        <tbody>
+          <tr><td>站回 10 日线</td><td>1,592</td><td>14%</td><td>55%</td><td>40%</td></tr>
+          <tr><td>一天涨 12% 以上</td><td>265</td><td>23%</td><td>62%</td><td>53%</td></tr>
+          <tr><td>站回 21 日线</td><td>1,206</td><td>19%</td><td>68%</td><td>51%</td></tr>
+          <tr><td>站回 50 日线</td><td>844</td><td>27%</td><td>85%</td><td>69%</td></tr>
+          <tr><td>回踩不破前低，再收过反弹高点</td><td>513</td><td>33%</td><td>86%</td><td>72%</td></tr>
+        </tbody>
+      </table>
+      <p>信号越稳，买得越贵。五种信号之后一个月，涨跌的中位数都只有 0% 到 3%。</p>
+      <p>到 12 月 28 日，WDC 和 STX 站在 50 日线上，两种最稳的信号都有了。MU 站上去过，公布业绩后又跌回线下。SNDK 一直没站回。</p>
+      <h3>和现在位置相似的 283 次</h3>
+      <p>跌过 40%，见底三到六周，离反弹高点还差 10% 到 25%。一个月内先涨过反弹高点的 47%，先跌破前低的 28%，其余两边都没到。三个月内是 62% 和 35%。离上面本来就更近，所以这个差距不算优势。</p>
+    </div>
+    <div class="card">
+      <h2>一月要看的日子</h2>
+      <ul id="days">
+        <li><b>1 月 1 日</b><span>美股休市。限制对华 AI 芯片的法案生效。<a href="https://stockanalysis.com/news/chip-stocks-fall-premarket-chip-bill-law/" target="_blank" rel="noreferrer">来源 ↗</a></span></li>
+        <li><b>1 月 6–9 日</b><span>拉斯维加斯 CES，三星和海力士展示新一代存储。<a href="https://www.koreatimes.co.kr/business/tech-science/20261209/samsung-sk-hynix-to-showcase-latest-ai-memory-chips-at-ces-2027" target="_blank" rel="noreferrer">来源 ↗</a></span></li>
+        <li><b>约 1 月 8 日</b><span>三星预告四季度业绩，日期按往年推算，公司还没确认。今年几次都是业绩好、股价跌，好消息出来还能涨才算强。<a href="https://www.vlsi.kr/en/kyobo-samsung-q4-record-target-500k-en/" target="_blank" rel="noreferrer">来源 ↗</a></span></li>
+        <li><b>1 月 18 日</b><span>美股休市。</span></li>
+        <li><b>1 月 26–27 日</b><span>美联储开会。<a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noreferrer">来源 ↗</a></span></li>
+        <li><b>1 月下旬</b><span>希捷、西部数据、闪迪、海力士公布业绩，日期都没确认。</span></li>
+      </ul>
+      <p>价格也分开了。TrendForce 预计明年一季度 DRAM 合约价再涨 3% 到 8%，NAND 跌 3% 到 8%。美光、海力士靠前者，闪迪靠后者。<a href="https://cloudnews.tech/trendforce-1q27-dram-nand-contract-prices-server-budgets/" target="_blank" rel="noreferrer">来源 ↗</a></p>
+    </div>
+    <div class="card">
+      <h2>怎么读这张图</h2>
+      <p>以 4 月 30 日收盘为 100。蓝线是所选标的，橙线是 10 日指数均线。灰色虚线是半导体基金 SMH，选 SMH 时换成 QQQ。图上每一点只用当天和之前的数据。</p>
+      <p>四只股票是 MU、SNDK、WDC、STX，分别看内存、闪存和硬盘，与 DRAM 基金的持仓比例无关。K 线只能看出价格和成交量，看不出谁在买卖。这是事后复盘，没有改动看板的买卖规则。</p>
+      <details><summary>如果把板块转弱当作卖出条件，会误判几次？</summary>
+        <p>条件是 DRAM 收在 10 日和 21 日线下，四只股票最多一只在 10 日线上。等 DRAM 站回 10 日线、至少三只恢复，才算下一次。</p>
+        <p>5 月以来响过 10 次。从第二天开盘到第 10 个交易日收盘，4 次跌，6 次涨。7 月 1 日和 10 月 6 日抓到了，6 月 5 日和 8 月 7 日会错过反弹。</p>
+      </details>
+      <p class="sub">价格来自 Yahoo Finance 按拆股调整的日线，没算分红和交易成本。均线以收盘为准，第二天才能照着做。</p>
+      <a href="https://www.roundhillinvestments.com/etf/dram/" target="_blank" rel="noreferrer">DRAM 基金说明 ↗</a>
+    </div>
+  </div>
+</main>
+</body>
+</html>
