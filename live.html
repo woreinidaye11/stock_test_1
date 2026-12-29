@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="live.css">
   <script defer src="live.js"></script>
   <script defer src="opening.js"></script>
+  <script defer src="double.js"></script>
   <script defer src="screen.js"></script>
   <script defer src="journal.js"></script>
   <script defer src="plan.js"></script>
@@ -36,6 +37,7 @@
     <div class="usShortcuts">
       <button data-symbol="SOXL" hidden>SOXL <small>+3×</small></button>
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
+      <a href="#double">翻倍单</a>
       <a href="#breakout">突破单</a>
       <a href="#intraday">早盘顺势</a>
       <a href="#bounce">急跌反弹</a>
@@ -58,6 +60,7 @@
         <p id="focusRisk"></p>
         <p class="hint" id="focusWeak"></p>
       </div>
+      <p id="focusBold" hidden></p>
       <p class="hint"><a href="practice/#watching">练盯盘：哪一刻买，隔天开盘卖</a></p>
       <details><summary>怎么选仓位，闲钱放哪</summary>
         <div class="tableWrap"><table class="odds"><thead><tr><th>2010 年 4 月以来，整个账户</th><th>赚钱的季度</th><th>平均每季度</th><th>最差的季度</th><th>最多跌过</th></tr></thead><tbody>
@@ -92,6 +95,43 @@
       <div id="newsItems"></div>
       <p class="hint">美东时间 · 每 3 分钟查询 Google 新闻和 CNBC，按标题关键词分组。每组列出近 48 小时最新一篇。报道可能延迟或更新，首次记录从本机抓到标题时算起。只作背景参考，新闻不触发交易或提醒。</p>
     </details>
+    <section id="double" hidden>
+      <div class="title"><h2>SOXL 翻倍单 <small class="hint">激进，多数时候会亏</small></h2><span class="pill" id="doubleState" role="status"></span></div>
+      <p id="doubleLead"></p>
+      <div class="dayLevels" id="doubleLevels" hidden></div>
+      <div class="dipControls" id="doubleChoose"><label>做法 <select id="doubleWay"><option value="half">先半仓，涨了再加满</option><option value="full">直接满仓</option></select></label></div>
+      <div class="roundActions" id="doubleActions"></div>
+      <form id="doubleForm" class="dipControls" hidden>
+        <label>账户（美元） <input id="doubleMoney" type="number" min="100" max="1000000000" step="any" inputmode="decimal"></label>
+        <label>成交价 <input id="doublePrice" type="number" min="0.01" step="any" inputmode="decimal" required></label>
+        <label>股数 <input id="doubleShares" type="number" min="0.0001" step="any" inputmode="decimal"></label>
+        <label>日期（美东） <input id="doubleDay" type="date" required></label>
+        <button id="doubleSave">保存</button><button type="button" id="doubleCancel">取消</button>
+      </form>
+      <p id="doubleError" class="warn" role="alert" hidden></p>
+      <p class="hint" id="doublePast"></p>
+      <details><summary>机会有多大，代价是什么</summary>
+        <div class="tableWrap"><table class="odds"><thead><tr><th>半年内</th><th>翻倍</th><th>一个季度内翻倍</th><th>亏两成以上</th><th>通常亏</th><th>平均</th></tr></thead><tbody>
+          <tr><th>先半仓，像现在这样的时候</th><td>18%</td><td>12%</td><td>2%</td><td>15%</td><td>+7.7%</td></tr>
+          <tr><th>　平时</th><td>5%</td><td>2%</td><td>1%</td><td>15%</td><td>+4.8%</td></tr>
+          <tr><th>直接满仓，像现在这样的时候</th><td>30%</td><td>21%</td><td>64%</td><td>30%</td><td>+12.7%</td></tr>
+          <tr><th>　平时</th><td>9%</td><td>3%</td><td>44%</td><td>30%</td><td>+7.9%</td></tr>
+        </tbody></table></div>
+        <p>26 个美国上市的指数和行业 ETF，1999 年以来，都按每天三倍推算，算进了费用和借钱成本。「像现在这样」是三个月内从一年高点跌过 30%，而且每天波动 3% 以上。</p>
+        <p><b>半导体自己的七段</b>　2003 年 4 月、2020 年 3 月到 5 月、2025 年 4 月到 5 月，几乎哪天开始都翻倍。2022 年 11 月一半翻倍。2001 年 6 月到 2003 年 1 月、2008 年 9 月到 2009 年 4 月，先半仓的话十次里只有一两次。2022 年 5 月到 6 月，一次也没有。做的时候分不清是哪一种，区别只在暴跌是不是结束了。</p>
+        <p><b>为什么机会高不了</b>　没有优势的赌局里，愿意亏 15% 换一倍，翻倍的机会最多 13%，愿意亏 30% 是 23%。这里高出来的那几个百分点，就是全部优势。谁说有七八成把握很快翻倍，都不可信。</p>
+        <p><b>次数没有看上去多</b>　回测有一千多个起点，但互相重叠，市场又一起跌，真正独立的只有七八次大跌。</p>
+      </details>
+      <details><summary>规则和下单</summary>
+        <p><b>什么时候做</b>　SMH 三个月内从一年高点跌过 30%，而且最近 20 天每天波动 3% 以上。满足就行。等 SMH 站上 20 日或 50 日均线再买，半年内翻倍的机会只多 1 到 6 个百分点，一个季度内没有更高，还可能等丢了行情。</p>
+        <p><b>先半仓</b>　开盘用一半的钱买 SOXL。账户涨到 +10%（SOXL 收盘比买入价高两成左右），下一个开盘把剩下的钱全部买进。亏到 −15% 或者翻倍就全卖，最多拿 126 个交易日，大约半年。</p>
+        <p><b>直接满仓</b>　开盘用全部的钱买，亏到 −30% 或者翻倍就全卖。</p>
+        <p><b>两张卖单</b>　限价单挂在翻倍价，止损单（STP）挂在止损价，都选 GTC，再绑成 OCA。电脑版 TWS 可以这样设，手机上可以在买入时附加止盈和止损（Bracket）。加仓以后两张单的股数和价格都要改。止损单跳空时会卖得更低，回测里先半仓最差亏过 32%，满仓最差亏过 47%。</p>
+        <p><b>做的时候别的都停</b>　钱都在这一单里，突破单、急跌反弹和早盘顺势先不做。首页会自动停掉它们。</p>
+        <p><b>连亏两次就停手</b>　两次先半仓大约少掉三成的钱。只用亏得起的钱，别为了它再入金。</p>
+        <p>看板不发单，也看不到你的账户。这里填的金额、价格和股数只存在这台电脑。</p>
+      </details>
+    </section>
     <section id="breakout" hidden>
       <div class="title"><h2>突破单 <small class="hint" id="breakDay"></small></h2><span class="pill" id="breakState" role="status"></span></div>
       <p id="breakLead"></p>

@@ -85,6 +85,10 @@ Below the sharp-fall panel the page follows the RSI 25 of Connors and Alvarez (2
 
 The top of the page turns the sharp-fall rule, the breakout and the morning trend into one line each for SOXL, TQQQ and LABU: whether to act tonight, at what price and with how much money, with a timetable in Adelaide time. The same card sets the size of a sharp-fall trade and whether idle money waits in QQQ or in Treasury bills, and says how that choice has done since 2010. [docs/improve.md](docs/improve.md) compares the choices and lists what was tried without success. [docs/strong.md](docs/strong.md) shows why it is these three and not the strongest stocks. Both are in Chinese.
 
+### SOXL, all or nothing
+
+[SOXL 翻倍单](http://127.0.0.1:8765/#double) is for the wish to double quickly. It only applies after a crash of the chip stocks while they still move a lot. Half of the account buys SOXL, the rest follows once the account is up 10%, and everything is sold after a double or a loss of 15%. At such times about 18% of the tries doubled within half a year and most others lost about 15%. Going all in at once gave about 30%, at the price of losing 30% in most other cases. The panel says whether now is such a time, works out the prices of the two resting orders from what the owner types in, and pauses the other rules. The typed amounts stay in `.kantu-local`. See the [odds, costs and limits](docs/double.md) (Chinese).
+
 ### Breakout
 
 [突破单](http://127.0.0.1:8765/#breakout) covers SOXL and LABU after a lower close. A buy stop at the opening price plus half of the last range works all session, and what was bought is sold at the next opening. The owner places the orders in IBKR. Idle money is not sold for it, the night is borrowed on margin. Results are in [docs/breakout.md](docs/breakout.md), [other methods](docs/masters.md) are compared in Chinese too. 研究记录 at the end of the page tracks three other conditions during the first two hours and compares account returns and drawdowns by allocation. See the [study and limitations](docs/watching-study.md).

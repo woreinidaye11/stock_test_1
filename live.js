@@ -472,7 +472,7 @@ function renderTrend() {
   const quote = board.quotes.find(q=>q.symbol==='QQQ'), price = board.clock.open && quote && !quote.error && !quote.stale ? quote.price : null;
   const awake = t.checks.filter(c=>!c.quiet), first = awake[0], next = awake.find(c=>c.time===t.next);
   const s = t.signal, given = s && awake.find(c=>c.time===s.time);
-  const busy = t.busy?.round ? '本轮计划有持仓或没核对的单' : t.busy?.funds?.length ? `急跌反弹手上有 ${t.busy.funds.join('、')}` : '';
+  const busy = t.busy?.double ? 'SOXL 翻倍单在进行' : t.busy?.round ? '本轮计划有持仓或没核对的单' : t.busy?.funds?.length ? `急跌反弹手上有 ${t.busy.funds.join('、')}` : '';
   const home = adelaideTime(now), muted = home>='03:00' && home<'07:00';
   const state = offline || Math.abs(now-board.now)>90 ? 'old' :
     busy && ['waiting','loading','watching','signal'].includes(t.state) ? 'busy' :
@@ -636,7 +636,7 @@ function renderBreakout() {
   if (selling.length) lines.push(`上一场触发时买的 ${selling.map(h=>h.fund).join('、')}，${b.open ? '现在就卖' : opens+'卖'}。当时没买到就不用管。`);
   if (loading) lines.push('收盘 15 分钟后算出下一场的触发价。');
   else if (!orders.length) lines.push(`${names(b.rows)} 上一场都没有收跌，这场没有突破单。`);
-  else if (!room) lines.push(b.busy?.round ? '本轮计划有持仓或没核对的单，突破单先不做。' : `钱都给急跌反弹的 ${b.busy.funds.join('、')} 用了，这场不挂。`);
+  else if (!room) lines.push(b.busy?.double ? 'SOXL 翻倍单在进行，突破单先不做。' : b.busy?.round ? '本轮计划有持仓或没核对的单，突破单先不做。' : `钱都给急跌反弹的 ${b.busy.funds.join('、')} 用了，这场不挂。`);
   else {
     if (waiting.length) lines.push(waiting.some(r=>valid(r.level)) ? `${names(waiting)} 挂买入止损单，碰到触发价才买。整场有效，不用守，没碰到会自动作废。` :
       `${names(waiting)} 上一场收跌。${b.open ? '开盘价出来后' : opens+'后'}，按下面的触发价挂买入止损单，当天有效，挂好就可以去睡。`);

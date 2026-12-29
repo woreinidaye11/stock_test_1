@@ -19,6 +19,7 @@ from urllib.parse import urlsplit, parse_qs
 import breakout
 import classic
 import daytrade
+import double
 import market
 import market_news
 import korea
@@ -39,7 +40,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 37  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 38  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "quarter.js", "quarter-data.js", "night.js", "night-data.js", "watching.js", "watching-data.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -449,6 +450,8 @@ class Handler(BaseHTTPRequestHandler):
                     result[name] = getattr(self.server, name).view(result["now"], occupied(self.server, day))
             if getattr(self.server, "classic", None):
                 result["classic"] = self.server.classic.view(result["now"])
+            if getattr(self.server, "double", None):
+                result["double"] = self.server.double.view(result["now"])
             result["observation"] = self.server.screen.focus(result["detail"], result["clock"], result["now"])
             result["behind"] = self.server.screen.behind(result["detail"])
             if getattr(self.server, "mobile_url", None):
@@ -456,7 +459,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(result)
         if path == "/":
             name = "live.html"
-        elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/icon-192.png",
+        elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
                       "/watching-results.json", "/fit-results.json", "/execution-results.json"):
             name = path[1:]
         elif path == "/practice/":
@@ -490,6 +493,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.watch.edit(names, market.MAX_SYMBOLS+PLAN_SYMBOLS)
             elif self.path == "/api/plan":
                 self.save_plan(json.loads(self.rfile.read(size)))
+            elif self.path == "/api/double":
+                self.server.double.update(json.loads(self.rfile.read(size)), time.time())
             elif self.path == "/api/refresh":
                 self.server.watch.request()
             elif self.path == "/api/screen":
@@ -535,12 +540,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def occupied(server, day):
-    """What already uses the account today: funds of the dip rule, or the round. The morning trend then has no room."""
+    """What already uses the account today: funds of the dip rule, the round, or the bold trade. The other rules then have no room."""
     rows = (server.screen.bounce or {}).get("rows", [])
     funds = [r["fund"] for r in rows if r.get("next") == day and r.get("action") in ("buy", "hold")]
     with server.plan.lock:
         data = server.plan.data
-    return dict(funds=funds, round=bool(data and (data["positions"] or data["open"])))
+    bold = getattr(server, "double", None)
+    return dict(funds=funds, round=bool(data and (data["positions"] or data["open"])) or bool(bold and bold.running), double=bool(bold and bold.running))
 
 
 def running(stop=False):
@@ -603,6 +609,7 @@ def main():
             server.trend = trend.Trend(LOCAL/"trend.json", server.updates)
             server.classic = classic.Classic(LOCAL/"classic.json", server.updates)
             server.breakout = breakout.Breakout(LOCAL/"breakout.json", server.updates)
+            server.double = double.Double(LOCAL/"double.json", server.updates)
             try:
                 server.watch.archive = watch_bars.Archive(LOCAL/"watch-bars.sqlite3")
             except Exception:
@@ -619,7 +626,7 @@ def main():
                     private.plan = server.plan
                     private.korea = server.korea
                     private.updates = server.updates
-                    private.trend, private.classic, private.breakout = server.trend, server.classic, server.breakout
+                    private.trend, private.classic, private.breakout, private.double = server.trend, server.classic, server.breakout, server.double
                     threading.Thread(target=private.serve_forever, daemon=True).start()
                     stack.callback(private.shutdown)
                     server.mobile_url = f'http://{phone["name"]}:{PORT}/'
@@ -638,6 +645,7 @@ def main():
             threading.Thread(target=server.trend.run, daemon=True).start()
             threading.Thread(target=server.classic.run, daemon=True).start()
             threading.Thread(target=server.breakout.run, daemon=True).start()
+            threading.Thread(target=server.double.run, daemon=True).start()
             if args.open:
                 webbrowser.open(URL)
             server.serve_forever()

@@ -195,7 +195,8 @@
     if ($('focus').hidden) return;
     const divisor = Number(share.value), input = budget.validity.valid && budget.valueAsNumber>0 ? budget.valueAsNumber : 0;
     const now = Math.max(Date.now()/1000, board.now), old = offline || Math.abs(Date.now()/1000-board.now)>90;
-    const key = JSON.stringify([b.rows, b.day, b.open, b.busy, t?.state, t?.signal, t?.next, info, divisor, input, old, waits.value, Math.floor(now/60)]);
+    const bold = board.double, trade = bold?.trade;            // the bold trade takes the whole account
+    const key = JSON.stringify([b.rows, b.day, b.open, b.busy, bold, t?.state, t?.signal, t?.next, info, divisor, input, old, waits.value, Math.floor(now/60)]);
     if (key===focusDrawn) return;
     focusDrawn = key;
     const dollars = x => x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
@@ -208,7 +209,14 @@
       const keeps = dip && !late && (dip.action==='buy' || dip.action==='hold'), lot = keeps ? `${fund} 的突破单` : fund;     // the dip rule's own part stays
       let rank = 9, tag = '不做', resting = false;
       const todo = (level, label, line) => { if (level<rank) { rank = level; tag = label; } say.push(line); };
-      if (dip && !late) {
+      if (trade && fund===bold.fund) {
+        const orders = `限价卖 ${fmt(trade.goal)}，止损卖 ${fmt(trade.stop)}`;
+        if (trade.state==='hold') todo(4,'翻倍单',`翻倍单拿着${valid(trade.change) ? `，账户${trade.change<0?'亏':'赚'} ${(100*Math.abs(trade.change)).toFixed(1)}%` : ''}。${orders}，挂着就行。`+(valid(trade.add) ? `收盘到 ${fmt(trade.add)} 再加满。` : ''));
+        else if (trade.state==='add') { todo(1,'加仓',`翻倍单到了加仓线，${opening}用剩下的 ${dollars(trade.cash)} 全部买进。`); steps.push([b.start,`加满 ${fund}`]); }
+        else if (trade.state==='time') { todo(0,'要卖',`翻倍单到期，${opening}全部卖掉，先撤掉那两张单。`); steps.push([b.start,`卖 ${fund}`]); }
+        else todo(0,'去核对', trade.state==='split' ? 'SOXL 的价格被重新折算过，翻倍单要重新填。' : `翻倍单碰到过${{goal:'翻倍价',stop:'止损价',check:'翻倍价和止损价'}[trade.state]}，去 IBKR 看卖掉没有。`);
+      }
+      if (dip && !late && !(trade && dip.action==='buy')) {
         if (dip.action==='sell') { todo(0,'要卖',`${opening}卖掉急跌反弹买的。`); steps.push([b.start,`卖 ${fund}`]); }
         if (dip.action==='buy') { todo(1,'要买',`${opening}买，用 ${amount(1/divisor)}。${dip.index} 急跌了。`); steps.push([b.start,`买 ${fund}`]); }
         if (dip.action==='hold') todo(4,'拿着',`急跌反弹拿着，第 ${dip.held} 天。${dip.index} 收盘高过 ${fmt(dip.sellAbove)}，再下一个开盘卖。`);
@@ -220,7 +228,7 @@
       if (x?.step) {
         const fits = room>=b.share-1e-9 || x.state==='hit';
         if (fits) room -= b.share;
-        if (!fits) say.push('有突破单，但闲钱不够，这场不挂。');
+        if (!fits) say.push(trade ? '有突破单，但翻倍单在进行，不挂。' : '有突破单，但闲钱不够，这场不挂。');
         else if (x.state==='hit') {
           todo(3,'已触发',`突破单 ${adelaideTime(x.hit)} 在 ${fmt(x.paid)} 触发。买到的在${later}卖，今晚收盘亏着也别先卖。`);
           steps.push([b.next,`卖 ${lot}`]);
@@ -237,7 +245,7 @@
       } else if (x?.state==='loading') say.push('等收盘价。');
       if (fund==='TQQQ' && t && rank>4) {
         const checks = t.checks.filter(c=>!c.quiet), s = t.signal, exit = t.sell[0];
-        if (used || b.busy?.round) say.push('钱已经在用，今晚不看早盘顺势。');
+        if (used || b.busy?.round) say.push(trade ? '翻倍单在进行，不看早盘顺势。' : '钱已经在用，今晚不看早盘顺势。');
         else if (t.state==='signal') { todo(1,'要买',`早盘顺势触发 ${s.fund}，用 ${amount(s.part, s.price)}，止损 ${fmt(s.stop)}，当天收盘前卖。`); steps.push([exit,`收盘前卖 ${s.fund}`]); }
         else if (['waiting','loading','watching'].includes(t.state)) {
           todo(5,'等检查',`${checks.map(c=>adelaideTime(c.time)).join('、')} 看早盘顺势。涨触发买 TQQQ，跌触发买 SQQQ，当天卖。`);
@@ -253,7 +261,7 @@
     text('focusDay', `美东 ${b.day.slice(5).replace('-','/')} · 阿德莱德 ${start} 开盘`);
     text('focusState', old ? '等待更新' : hot.length ? `${hot.length} 件事` : '不用挂单');
     $('focusState').className = 'pill'+(old || hot.some(r=>r.rank===0) ? ' warn' : hot.length ? ' up' : ' match');
-    text('focusLead', old ? '页面没有更新，请先核对行情。' : b.busy?.round ? '本轮计划在进行，这 3 只先不加新单。' :
+    text('focusLead', old ? '页面没有更新，请先核对行情。' : trade ? `翻倍单在进行，别的都先停。${hot.length ? '今晚要处理 '+hot.map(r=>r.name).join('、')+'。' : '今晚不用动。'}` : b.busy?.round ? '本轮计划在进行，这 3 只先不加新单。' :
       (hot.length ? `今晚要动手的是 ${hot.map(r=>r.name).join('、')}。` : '开盘不用挂单。')+(check ? `${adelaideTime(check.time)} 再看一眼 TQQQ。` : hot.length ? '其余的不用管。' : '今晚不用动。'));
     // The evening in order. Bedtime is the first 03:00 in Adelaide after the opening, a resting order needs nobody.
     const plan = new Map();
@@ -278,6 +286,12 @@
       box.append(name, element('span', old ? '—' : r.tag, 'pill'+(old ? '' : r.rank===0 ? ' warn' : r.rank===1 ? ' up' : r.rank<4 ? ' match' : '')), element('p',r.say));
       return box;
     }));
+    $('focusBold').hidden = !bold?.weather?.fit || !!trade || bold.stopped;
+    if (!$('focusBold').hidden) {
+      const link = element('a','SOXL 翻倍单');
+      link.href = '#double';
+      $('focusBold').replaceChildren('想短时间翻倍：现在适合做 ', link, '。半年内约 18% 到 30% 的机会翻倍，多数时候亏 15% 到 30%。');
+    }
     const [won, mean, worst, deepest] = past[waits.value][divisor];
     text('focusRisk', `按这个选法，2010 年以来 67 个季度有 ${won} 个赚钱，平均每季度 +${mean}%，最差 −${worst}%，从高点最多跌过 ${deepest}%${input ? `（现在约合 ${dollars(input*deepest/100)}）` : ''}。`);
     const inFund = !weak && waits.value==='QQQ';

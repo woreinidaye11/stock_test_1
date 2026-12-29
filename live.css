@@ -392,7 +392,14 @@ td button {color: var(--blue); padding: 3px 10px}
 }
 .pill.warn {background: var(--wash); color: var(--warn)}
 .pill.up {background: var(--accent); color: var(--up)}
-#round,#bounce,#intraday,#breakout,#focus,#opening {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
+#round,#bounce,#intraday,#breakout,#double,#focus,#opening {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
+#double p {margin-top:6px; max-width:88ch}
+#double details {margin-top:9px}
+#double .odds th:first-child {white-space:normal}
+#double .dipControls {margin:10px 0 4px}
+#double .dipControls label[hidden], #doubleForm[hidden] {display:none}
+#double .dipControls select {max-width:none}
+#doubleForm button, #doubleActions button {padding:6px 14px}
 #focus {border: 2px solid var(--blue)}
 #focusLead {font-size: 15px; font-weight: 600; margin-top: 6px}
 #focusSteps {display:flex; flex-wrap:wrap; gap:6px 8px; margin:10px 0 2px; padding:0; list-style:none; font-size:13px}
@@ -502,7 +509,7 @@ td button {color: var(--blue); padding: 3px 10px}
   .planRow > .rowActions {grid-column: 1 / -1; justify-content: flex-start}
 }
 @media(max-width: 540px) {
-  #round,#bounce,#intraday,#breakout,#focus,#opening {padding: 14px}
+  #round,#bounce,#intraday,#breakout,#double,#focus,#opening {padding: 14px}
   .focusRow {grid-template-columns: minmax(0,1fr) auto}
   .focusRow p {grid-column: 1/-1}
   #focus .odds td,#focus .odds th {padding-right: 7px; font-size: 12px; white-space: normal}
