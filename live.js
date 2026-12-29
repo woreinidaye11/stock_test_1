@@ -606,6 +606,52 @@ async function loadShortHistory() {
 loadShortHistory();
 
 let breakDrawn = '';
+let hotDrawn = '';
+function renderHot() {
+  const h = board?.hot, b = board?.breakout;
+  $('hot').hidden = !h || !b;
+  if (!h || !b) return;
+  const input = $('dipBudget'), money = input.validity.valid && input.valueAsNumber>0 ? input.valueAsNumber : 0, divisor = Number($('dipShare').value);
+  const old = offline || Math.abs(Date.now()/1000-board.now)>90;
+  const used = (h.busy?.funds?.length || 0)/divisor+b.rows.filter(r=>r.step).length*b.share, room = !h.busy?.round && used+h.share<=1+1e-9;
+  const key = JSON.stringify([{...h,now:0}, money, old, room]);
+  if (key===hotDrawn) return;
+  hotDrawn = key;
+  const day = value => value.slice(5).replace('-','/'), next = `美东 ${day(h.sale)} 开盘（阿德莱德 ${adelaideTime(h.next)}）`;
+  const first = h.rows.find(r=>r.step && !r.rank), selling = h.rows.map(r=>r.held).filter(x=>x && !valid(x.net)), hit = first?.state==='hit';
+  text('hotState', old ? '等待更新' : selling.length ? '开盘要卖' : !first ? h.ready ? '这场没有' : '读取中' : !room ? '没有闲钱' : hit ? first.fund+' 已触发' : first.fund+' 等触发');
+  $('hotState').className = 'pill'+(old || selling.length ? ' warn' : first && room ? hit ? ' up' : ' match' : '');
+  const lines = [];
+  if (old) lines.push('页面没有更新，请先核对行情。');
+  if (selling.length) lines.push(`上一场触发时买的 ${selling.map(x=>x.fund).join('、')}，${h.open ? '现在就卖' : '开盘就卖'}。当时没买到就不用管。`);
+  if (!h.ready && !first) lines.push('收盘 15 分钟后从全市场挑下一场的股票。');
+  else if (!first) lines.push(`查了 ${h.checked} 只，没有一只同时符合四个条件，这场不做。`);
+  else if (!room) lines.push(`${first.fund} 符合条件，但钱先给别的规则用，这场不做。`);
+  else {
+    lines.push(`${first.fund} 一个月涨了 ${Math.round(100*first.gain)}%，上一场收跌。`);
+    if (hit) lines.push(`${adelaideTime(first.hit)} 在 ${fmt(first.paid)} 触发，买到的在${next}卖，赚亏都卖。${first.late ? '这只是开盘以后才算出来的，不计入跟踪成绩。' : ''}`);
+    else lines.push(`${valid(first.level) ? '' : '开盘价出来后，'}按触发价挂买入止损单，当天有效，用账户的 ${100*h.share}%，挂好就可以去睡。`);
+  }
+  if (h.warning) lines.push(`行情读取有问题（${h.warning}），正在重试。`);
+  text('hotLead', lines.join(''));
+  $('hotTable').hidden = !h.rows.length;
+  $('hotRows').replaceChildren(...h.rows.map(r => {
+    const tr = document.createElement('tr'), add = (...args)=>studyCell(tr,...args), x = r.held, use = r===first && room;
+    const last = x ? valid(x.net) ? `上一场买的已按 ${fmt(x.sold)} 卖，${pct(100*x.net)}` : `上一场 ${fmt(x.paid)} 触发，${h.open?'现在':'开盘'}卖` : '';
+    const shares = money && valid(r.level) ? Math.floor(money*h.share/r.level) : 0, price = !old && r.live ? r.live.price : null;
+    add('th', r.fund);
+    add('td', r.step ? pct(100*r.gain) : '—', r.step ? `离最高价 ${(100*r.under).toFixed(1)}%` : '');
+    add('td', !r.step ? '—' : valid(r.level) ? fmt(r.level) : '开盘价 + '+fmt(r.step), r.step && valid(r.level) ? '开盘 '+fmt(r.opening) : '');
+    add('td', use ? (100*h.share)+'%' : '—', use && shares ? `约 ${shares} 股` : '');
+    const now = valid(price) ? `现价 ${fmt(price)}` : '';
+    add('td', old ? '等待刷新' : !r.step ? '开盘卖' : r.rank ? '备选，不做' : !room ? '闲钱不够，不做' : {before:'开盘后挂单', opening:'等开盘价', waiting:'等触发', hit:'已触发'}[r.state],
+      [r.state==='hit' ? `阿德莱德 ${adelaideTime(r.hit)}，${fmt(r.paid)}` : '', now, last].filter(Boolean).join('，'), use && hit && !old ? 'up' : '');
+    return tr;
+  }));
+  const r = h.record;
+  text('hotRecord', (r.trades ? `已跟踪 ${r.trades} 次，${r.won} 次赚钱，按 ${100*h.share}% 仓位估算账户 ${pct(100*r.account)}。` : '还没有走完的记录。')+'满 20 次再决定要不要加仓位。');
+}
+
 function renderBreakout() {
   const b = board?.breakout, now = Date.now()/1000;
   $('breakout').hidden = !b;
@@ -781,6 +827,7 @@ $('pairRows').onclick = e => showChart(e.target.closest('button')?.dataset.symbo
 function renderDayWatch() {
   const d=board?.intraday;
   renderBreakout();
+  renderHot();
   renderTrend();
   $('intraday').hidden=!d && !board?.trend;
   $('oldDay').hidden=!d;

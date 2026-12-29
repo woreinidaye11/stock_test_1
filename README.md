@@ -93,6 +93,8 @@ The top of the page turns the sharp-fall rule, the breakout and the morning tren
 
 [突破单](http://127.0.0.1:8765/#breakout) covers SOXL and LABU after a lower close. A buy stop at the opening price plus half of the last range works all session, and what was bought is sold at the next opening. The owner places the orders in IBKR. Idle money is not sold for it, the night is borrowed on margin. Results are in [docs/breakout.md](docs/breakout.md), [other methods](docs/masters.md) are compared in Chinese too. 研究记录 at the end of the page tracks three other conditions during the first two hours and compares account returns and drawdowns by allocation. See the [study and limitations](docs/watching-study.md).
 
+Under it, a trial rule applies the same order to the most traded US stocks: up 40% or more within 21 sessions, near their half-year high, and lower on the last close. It picks one stock a night with an eighth of the account and keeps its own record. See the [rule, results and limits](docs/hot.md) (Chinese).
+
 ### Opening gaps, overnight context and longer horizons
 
 [开盘与长线](http://127.0.0.1:8765/#opening), folded under 研究记录 at the end of the page, compares recent US opens, gaps, first half-hours and regular-session returns. The fixed 20:00–01:00 ET NQ window is a futures proxy. Direct overnight ETF samples stay separate. The dashboard adds the actual open when available and a separate SOXL estimate after 10:00. Missing inputs and synthetic overnight prices never substitute for observed prices.

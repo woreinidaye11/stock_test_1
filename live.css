@@ -441,6 +441,16 @@ td button {color: var(--blue); padding: 3px 10px}
 #trendOrder {background:var(--accent); padding:12px; margin:12px 0; border-radius:10px}
 #trendTable {max-width:640px; margin-top:6px}
 #breakTable {max-width:760px; margin-top:6px}
+#hot {margin-top:14px; padding-top:12px; border-top:1px solid var(--line)}
+#hot h3 {margin:0; font-size:15px}
+#hotTable {max-width:760px; margin-top:6px}
+#hotTable td:last-child {white-space:normal; min-width:150px}
+#hotTable small {display:block; color:var(--soft); font-size:11px; font-weight:400; white-space:normal}
+@media(max-width:620px) {
+  #hotTable th:nth-child(4),#hotTable td:nth-child(4) {display:none}
+  #hotTable td:last-child {min-width:0}
+  #hotTable th,#hotTable td {padding-right:9px}
+}
 #breakStudy, #shortHistory {max-width:780px; margin-top:16px; border-top:1px solid var(--line); padding-top:12px}
 #breakStudy table, #shortHistory table {font-variant-numeric:tabular-nums}
 #breakStudy th, #breakStudy td {white-space:normal}

@@ -114,6 +114,8 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 
 [突破单](http://127.0.0.1:8765/#breakout) 只看上一场收跌的 SOXL 和 LABU。开盘后按开盘价加上一场波幅的一半挂买入止损单，整场有效，买到后在下一个交易日开盘卖。看板不会在 IBKR 下单。触发时闲钱不用先卖，用保证金借一晚。规则和成绩见[突破单](docs/breakout.md)，其他打法的对照见 [docs/masters.md](docs/masters.md)。
 
+突破单下面还有「热门强股突破」，正在试用。每天收盘后从四百多只成交最大的美股里，挑一个月涨了 40% 以上、离最高价不远、上一场收跌的，用同样的办法只拿一晚。同一晚只做涨得最多的一只，用账户的 12.5%。见[规则、成绩和局限](docs/hot.md)。
+
 页面最下面的「研究记录」按实际行情跟踪 5 分钟确认、15 分钟突破和跌后收复，只看开盘后两小时，分别记录，互不叠加。可切换仓位和时间段，对照账户涨跌至少 2% 的天数。按 25% 仓位只做头两小时，SOXL 在 2,069 个样本日里有 24 天涨至少 2%，12 天跌至少 2%。[短线实测与限制](docs/watching-study.md)列出了成本、近期亏损和复算方法。
 
 ### 开盘、夜盘与长线
@@ -293,6 +295,7 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 | `plan.js`、`tools/plan.py`、`tools/sprint.py` | 本轮计划的页面、本机记录和规则 |
 | `tools/bounce.py`、`tools/bounce_study.py` | 急跌反弹的规则和回测 |
 | `double.js`、`tools/double.py`、`tools/breadth.py`、`tools/double_study.py` | SOXL 翻倍单的页面、规则、普涨信号和回测 |
+| `tools/hot.py`、`tools/hot_study.py` | 热门强股突破的选股、跟踪和回测 |
 | `storage.html`、`storage.js`、`tools/storage_cycle.py`、`tools/storage_history.py` | 存储板块复盘的页面、快照和 1990 年以来的对照 |
 | `tools/order_flow.py`、`tools/order_flow_study.py`、`tools/book_sample.py` | 订单流的分钟估算和两项离线测试 |
 | `tools/universe.py` | 每季度重选的自动名单和对应的 2 倍 ETF |

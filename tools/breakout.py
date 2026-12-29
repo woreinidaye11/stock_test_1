@@ -119,23 +119,26 @@ def due(item, now):
 
 class Breakout:
     """Reads the two funds by itself: the plan after a close, the opening price and the breakout while a session runs."""
+    funds, trials, share, cost = FUNDS, TRIALS, SHARE, staticmethod(cost)
+
     def __init__(self, path, updates=None):
         self.path = path
         self.updates = updates or Updates()
         self.lock = threading.Lock()
-        self.items, self.failed, self.warning = {f: {} for f in FUNDS}, False, ""
+        self.items, self.failed, self.warning = {f: {} for f in self.funds}, False, ""
         self.running = {}           # last price and average price of the day, while an order waits
         if path.exists():
             try:
                 saved = json.loads(path.read_bytes())
-                self.items = {f: {d: x for d, x in saved.get(f, {}).items() if x["day"] == d and x["fund"] == f and "step" in x} for f in FUNDS}
+                self.items = {f: {d: x for d, x in saved.get(f, {}).items() if x["day"] == d and x["fund"] == f and "step" in x}
+                              for f in self.funds or saved}
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 self.failed = True          # do not overwrite what cannot be read
                 logging.exception("Cannot load the breakout records")
 
     def save(self, item):
         with self.lock:
-            rows = {**self.items[item["fund"]], item["day"]: item}
+            rows = {**self.items.get(item["fund"], {}), item["day"]: item}
             self.items = {**self.items, item["fund"]: {d: rows[d] for d in sorted(rows)[-250:]}}
             if not self.failed:
                 temp = self.path.with_suffix(".tmp")
@@ -191,7 +194,7 @@ class Breakout:
                 item["timing"] = {key: prior[key] if prior.get(key, {}).get("state") == "filled" else result
                                   for key, result in alternatives.items()}
             trials = dict(item.get("trials", {}))
-            for name in TRIALS:
+            for name in self.trials:
                 if name not in signals or name in trials:
                     continue
                 minute, paid = signals[name]
@@ -229,12 +232,12 @@ class Breakout:
                 if first:
                     sold = first[1]
                     if "hit" in item:
-                        item.update(sold=round(sold, 4), net=round(sold/item["paid"]-1-cost(fund), 6))
+                        item.update(sold=round(sold, 4), net=round(sold/item["paid"]-1-self.cost(fund), 6))
                         if item.get("timing"):
-                            item["timing"] = {k: dict(r, net=round(sold/r["price"]-1-cost(fund), 6))
+                            item["timing"] = {k: dict(r, net=round(sold/r["price"]-1-self.cost(fund), 6))
                                               if r["state"] == "filled" else r for k, r in item["timing"].items()}
                     if item.get("trials"):
-                        item["trials"] = {name: dict(r, sold=round(sold, 4), net=round(sold/r["paid"]-1-cost(fund), 6))
+                        item["trials"] = {name: dict(r, sold=round(sold, 4), net=round(sold/r["paid"]-1-self.cost(fund), 6))
                                           for name, r in item["trials"].items()}
                     item["over"] = True
                 elif now >= opened+5*86400:
@@ -246,11 +249,14 @@ class Breakout:
         """Whatever is due. Returns the seconds until the next look."""
         last, clock = settled(now), market.market_clock(now)
         day = str(today.after(date.fromisoformat(last)))
-        for fund in FUNDS:
+        for fund in self.funds:
             if day not in self.items[fund]:
                 self.save(self.prepare(fund, last, now))
             self.follow(fund, now)
-        rows = [x for f in FUNDS for x in self.items[f].values() if due(x, now)]
+        return self.pause(now, clock)
+
+    def pause(self, now, clock):
+        rows = [x for group in self.items.values() for x in group.values() if due(x, now)]
         if clock["open"]:
             start = market.session(date.fromisoformat(clock["day"]))[0]
             soon = now < start+900 and any("hit" in x or "level" not in x for x in rows)        # the opening price is still missing
@@ -273,6 +279,10 @@ class Breakout:
                 self.warning = "计算出错，一分钟后重试"
             time.sleep(pause)
 
+    def shown(self, day):
+        """Names on the page for this session."""
+        return self.funds
+
     def view(self, now, busy=None):
         """For the page: tonight's orders, and what was bought last night. busy says what already uses the account."""
         clock = market.market_clock(now)
@@ -280,8 +290,8 @@ class Breakout:
         start, close = market.session(date.fromisoformat(day))
         with self.lock:
             items = self.items
-        rows = []
-        for fund in FUNDS:
+        rows, funds = [], self.shown(day)
+        for fund in funds:
             item = items[fund].get(day)
             state = ("loading" if not item else "none" if not item["step"] else "hit" if "hit" in item else
                      "before" if now < start else "opening" if "level" not in item else "waiting")
@@ -290,11 +300,11 @@ class Breakout:
             rows.append(dict(item or dict(fund=fund), state=state, late=bool(item) and item["seen"] >= start, held=held,
                              live=live if live and live["day"] == day and 0 <= now-live["time"] <= FRESH else None))
         past, study = [], {}
-        for f in FUNDS:
-            results = {key: [] for key in ("early", *TRIALS)}
+        for f in items:
+            results = {key: [] for key in ("early", *self.trials)}
             for x in items[f].values():
                 opening = market.session(date.fromisoformat(x["day"]))[0]
-                if x["seen"] >= opening:
+                if x["seen"] >= opening or x.get("rank"):
                     continue
                 if "net" in x and x.get("detected", x["hit"])-x["hit"] <= SEEN:
                     past.append(x)
@@ -307,11 +317,11 @@ class Breakout:
         account = 1.
         returns = {}
         for x in past:
-            returns[x["day"]] = returns.get(x["day"], 0)+SHARE*x["net"]
+            returns[x["day"]] = returns.get(x["day"], 0)+self.share*x["net"]
         for net in returns.values():
             account *= 1+net
         return dict(day=day, open=clock["open"], start=start, early=start+WINDOW*60, close=close, sale=sale(dict(day=day)),
                     next=market.session(today.after(date.fromisoformat(day)))[0],
-                    rows=rows, share=SHARE, busy=busy, study=study,
+                    rows=rows, share=self.share, busy=busy, study=study,
                     warning=self.warning or ("本机记录读取失败，不再保存" if self.failed else ""),
                     record=dict(trades=len(past), won=sum(x["net"] > 0 for x in past), account=round(account-1, 6)))

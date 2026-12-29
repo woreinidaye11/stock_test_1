@@ -196,7 +196,7 @@
     const divisor = Number(share.value), input = budget.validity.valid && budget.valueAsNumber>0 ? budget.valueAsNumber : 0;
     const now = Math.max(Date.now()/1000, board.now), old = offline || Math.abs(Date.now()/1000-board.now)>90;
     const bold = board.double, trade = bold?.trade;            // the bold trade takes the whole account
-    const key = JSON.stringify([b.rows, b.day, b.open, b.busy, bold, t?.state, t?.signal, t?.next, info, divisor, input, old, waits.value, Math.floor(now/60)]);
+    const key = JSON.stringify([b.rows, board.hot?.rows, b.day, b.open, b.busy, bold, t?.state, t?.signal, t?.next, info, divisor, input, old, waits.value, Math.floor(now/60)]);
     if (key===focusDrawn) return;
     focusDrawn = key;
     const dollars = x => x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
@@ -256,8 +256,23 @@
       if (dip && !late && dip.action==='wait' && valid(dip.buyAt)) say.push(`${dip.index} 收在 ${fmt(dip.buyAt)} 或更低，才在下一个开盘抄底。`);
       if (!say.length) say.push(x ? '上一场没有收跌，今晚不挂突破单。' : '今晚没有要做的。');
       return {fund, what, rank, tag, steps, resting, say:say.join(''), name:rank===1 && t?.state==='signal' && fund==='TQQQ' ? t.signal.fund : fund};
-    }).sort((a, c)=>a.rank-c.rank);
+    });
+    // The stock of the trial rule, only on evenings that have one. Its money comes last.
+    const runner = trade || b.busy?.round ? null : board.hot?.rows.find(r=>r.step && !r.rank), sold = board.hot?.rows.find(r=>r.held && !valid(r.held.net));
+    if (sold && sold!==runner) rows.push({fund:sold.fund, what:'热门强股 · 试用', rank:0, tag:'开盘卖', steps:[[b.start,`卖 ${sold.fund}`]], resting:false, name:sold.fund,
+      say:`${opening}卖掉，赚亏都卖。上一场在 ${fmt(sold.held.paid)} 触发，当时没买到就不用管。`});
+    if (runner && (room>=board.hot.share-1e-9 || runner.state==='hit')) {
+      const h = board.hot, hit = runner.state==='hit', price = runner.live && !old ? `现价 ${fmt(runner.live.price)}。` : '';
+      const twice = sold===runner, more = twice ? `${opening}先卖掉上一场买的。` : '', begin = twice ? [[b.start,`卖 ${runner.fund}（上一场的）`]] : [];
+      const use = `${100*h.share}%${input ? `（${dollars(input*h.share)}${valid(runner.level) ? `，约 ${Math.floor(input*h.share/runner.level)} 股` : ''}）` : ''}`;
+      rows.push({fund:runner.fund, what:'热门强股 · 试用', rank:twice ? 0 : hit ? 3 : 2, tag:twice ? '开盘卖' : hit ? '已触发' : '挂单', resting:!hit, name:runner.fund,
+        steps:[...begin, ...(hit ? [[b.next,`卖 ${runner.fund}`]] : [[b.start,`挂 ${runner.fund}`],[b.next,`卖 ${runner.fund}（买到的话）`]])],
+        say:more+(hit ? `${adelaideTime(runner.hit)} 在 ${fmt(runner.paid)} 触发。${price}买到的在${later}卖，赚亏都卖。` :
+          `一个月涨了 ${Math.round(100*runner.gain)}%。${valid(runner.level) ? `挂买入止损单，触发价 ${fmt(runner.level)}` : `开盘价加 ${fmt(runner.step)} 是触发价，挂买入止损单`}，用 ${use}。${price}`)});
+    }
+    rows.sort((a, c)=>a.rank-c.rank);
     const hot = rows.filter(r=>r.rank<=2), check = rows.some(r=>r.rank===5) && t.checks.find(c=>!c.quiet && c.time>=board.now), weak = info.idle && !info.idle.hold;
+    text('focusTitle', `今晚只看这 ${rows.length} 只`);
     text('focusDay', `美东 ${b.day.slice(5).replace('-','/')} · 阿德莱德 ${start} 开盘`);
     text('focusState', old ? '等待更新' : hot.length ? `${hot.length} 件事` : '不用挂单');
     $('focusState').className = 'pill'+(old || hot.some(r=>r.rank===0) ? ' warn' : hot.length ? ' up' : ' match');

@@ -20,6 +20,7 @@ import breakout
 import classic
 import daytrade
 import double
+import hot
 import market
 import market_news
 import korea
@@ -41,7 +42,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 40  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 41  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "quarter.js", "quarter-data.js", "night.js", "night-data.js", "watching.js", "watching-data.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -447,7 +448,7 @@ class Handler(BaseHTTPRequestHandler):
                     logging.exception("Intraday observation unavailable")
                     result["intraday"] = None
             day = result["clock"]["day"] if result["clock"]["open"] else str(market.day_of(result["clock"]["nextOpen"]))
-            for name in ("trend", "breakout"):
+            for name in ("trend", "breakout", "hot"):
                 if getattr(self.server, name, None):
                     result[name] = getattr(self.server, name).view(result["now"], occupied(self.server, day))
             if getattr(self.server, "classic", None):
@@ -613,6 +614,7 @@ def main():
             server.classic = classic.Classic(LOCAL/"classic.json", server.updates)
             server.breakout = breakout.Breakout(LOCAL/"breakout.json", server.updates)
             server.double = double.Double(LOCAL/"double.json", server.updates)
+            server.hot = hot.Hot(LOCAL/"hot.json", server.updates, lambda: list(server.watch.names))
             try:
                 server.watch.archive = watch_bars.Archive(LOCAL/"watch-bars.sqlite3")
             except Exception:
@@ -629,7 +631,7 @@ def main():
                     private.plan = server.plan
                     private.korea = server.korea
                     private.updates = server.updates
-                    private.trend, private.classic, private.breakout, private.double = server.trend, server.classic, server.breakout, server.double
+                    private.trend, private.classic, private.breakout, private.double, private.hot = server.trend, server.classic, server.breakout, server.double, server.hot
                     threading.Thread(target=private.serve_forever, daemon=True).start()
                     stack.callback(private.shutdown)
                     server.mobile_url = f'http://{phone["name"]}:{PORT}/'
@@ -649,6 +651,7 @@ def main():
             threading.Thread(target=server.classic.run, daemon=True).start()
             threading.Thread(target=server.breakout.run, daemon=True).start()
             threading.Thread(target=server.double.run, daemon=True).start()
+            threading.Thread(target=server.hot.run, daemon=True).start()
             if args.open:
                 webbrowser.open(URL)
             server.serve_forever()
