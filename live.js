@@ -460,7 +460,8 @@ function regularPulse(d, clock, now, error) {
   return [tag, note, rising?'up':falling?'down':''];
 }
 
-const localMinutes = clockFmt(undefined, false);
+const adelaideMinutes = clockFmt('Australia/Adelaide', false);
+const adelaideTime = stamp => adelaideMinutes.format(stamp*1000);
 let trendDrawn = '';
 function renderTrend() {
   const t = board?.trend, now = Date.now()/1000;
@@ -468,42 +469,54 @@ function renderTrend() {
   if (!t) return;
   const input = $('dipBudget'), money = input.validity.valid && input.valueAsNumber>0 ? input.valueAsNumber : 0;
   const quote = board.quotes.find(q=>q.symbol==='QQQ'), price = board.clock.open && quote && !quote.error && !quote.stale ? quote.price : null;
-  const old = offline || now-board.now>90, key = JSON.stringify([{...t,now:0}, money, price, old, board.clock.open]);
+  const awake = t.checks.filter(c=>!c.quiet), first = awake[0], next = awake.find(c=>c.time===t.next);
+  const s = t.signal, given = s && awake.find(c=>c.time===s.time);
+  const busy = t.busy?.round ? '本轮计划有持仓或没核对的单' : t.busy?.funds?.length ? `急跌反弹手上有 ${t.busy.funds.join('、')}` : '';
+  const home = adelaideTime(now), muted = home>='03:00' && home<'07:00';
+  const state = offline || Math.abs(now-board.now)>90 ? 'old' :
+    busy && ['waiting','loading','watching','signal'].includes(t.state) ? 'busy' :
+    t.state==='signal' && (muted || now>=t.late || !given) ? 'late' :
+    t.state==='signal' && now-s.asOf>120 ? 'stale' : t.state;
+  const key = JSON.stringify([{...t,now:0}, money, price, state, next && now>=next.time]);
   if (key===trendDrawn) return;
   trendDrawn = key;
-  const when = s => `美东 ${et.format(s*1000)}（本地 ${localMinutes.format(s*1000)}）`;
+  const when = stamp => `美东 ${et.format(stamp*1000)}（阿德莱德 ${adelaideTime(stamp)}）`;
   const dollars = x => x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
-  const s = t.signal, first = t.checks[0], next = t.checks.find(c=>c.time===t.next), given = s && t.checks.find(c=>c.time===s.time);
-  const busy = t.busy?.round ? '本轮计划有持仓或没核对的单' : t.busy?.funds?.length ? `急跌反弹手上有 ${t.busy.funds.join('、')}` : '';
-  const state = old ? 'old' : busy && ['waiting','loading','watching','signal'].includes(t.state) ? 'busy' : t.state;
-  const account = s && valid(s.net) ? `按规则的仓位，整个账户 ${pct(100*s.part*s.net)}。` : '';
-  text('trendDay', `美东 ${t.day.slice(5).replace('-','/')} · 10:00–12:00 看五次`);
-  text('trendState', {old:'等待更新', busy:'先不做', short:'今天不做', waiting:'等待开盘', loading:'读取中', watching:'等信号',
-    signal:'现在买 '+s?.fund, late:'已过买入时间', stopped:'已到止损', closed:'今天做完了', none:'今天不做'}[state]);
-  $('trendState').className = 'pill'+(state==='signal' ? ' up' : ['old','busy','late','stopped'].includes(state) ? ' warn' : '');
+  const account = s && valid(s.net) ? `按规则估算账户 ${pct(100*s.part*s.net)}。` : '';
+  const exit = t.sell.map(adelaideTime).join('–');
+  const missing = awake.filter(c=>c.side===null).length;
+  text('trendDay', `美东 ${t.day.slice(5).replace('-','/')}`+(t.state==='short' ? ' · 半日市' : ` · 最多 ${awake.length} 次`));
+  text('trendSchedule', (t.state==='short' ? '' : `阿德莱德 ${awake.map(c=>adelaideTime(c.time)).join('、')} 检查。`)+
+    '03:00–07:00 静音，跳过新入场，已有记录继续跟踪。');
+  $('trendExitWarning').hidden = !t.quietExit || t.state==='short';
+  text('trendExitWarning', `退出时段 ${exit}（阿德莱德）在睡眠时间内。看板不会提醒或自动平仓，无法处理退出时请跳过。`);
+  text('trendState', {old:'等待更新', busy:'已有计划', short:'今天不做', waiting:'等待开盘', loading:'读取中', watching:'等信号',
+    signal:s?.fund+' 触发', stale:'报价待核对', late:'入场已结束', stopped:'触及止损', closed:'跟踪结束', none:missing?'部分缺行情':'未触发'}[state]);
+  $('trendState').className = 'pill'+(state==='signal' ? ' up' : ['old','busy','stale','late','stopped'].includes(state) ? ' warn' : '');
   const lead = {
-    old:() => '页面没有更新，先别照着做。',
-    short:() => '今天提前收盘，这一天不做。',
-    busy:() => busy+'，今天不做这一笔。',
-    waiting:() => `下一次看是${localFull.format(first.time*1000)}（本地时间），美东 10:00。开盘头半小时不做。`,
-    loading:() => '正在读取 QQQ 过去 14 天的走势。',
-    watching:() => `${valid(price) ? `QQQ 现在 ${fmt(price)}。` : ''}`+(!next ? '正在算最后一次。' :
-      `下一次看是${when(next.time)}：高于 ${fmt(next.upper)}（也要高于当天均价）就买 TQQQ，低于 ${fmt(next.lower)}（也要低于均价）就买 SQQQ，在中间就不动。到点后几秒，这里会直接写买不买。`),
-    signal:() => `${when(s.time)} QQQ 是 ${fmt(given?.price)}，${s.side>0 ? `高于 ${fmt(given?.upper)}` : `低于 ${fmt(given?.lower)}`}。现在用市价单买 ${s.fund}，最晚到本地 ${localMinutes.format(t.late*1000)}。`,
-    late:() => `${when(s.time)} 给过信号买 ${s.fund}，已经过了半小时，没买就别追。买了的，按下面的价格守住。`,
-    stopped:() => `${s.fund} 在${when(s.at)}碰到止损价。${account}买了的话，去 IBKR 核对止损单有没有成交。今天不再做。`,
-    closed:() => `今天做的是 ${s.fund}，按收盘价算 ${pct(100*s.net)}。${account}`,
-    none:() => '五次都在平时波动以内，今天不做。'
+    old:() => '页面没有更新，请先核对行情。',
+    short:() => '今天提前收盘，跳过早盘顺势。',
+    busy:() => busy+'，暂停新入场。',
+    waiting:() => `下次检查是${localFull.format(first.time*1000)}（设备时间），美东 ${et.format(first.time*1000)}。`,
+    loading:() => '正在读取 QQQ 过去 14 个完整交易日的走势。',
+    watching:() => (valid(price) ? `QQQ 现在 ${fmt(price)}。` : '')+(!next || next.time<=now ? '等待判断时点的完整收线。' :
+      `下次检查在${when(next.time)}。收在 ${fmt(next.upper)} 和均价上方观察 TQQQ，收在 ${fmt(next.lower)} 和均价下方观察 SQQQ。`),
+    signal:() => `${when(s.time)} QQQ 收在 ${fmt(given.price)}，${s.side>0 ? '高于上限 '+fmt(given.upper) : '低于下限 '+fmt(given.lower)}，当天均价 ${fmt(given.average)}。入场观察到阿德莱德 ${adelaideTime(t.late)} 前。`,
+    stale:() => `${s.fund} 的行情未更新，暂停入场提示。请在 IBKR 核对持仓和止损。`,
+    late:() => `${when(s.time)} 出现过 ${s.fund} 信号，已过入场窗口。已有持仓的止损参考 ${fmt(s.stop)}，退出时段为阿德莱德 ${exit}。`,
+    stopped:() => `${s.fund} 在${when(s.at)}触及止损价。${account}请在 IBKR 核对实际成交。`,
+    closed:() => `${s.fund} 按收盘价估算 ${pct(100*s.net)}。${account}`,
+    none:() => `已完成 ${awake.length-missing} 次有效判断，未触发入场。`+(missing ? `另有 ${missing} 次缺行情。` : '')
   };
   text('trendLead', lead[state]()+(t.warning ? ` 行情读取有问题（${t.warning}），正在重试。` : ''));
-  $('trendOrder').hidden = !s || !['signal','late'].includes(state);
-  if (s) {
+  $('trendOrder').hidden = state!=='signal';
+  if (state==='signal') {
     const shares = money && valid(s.price) ? Math.floor(money*s.part/s.price) : 0;
     text('trendFund', `${s.fund} ${fmt(s.price)}`);
     text('trendPart', Math.round(100*s.part)+'%'+(shares ? ` · ${dollars(money*s.part)}，约 ${shares} 股` : ''));
     text('trendStop', `${fmt(s.stop)}（${pct(100*(s.stop/s.paid-1))}）`);
-    text('trendSell', `本地 ${localMinutes.format(t.sell[0]*1000)}–${localMinutes.format(t.sell[1]*1000)}`);
-    text('trendHow', `买到后立刻挂 ${s.fund} 的止损卖单（STP，当天有效），触发价 ${fmt(s.stop)}，股数和买到的一样。没碰到止损，就在卖出时间里先撤掉止损单，再用市价卖掉，不要过夜。`);
+    text('trendSell', `阿德莱德 ${exit}`);
+    text('trendHow', `${s.fund} 报价截至美东 ${etSeconds.format(s.asOf*1000)}。止损和仓位按信号参考价 ${fmt(s.paid)} 估算。请在 IBKR 核实实时报价和订单，所有交易由你手动处理。`);
   }
   const rows = t.checks.filter(c=>valid(c.upper));
   $('trendTable').hidden = !rows.length;
@@ -514,33 +527,45 @@ function renderTrend() {
       if (note) { const extra = document.createElement('small'); extra.textContent = note; cell.append(extra); }
       return cell;
     };
-    const result = small('td', c.side===undefined ? (s || c.time>now ? '—' : '…') : c.side===null ? '没有行情' : c.side ? '买 '+(c.side>0 ? 'TQQQ' : 'SQQQ') : '不动');
-    if (c.side) result.className = 'up';
-    tr.append(small('th', et.format(c.time*1000), '本地 '+localMinutes.format(c.time*1000)), small('td', fmt(c.lower)), small('td', fmt(c.upper)),
+    const label = c.quiet ? '静音跳过' : c.side===undefined ? (s || c.time>now ? '—' : '…') :
+      c.side===null ? '缺行情' : c.side ? (c.side>0 ? 'TQQQ' : 'SQQQ') : '未触发';
+    const result = small('td', label);
+    if (c.side && !c.quiet && state==='signal') result.className = 'up';
+    tr.append(small('th', et.format(c.time*1000), '阿德 '+adelaideTime(c.time)), small('td', c.quiet?'—':fmt(c.lower)), small('td', c.quiet?'—':fmt(c.upper)),
       small('td', fmt(c.price), valid(c.average) ? '均价 '+fmt(c.average) : ''), result);
     return tr;
   }));
   const r = t.record, l = t.last;
-  text('trendRecord', (r.trades ? `上线后 ${r.trades} 次，${r.won} 次赚钱，按规则的仓位整个账户 ${pct(100*r.account)}。` : '上线后还没有做完的一次。')+
-    (l && valid(l.net) ? `上一次是 ${l.day.slice(5).replace('-','/')} 的 ${l.fund}，${pct(100*l.net)}。` : '')+'十年回测 48% 赚钱，赚的比亏的多，最近两个月是亏的，点下面看数字。');
+  text('trendRecord', (r.trades ? `已跟踪 ${r.trades} 次，${r.won} 次盈利，按规则估算账户 ${pct(100*r.account)}。` : '暂无已完成的信号记录。')+
+    (l && valid(l.net) ? `上次是 ${l.day.slice(5).replace('-','/')} 的 ${l.fund}，${pct(100*l.net)}。` : '')+'记录为行情推算，实际成交请在 IBKR 核对。');
 }
 
 let pairsOpen = false, pairsDrawn = '';
 function renderPairs(d, late) {
-  const rows = d.pairs?.rows || [], key = JSON.stringify([d.pairs, late, pairsOpen]);
-  if (key === pairsDrawn) return;         // the page is redrawn every second, a click must not lose its row
+  const review = !d.pairs && !!d.review, data = d.pairs || d.review;
+  const rows = data?.rows || [], key = JSON.stringify([data, review, late, pairsOpen]);
+  if (key === pairsDrawn) return;
   pairsDrawn = key;
-  $('pairs').hidden = !rows.length;
-  if (!rows.length) return;
-  const up = rows.filter(r => r.up), down = rows.filter(r => r.five===-1 && r.one===-1);
-  const names = list => list.length ? `${list.length} 只（${list.map(r=>r.symbol).join('、')}）` : '没有';
-  const side = d.pairs.index;
-  text('pairNote', (late ? '报价没有更新，这是之前的方向。' : '')+`美东 ${et.format(Math.max(...rows.map(r=>r.end))*1000)} 收线。`+
-    `向上一致：${names(up)}。都向下：${names(down)}。`+(valid(side) ? `QQQ ${side ? `在当天均价${side>0?'上':'下'}方` : '正好在当天均价'}。` : '缺少 QQQ，不判断向上一致。'));
+  $('pairs').hidden = !data || (review && !rows.length);
+  if ($('pairs').hidden) return;
+  const up = rows.filter(r=>r.up), down = rows.filter(r=>r.five===-1 && r.one===-1);
+  const names = list => list.length ? list.map(r=>r.symbol).join('、') : '无';
+  const side = data.index, stamp = t=>et.format(t*1000);
+  text('pairTitle', review ? '常规盘复盘 · 1 分钟和 5 分钟' : '1 分钟和 5 分钟方向');
+  const time = rows.length ? '美东 '+data.day+' '+stamp(Math.max(...rows.map(r=>r.end))) : '等待完整收线';
+  text('pairNote', time+(review ? ' 收盘，仅供回看。' : late ? ' 报价已滞后，仅供回看。' : '。')+
+    `向上通过筛选的有 ${up.length} 只（${names(up)}），两个周期都向下的有 ${down.length} 只（${names(down)}）。`+
+    (valid(side) ? `QQQ ${side ? (side>0?'高于':'低于') : '等于'}日内均价。` : '等待 QQQ 同期数据。'));
+  $('pairMissing').hidden = !data.missing?.length;
+  text('pairMissing', '报价滞后或量价数据不全，已跳过 '+(data.missing || []).join('、')+'。');
   text('pairAll', pairsOpen ? '只看方向一致的' : `看全部 ${rows.length} 只`);
+  $('pairAll').hidden = !rows.length;
   $('pairAll').setAttribute('aria-expanded', pairsOpen);
   const shown = pairsOpen ? rows : [...up, ...down];
   $('pairTable').hidden = !shown.length;
+  const word = v => v>0 ? '向上' : v<0 ? '向下' : '区间内';
+  const reasons = {five:'5 分钟未突破', one:'1 分钟未突破', vwap:'未站上均价', sync:'等 QQQ 同步',
+    index:'QQQ 未站上均价', inverse:'QQQ 未跌破均价', pass:'方向通过'};
   $('pairRows').replaceChildren(...shown.map(r => {
     const tr = document.createElement('tr'), th = document.createElement('th'), b = document.createElement('button');
     b.textContent = r.symbol;
@@ -548,19 +573,23 @@ function renderPairs(d, late) {
     b.title = '看 5 分钟图';
     th.append(b);
     tr.append(th);
-    const word = v => v>0 ? '向上' : v<0 ? '向下' : '—';
-    for (const [value, cls] of [[fmt(r.price)], [pct(r.gap), direction(r.gap)], [word(r.five), direction(r.five)], [word(r.one), direction(r.one)],
-      [r.up ? fmt(r.low) : '—']]) {
+    function cell(value, detail, cls) {
       const td = document.createElement('td');
       td.textContent = value;
+      if (detail) {
+        const note = document.createElement('small');
+        note.textContent = detail;
+        td.append(note);
+      }
       if (cls) td.className = cls;
       tr.append(td);
     }
-    if (r.up) {
-      const risk = document.createElement('small');
-      risk.textContent = pct(100*(r.low/r.price-1));
-      tr.lastChild.append(risk);
-    }
+    cell(word(r.five), fmt(r.fiveClose)+' · '+stamp(r.fiveEnd), direction(r.five));
+    cell(word(r.one), fmt(r.close)+' · '+stamp(r.end), direction(r.one));
+    cell(r.five===-1 && r.one===-1 ? '双线向下' : reasons[r.filter], '', r.up ? 'up' : '');
+    cell(fmt(r.lower)+'–'+fmt(r.upper));
+    cell(pct(r.gap), '均价 '+fmt(r.vwap), direction(r.gap));
+    cell(r.up ? fmt(r.low) : '—', r.up ? pct(100*(r.low/r.close-1)) : '');
     return tr;
   }));
 }

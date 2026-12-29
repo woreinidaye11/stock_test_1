@@ -1,6 +1,6 @@
 """Go with the Nasdaq 100 once it leaves its usual range in the morning. At most one trade a day in a 3x fund, never overnight.
 
-There are five checks, at 10:00, 10:30, 11:00, 11:30 and 12:00 in New York. The usual move at each of these times is the
+Checks at 10:00, 10:30, 11:00, 11:30 and 12:00 New York skip Adelaide quiet hours. The usual move at each time is the
 average distance from the opening price over the last 14 sessions. When QQQ is more than that above the higher of today's
 open and the last close, and above the average price of the day, TQQQ is bought. When it is more than that below the lower
 of the two, and below the average price, SQQQ is bought. The fund is sold when QQQ is back at its opening price, otherwise
@@ -17,6 +17,7 @@ import time
 
 import market
 import setups
+from quiet_hours import quiet
 from updates import Updates
 
 CHECKS = tuple(range(1800, 9001, 1800))     # seconds after the open
@@ -25,7 +26,7 @@ RISK, MOST = .01, .5        # of the account: lost at the stop, and used at the 
 LEVERAGE = 3
 FUNDS = {1: "TQQQ", -1: "SQQQ"}
 INDEX = "QQQ"
-LATE = 1800                 # an order up to half an hour after the check did as well in the replay
+LATE = 1800                 # maximum age of a new entry, never extended by a late feed
 FEE, SLIP = .0002, .0002    # each side, and once more for a stop
 WHOLE = 390*60              # shortened sessions are left out, as in the replay
 
@@ -64,7 +65,7 @@ def usual(history):
 
 def judge(minutes, start, moment, opening, before, move):
     """The answer at one check, from closed minutes only. None while the last of them has not arrived."""
-    done = [b for b in setups.mend(minutes) if start <= b[0] < moment]
+    done = setups.mend([b for b in minutes if start <= b[0] < moment])
     volume = sum(b[5] for b in done)
     if not volume or done[-1][0] != moment-60 or len(done) < .9*(moment-start)/60:
         return None
@@ -169,12 +170,15 @@ class Trend:
                 raise market.FeedError("缺少今天的开盘价")
             item = dict(self.draft, opening=opening, before=before)
             self.save(item)
-        for k in range(len(item["checks"]), len(CHECKS)):
-            moment = start+CHECKS[k]
+        seen = {c["time"] for c in item["checks"]}
+        for k, offset in enumerate(CHECKS):
+            moment = start+offset
+            if moment in seen or quiet(moment):
+                continue
             if item["signal"] or now < moment+2:
                 break
-            _, bars, *_ = self.quote(INDEX)
-            answer = judge(bars, start, moment, item["opening"], item["before"], item["usual"][k])
+            _, bars, stamp, _ = self.quote(INDEX)
+            answer = judge(bars, start, moment, item["opening"], item["before"], item["usual"][k]) if stamp >= moment else None
             if not answer:
                 if now < moment+600:
                     return 8                # the last minute is still on its way
@@ -183,11 +187,12 @@ class Trend:
             if answer["side"]:
                 item["signal"] = self.enter(item, answer, now)
             self.save(item)
+            seen.add(moment)
         signal = item["signal"]
         if signal and not signal.get("state"):
             self.follow(item, now)
             return 60
-        coming = [start+c for c in CHECKS[len(item["checks"]):]] if not signal else []
+        coming = [start+c for c in CHECKS if start+c not in seen and not quiet(start+c)] if not signal else []
         return max(1, min(coming[0]+3-now, 120)) if coming else 300
 
     def enter(self, item, answer, now):
@@ -195,6 +200,8 @@ class Trend:
         direction = answer["side"]
         name = FUNDS[direction]
         _, bars, stamp, price = self.quote(name)
+        if stamp < answer["time"]:
+            raise market.FeedError(f"{name} 报价还没到判断时间")
         first = next((b for b in bars if b[0] >= answer["time"]), None)
         paid = first[1] if first else price
         stop = paid*worth(item["opening"], item["before"], direction)/worth(answer["price"], item["before"], direction)
@@ -232,23 +239,38 @@ class Trend:
             days = self.days
         item = days.get(day)
         shown = item or (days[max(days)] if days else None)
-        past = [s for d in days.values() for s in [d["signal"]] if s and s.get("state") and s["seen"]-s["time"] <= LATE]
+        past = [s for d in days.values() for s in [d["signal"]] if s and s.get("state") and 0 <= s["seen"]-s["time"] < LATE
+                and not quiet(s["time"]) and not quiet(s["seen"])]
         account = 1.
         for s in past:
             account *= 1+s["part"]*s["net"]
         checks = []
+        observed = {c["time"]: c for c in item["checks"]} if item else {}
         for k, c in enumerate(CHECKS):
-            row = dict(time=start+c, usual=item and item["usual"][k])
+            row = dict(time=start+c, usual=item and item["usual"][k], quiet=quiet(start+c))
             if item:
                 row["lower"], row["upper"] = edges(item["opening"], item["before"], item["usual"][k])
-            checks.append({**row, **(item["checks"][k] if item and k < len(item["checks"]) else {})})
+            checks.append({**row, **observed.get(start+c, {})})
         signal = item and item["signal"]
-        done = item and len(item["checks"]) == len(CHECKS)
-        state = ("short" if close-start != WHOLE else "waiting" if not clock["open"] else
-                 signal.get("state") or ("late" if now > signal["time"]+LATE else "signal") if signal else
-                 "none" if done else "watching" if item else "loading")
+        pending = [c["time"] for c in checks if not c["quiet"] and c["time"] not in observed]
+        if close-start != WHOLE:
+            state = "short"
+        elif not clock["open"]:
+            state = "waiting"
+        elif not signal:
+            state = "none" if not pending else "watching" if item else "loading"
+        elif signal.get("state"):
+            state = signal["state"]
+        elif now >= signal["time"]+LATE or quiet(now) or quiet(signal["time"]):
+            state = "late"
+        elif not 0 <= now-signal["asOf"] <= 120 or self.warning:
+            state = "stale"
+        else:
+            state = "signal"
+        sell = [close-1800, close-300]
         return dict(day=day, state=state, now=now, checks=checks, signal=signal, opening=item and item["opening"], before=item and item["before"],
-                    next=next((c["time"] for c in checks if c["time"] > now), None), sell=[close-1800, close-300], late=signal and signal["time"]+LATE,
+                    next=pending[0] if pending and not signal and state != "short" else None,
+                    sell=sell, quietExit=any(quiet(t) for t in sell), late=signal and signal["time"]+LATE,
                     busy=busy, warning=self.warning or ("本机记录读取失败，不再保存" if self.failed else ""),
                     last=shown and shown["signal"] and shown["day"] != day and dict(day=shown["day"], **shown["signal"]) or None,
                     record=dict(trades=len(past), won=sum(s["net"] > 0 for s in past), account=round(account-1, 6)))

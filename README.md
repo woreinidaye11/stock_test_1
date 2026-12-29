@@ -79,13 +79,13 @@ After caching the daily snapshot below, run `python tools/replay_signals.py` for
 
 ### Morning trend
 
-[早盘顺势](http://127.0.0.1:8765/#intraday) checks QQQ every half hour from 10:00 to 12:00 New York time. When it has left its usual range the panel names the 3x fund, the size, the stop and the time to sell. There is at most one trade a day, never overnight, and a full loss costs about 1% of the account. From January 2015 to July 2025 there were 1,245 trades, 48% of them profitable, with a mean of +2.2% a quarter and −3.3% in the worst one. The last two months lost money. See the [rule, its limits and how to replay it](docs/trend.md) (Chinese).
+[早盘顺势](http://127.0.0.1:8765/#intraday) checks completed QQQ minutes every half hour from 10:00 through noon in New York, skipping entries from 03:00 until 07:00 in Adelaide. The panel shows at most one TQQQ or SQQQ setup per day and warns when the manual exit falls during quiet hours. No orders are sent. A Nasdaq futures proxy from January 2015 to July 2025 yielded 1,174 trades, 47.8% profitable, a mean of +1.82% per quarter and a −7.65% drawdown. This assumes an exit at the close. The original five-check rule lost 1.7% in an October–December 2026 replay using five-minute candles. See the [schedule comparison and limitations](docs/trend.md) (Chinese).
 
 ### Older intraday watch on quiet days
 
 A [folded part of the same panel](http://127.0.0.1:8765/#intraday) looks for a VWAP pullback or an opening-range breakout on the US watchlist. It needs a complete scan with no next-session candidates, both dip rules waiting, and no conflicting round or recorded position. Keep QQQ in the watchlist. The server records at most one setup per session even with the browser closed. The PC and phone share up to 90 records in `.kantu-local/daytrade.json`. The feature sends no orders or trade alerts.
 
-The same panel shows for every listed name whether the last closed 1-minute and 5-minute candles point the same way, with the low that would serve as a stop. It is a reading of the moment and not an entry. Over ten years, buying a 3x Nasdaq fund at the first agreement of each day gave 2,396 trades, 44% of them profitable, with a mean of −0.04% after costs.
+The direction table shows a completed five-minute range, a later one-minute close, both timestamps, VWAP, and the condition still missing. The upside screen needs a QQQ reading for the same minute and reverses the index test for inverse ETFs. After hours the table labels the regular close as a review. Over ten years buying a 3x Nasdaq fund on the first agreement each day gave 2,396 trades, 44% profitable, with a mean of −0.04% after costs. Direction alone is observational.
 
 In a [60-session study](docs/daytrade.md), the combined rule produced 14 modeled entries on 26 estimated quiet days. Six were profitable and mean return after costs was −0.01%. This is an observation tool. There is no demonstrated trading advantage.
 
@@ -135,6 +135,8 @@ This retrospective study has selection and survivorship bias. Its results do not
 After caching the snapshot, run `python tools/luk_study.py` to compare pullback timing, candidate ranking, a QQQ trend filter and a 0.3% planned risk budget. The [research note in Chinese](docs/martin-luk.md) separates [Martin Luk's competition data](docs/martin-luk-usic.csv) from our daily simulations and five-day observations of weak stocks. These experiments run offline and leave live signals unchanged.
 
 ### Optional Claude phone notifications
+
+Kantu suppresses pushes from 03:00 inclusive to 07:00 exclusive in Australia/Adelaide, including tests, startup and outage messages. A running watch continues to record events without replaying them at 07:00. This affects only this project. Use `python tools/claude_alerts.py --can-push` to check the clock without sending anything.
 
 Open this repository in a **local Code session** in Claude Desktop. On Windows, install Git Bash and Python. Use the same Claude account and organization on the phone, allow notifications and enable [Remote Control and proactive pushes](https://code.claude.com/docs/en/remote-control#mobile-push-notifications). Enter `/rc`, then `/kantu-alerts test`. Confirm arrival on the phone before starting with `/kantu-alerts`. Use `/kantu-alerts stop` to end the watch. Keep the local dashboard, computer, network and Claude session running. Claude Mem is separate.
 

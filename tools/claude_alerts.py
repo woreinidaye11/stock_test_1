@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import market
+from quiet_hours import quiet
 
 
 DB = Path(__file__).resolve().parents[1] / ".kantu-local" / "alerts.sqlite3"
@@ -48,7 +49,7 @@ def events(board, now):
 
     def emit(name, kind, point):
         t, price = point["asOf"], point["price"]
-        if not 0 <= now-t <= 120 or not market.positive(price):
+        if not 0 <= now-t <= 120 or not market.positive(price) or (quiet(t) and not quiet(now)):
             return
         tick_clock = market.market_clock(t)
         if tick_clock["phase"] != phase or tick_clock["day"] != clock["day"]:
@@ -150,26 +151,32 @@ FAILURES = (OSError, http.client.HTTPException, KeyError, TypeError, ValueError,
 def listen(db, until):
     stop = time.monotonic()+SLICE
     failures = 0
+    reported = False
     while time.time() < until and expiry(db) == until:
         if time.monotonic() >= stop:
             output("renew")
             return
+        muted = quiet(time.time())
         try:
             _, readings = scan()
         except FAILURES:
             failures += 1
-            if failures == 3:
+            if failures == 3 and not muted and not quiet(time.time()):
                 output("offline")
+                reported = True
         else:
-            if failures >= 3:
+            if reported and not muted and not quiet(time.time()):
                 output("online")
             failures = 0
+            reported = False
             with db:
                 db.execute("BEGIN IMMEDIATE")
                 if expiry(db) != until or time.time() >= until:
                     break
                 new = record(db, readings)
-            if new:
+            # Still consume sleeping-hour events so a renewal or 07:00 cannot
+            # replay a condition that remained true throughout the night.
+            if new and not muted and not quiet(time.time()):
                 output("signals", items=new)
         time.sleep(max(0, min(30, until-time.time(), stop-time.monotonic())))
     output("ended")
@@ -182,7 +189,11 @@ def main():
     options.add_argument("--start", action="store_true")
     options.add_argument("--listen", type=int, metavar="EXPIRY")
     options.add_argument("--stop", action="store_true")
+    options.add_argument("--can-push", action="store_true", help="check quiet hours immediately before a phone push")
     args = parser.parse_args()
+    if args.can_push:
+        output("quiet" if quiet(time.time()) else "allowed")
+        return 0
     if args.check or args.start:
         try:
             info, readings = scan()

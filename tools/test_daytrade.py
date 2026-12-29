@@ -232,6 +232,29 @@ class ObservationTests(unittest.TestCase):
         self.assertIsNone(dt.both(dict(row(35), asOf=END+60),START))  # the last minute is missing
         self.assertIsNone(dt.both(dict(row(35), minutes=[[*b,None] for b in bars]),START))
 
+    def test_different_close_times_wait_for_qqq_and_ignore_forming_prices(self):
+        self.watch.rows["QQQ"]["asOf"] = END+50
+        bars = minutes(candles())+[(END, 100.6, 100.8, 100.5, 100.7, 10000),
+                                   (END+60, 100.7, 101, 70, 72, 99999)]
+        self.watch.rows["AMD"] = dict(day=DAY, asOf=END+68, price=72, minutes=quoted(bars))
+        rows = self.obs.view(self.watch, END+75)["pairs"]["rows"]
+        amd = next(r for r in rows if r["symbol"] == "AMD")
+        self.assertEqual((amd["five"], amd["one"], amd["up"], amd["filter"]), (1, 1, False, "sync"))
+        self.assertEqual((amd["close"], amd["fiveEnd"], amd["fiveClose"], amd["upper"], amd["lower"]),
+                         (100.7, END, 100.5, 100.6, 100))
+        self.assertEqual(amd["low"], 99.9)
+
+    def test_close_review_is_separate_from_live_and_never_uses_partial_sessions(self):
+        close = market.market_clock(END)["close"]
+        bars = [(t, 100, 100.1, 99.9, 100, 1000) for t in range(START, close, 60)]
+        self.watch.rows["QQQ"] = dict(day=DAY, asOf=close+220, minutes=quoted(bars), price=100)
+        result = self.obs.view(self.watch, close+1000)
+        self.assertNotIn("pairs", result)
+        self.assertEqual(result["review"]["missing"], ["AMD"])
+        row, = result["review"]["rows"]
+        self.assertEqual((row["end"], row["fiveEnd"]), (close, close-STEP))
+        self.assertNotIn("review", self.obs.view(self.watch, END))
+
     def test_broken_file_blocks_new_signals(self):
         self.path.write_text("{")
         with self.assertLogs(level="ERROR"):

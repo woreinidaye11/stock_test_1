@@ -165,13 +165,17 @@ def both(row, start):
     """Reading of one symbol after its last closed minute, or None without a whole session of candles."""
     end = row["asOf"]//60*60                                    # that minute closed here
     split = (end-60)//STEP*STEP                                 # and the 5-minute candle it is compared with here
-    bars = aggregate(row["minutes"], start, split)
-    after = [m for m in row["minutes"] if split <= m[0] < end]
-    if len(bars) < 6 or not after or after[-1][0] != end-60 or not after[-1][6]:
+    closed = [m for m in row["minutes"] if start <= m[0] < end]
+    bars = aggregate(closed, start, split)
+    after = [m for m in closed if m[0] >= split]
+    if (len(bars) < 6 or not after or after[-1][0] != end-60 or not after[-1][6]
+            or len(after) != (end-split)//60 or any(m[5] <= 0 for m in after)):
         return None
     close, line = after[-1][4], after[-1][6]
     five, one = agree(*bars[-2:], close)
-    return dict(end=end, gap=100*(close/line-1), five=five, one=one, low=min(b[3] for b in [*bars[-2:], *after]))
+    return dict(end=end, close=close, vwap=line, gap=100*(close/line-1), five=five, one=one,
+                fiveEnd=split, fiveClose=bars[-1][4], upper=bars[-1][2], lower=bars[-1][3],
+                low=min(b[3] for b in [*bars[-2:], *after]))
 
 
 FINAL = {"invalid", "expired", "target", "stopped", "time"}
@@ -263,23 +267,32 @@ class Observer:
             if signal:
                 self.save(day, dict(signal, seen=now, coverage=sum(bool(b) for b in series.values()), total=len(names)))
 
-    def compare(self, watch, now, day):
+    def compare(self, watch, now, day, close=None):
         """Both candles of every listed name, also while the main plan or a finished observation keeps new ones away."""
         with watch.lock:
-            rows = {n: watch.rows[n] for n in watch.names if n not in watch.errors and n in watch.rows
-                    and watch.rows[n]["day"] == day and 0 <= now-watch.rows[n]["asOf"] <= LAG}
+            names = list(watch.names)
+            rows = {n: watch.rows[n] for n in names if n not in watch.errors and n in watch.rows
+                    and watch.rows[n]["day"] == day and
+                    (close <= watch.rows[n]["asOf"] <= now if close else 0 <= now-watch.rows[n]["asOf"] <= LAG)}
         found = {}
         for name, row in rows.items():
             if self.readings.get(name, (None,))[0] is not row:      # several pages may ask between two quotes
-                self.readings[name] = row, both(row, hours(day)[0]-6*STEP)
+                # Some regular market timestamps refer to a later closing print.
+                source = dict(row, asOf=close) if close else row
+                self.readings[name] = row, both(source, hours(day)[0]-6*STEP)
             if self.readings[name][1]:
                 found[name] = dict(self.readings[name][1], symbol=name, price=row["price"])
         index = found.get("QQQ")
         side = (index["gap"] > 0)-(index["gap"] < 0) if index else None
         for name, x in found.items():
-            x["up"] = rising(x["five"], x["one"], x["gap"], side, (rows[name].get("leveraged") or {}).get("inverse"))
+            inverse = name in ("SOXS", "SQQQ") or bool((rows[name].get("leveraged") or {}).get("inverse"))
+            aligned = bool(index and x["end"] == index["end"])
+            x["up"] = aligned and rising(x["five"], x["one"], x["gap"], side, inverse)
+            x["filter"] = ("five" if x["five"] != 1 else "one" if x["one"] != 1 else "vwap" if x["gap"] <= 0
+                           else "sync" if not aligned else "pass" if x["up"] else "inverse" if inverse else "index")
             x["gap"] = round(x["gap"], 2)                   # only now: a hair above the average is above it
-        return dict(index=side, rows=sorted(found.values(), key=lambda x: (not x["up"], -x["five"]-x["one"], x["symbol"])))
+        return dict(day=day, index=side, missing=[n for n in names if n not in found],
+                    rows=sorted(found.values(), key=lambda x: (not x["up"], -x["five"]-x["one"], x["symbol"])))
 
     def view(self, watch, now):
         now = int(now)
@@ -296,6 +309,8 @@ class Observer:
                               for s in reversed(history) if s["day"] != day][:5])
         if clock["open"] and now >= first:
             result["pairs"] = self.compare(watch, now, day)
+        elif not clock["open"]:
+            result["review"] = self.compare(watch, now, clock["day"], close=clock["close"])
         if self.failed:
             return dict(result, state="storage")
         names, rows = inputs(watch, now, day)

@@ -377,7 +377,7 @@ td button {color: var(--blue); padding: 3px 10px}
 #dayHistory p {border-bottom:1px solid var(--line); padding-bottom:5px}
 #trendOrder {background:var(--accent); padding:12px; margin:12px 0; border-radius:10px}
 #trendTable {max-width:640px; margin-top:6px}
-#trend .tableWrap small {display:block; color:var(--soft); font-size:11px; font-weight:400}
+#trend .tableWrap small, #pairTable small {display:block; color:var(--soft); font-size:11px; font-weight:400}
 #pairs {margin-top:14px; padding-top:12px; border-top:1px solid var(--line)}
 #pairs button {color:var(--blue)}
 #pairs .hint b {color:var(--ink)}
@@ -440,10 +440,23 @@ td button {color: var(--blue); padding: 3px 10px}
   #round,#bounce,#intraday {padding: 14px}
   .dayLevels {grid-template-columns:repeat(2,1fr)}
   #dayWindow {display:block}
-  #pairTable td,#pairTable th,#trendTable td,#trendTable th {padding-right:9px}
   #trendTable th {white-space:normal; vertical-align:bottom}
   #trendTable td,#trendTable th {padding-right:6px; font-size:12px}
   .planRow {grid-template-columns: repeat(2,minmax(0,1fr))}
   .fields {grid-template-columns: repeat(2,minmax(0,1fr))}
   dialog {padding: 18px}
+}
+@media(max-width: 730px) {
+  #pairTable :is(table,thead,tbody) {display:block}
+  #pairTable tr {display:grid; grid-template-columns:16% 28% 28% 28%; align-items:center; border-bottom:1px solid var(--line)}
+  #pairTable th, #pairTable td {font-size:12px; padding:5px 2px; border:none; white-space:normal; overflow-wrap:anywhere}
+  #pairTable thead tr {background:var(--bg)}
+  #pairTable thead th:nth-child(n+5) {display:none}
+  #pairTable tbody th {background:none; font-weight:600}
+  #pairTable td:nth-child(5) {grid-column:1 / 3; text-align:left}
+  #pairTable td:nth-child(5)::before, #pairTable td:nth-child(7)::before {display:block; font-size:11px; color:var(--soft)}
+  #pairTable td:nth-child(5)::before {content:"5 分钟区间"}
+  #pairTable td:nth-child(7)::before {content:"止损参考"}
+  #pairTable td:nth-child(7) small {display:none}
+  #pairTable td:nth-child(6) {display:flex; flex-direction:column-reverse}
 }

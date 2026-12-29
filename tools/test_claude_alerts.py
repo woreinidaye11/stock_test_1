@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import claude_alerts as alerts
 import market
+import quiet_hours
 import today
 from test_live import at
 
@@ -132,6 +133,43 @@ class AlertsTests(unittest.TestCase):
             alerts.listen(self.db, until)
         self.assertEqual([json.loads(s)["kind"] for s in out.getvalue().splitlines()],
                          ["offline", "online", "signals", "ended"])
+
+    def test_adelaide_windows_fallback_and_boundaries(self):
+        with patch.object(quiet_hours, "ADELAIDE", None):
+            for day, times in (("2026-12-28", ("16:29", "16:30", "20:29", "20:30")),
+                               ("2026-06-24", ("17:29", "17:30", "21:29", "21:30"))):
+                self.assertEqual([alerts.quiet(at(day, t)) for t in times], [False, True, True, False])
+            for day, before, after in (("2026-10-03", "01:59", "03:00"), ("2026-04-04", "02:59", "02:00")):
+                self.assertEqual([quiet_hours.adelaide(at(day, t)).strftime("%H:%M") for t in ("16:29", "16:30")],
+                                 [before, after])
+
+    def test_preflight_is_clock_only_even_if_dashboard_is_down(self):
+        for utc, expected in (("16:30", "quiet"), ("20:30", "allowed")):
+            out = io.StringIO()
+            with patch("sys.argv", ["alerts", "--can-push"]), patch.object(alerts, "scan") as scan, \
+                    patch("time.time", return_value=at("2026-12-28", utc)), redirect_stdout(out):
+                self.assertEqual(alerts.main(), 0)
+            scan.assert_not_called()
+            self.assertEqual(json.loads(out.getvalue()), {"kind": expected})
+
+    def test_no_sleeping_events_outages_or_catchup_on_renewal(self):
+        asleep, awake = (at("2026-12-28", x) for x in ("20:29", "20:30"))
+        first = alerts.events(snapshot(asleep), asleep)
+        self.assertTrue(first)
+        self.assertFalse(alerts.events(snapshot(asleep), awake))
+        until = alerts.start(self.db, [], asleep)
+        def monitor(now, results):
+            out = io.StringIO()
+            with redirect_stdout(out), patch("time.time", return_value=now), patch("time.sleep"), \
+                    patch.object(alerts, "scan", side_effect=results), \
+                    patch("time.monotonic", side_effect=[0]+[1, 1]*len(results)+[alerts.SLICE]):
+                alerts.listen(self.db, until)
+            return [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(monitor(asleep, [OSError()]*3+[({}, first)]), [{"kind":"renew"}])
+        after = alerts.events(snapshot(awake), awake)+alerts.events(snapshot(awake, "AMD"), awake)
+        emitted, renewal = monitor(awake, [({}, after)])
+        self.assertEqual(emitted, dict(kind="signals", items=after[1:]))
+        self.assertEqual(renewal, {"kind":"renew"})
 
 
 if __name__ == "__main__":

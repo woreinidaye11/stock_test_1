@@ -164,6 +164,53 @@ class DayTests(unittest.TestCase):
         self.assertEqual(trend_study.replay(index, wait=5)[0]["check"], 2)
         self.assertEqual(trend_study.describe([row, dict(row, net=-.01)])["trades"], 2)
 
+    def test_sleep_skips_late_checks_but_keeps_all_five_baselines(self):
+        self.today["QQQ"] = minutes(DAY, {0: 100, 100: 101})
+        self.go(START+5403)
+        view = self.trend.view(START+5410)
+        self.assertEqual([c["quiet"] for c in view["checks"]], [False]*3+[True]*2)
+        self.assertEqual((view["state"], view["next"], view["quietExit"]), ("none", None, False))
+        self.calls.clear()
+        self.go(START+9003)
+        self.assertEqual(self.calls, [])
+        self.assertIsNone(self.trend.days[DAY]["signal"])
+        self.assertEqual(len(trend.Trend(self.path).days[DAY]["usual"]), 5)
+        index = {**PAST, DAY: self.today["QQQ"]}
+        self.assertEqual(trend_study.replay(index)[0]["check"], 3)
+        self.assertEqual(trend_study.replay(index, checks=3), [])
+        self.assertEqual(trend_study.replay(index, awake=True), [])
+        self.assertEqual(trend_study.replay({**PAST, DAY: minutes(DAY, RISE)}, wait=30, awake=True), [])
+        for options in (dict(wait=-1), dict(wait=240), dict(checks=0), dict(checks=6)):
+            with self.assertRaises(ValueError):
+                trend_study.replay(index, **options)
+
+    def test_adelaide_winter_all_five_checks_but_exit_during_sleep(self):
+        winter = "2026-07-14"
+        opening, _ = market.session(date.fromisoformat(winter))
+        view = self.trend.view(opening+60)
+        self.assertTrue(view["quietExit"])
+        self.assertFalse(any(c["quiet"] for c in view["checks"]))
+        index = {**{d: minutes(d, {0: 100, 10: 100.5, 350: 100}) for d in earlier(14, winter)},
+                 winter: minutes(winter, {0: 100, 140: 101})}
+        single = trend_study.replay(index, awake=True)
+        self.assertEqual(single[0]["check"], 4)
+        self.assertIsNone(trend_study.describe(single)["t"])
+        self.assertEqual(trend_study.quiet_exits(single), 1)
+        self.assertEqual(trend_study.quiet_exits([dict(single[0], stopped=True), dict(single[0], day=DAY)]), 0)
+        self.assertEqual(trend_study.replay(index, checks=3), [])
+
+    def test_quote_must_reach_checkpoint_and_stay_fresh(self):
+        self.go(START+400)
+        moment = START+5400
+        with patch.object(self.trend, "quote", return_value=({}, self.today["QQQ"], moment-1, 101)):
+            self.assertEqual(self.go(START+1802), 120)
+            self.assertEqual(self.go(moment+5), 8)
+        self.go(moment+10)
+        self.assertEqual(self.trend.view(moment+131)["state"], "stale")
+        self.go(START+7200)  # 03:00 Adelaide, keep following a previous signal
+        self.assertEqual(self.trend.view(START+7200)["state"], "late")
+        self.assertEqual(self.trend.days[DAY]["signal"]["asOf"], START+7200)
+
     def test_falling_day_quiet_day_and_stop(self):
         self.today["QQQ"] = minutes(DAY, {0: 100, 20: 99, 150: 100.2})
         self.today["SQQQ"] = minutes(DAY, {0: 20, 20: 20.6, 150: 19.9})
