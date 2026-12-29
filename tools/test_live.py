@@ -206,6 +206,17 @@ class ServiceTests(unittest.TestCase):
             found = self.screen.latest
             self.assertEqual((found["strategy"]["incomplete"], found["missing"]["AA"]), expected)
 
+    def test_a_blank_close_is_taken_from_the_quote(self):
+        days = [date(2026,12,23), date(2026,12,24)]
+        stamps, end = [market.session(d)[0] for d in days], market.session(days[1])[1]
+        def answer(closing):
+            quote = dict(open=[90,95], high=[96,99], low=[89,94], close=[95,closing], volume=[10,20])
+            return dict(meta=dict(regularMarketTime=end, regularMarketPrice=98.), timestamp=stamps, indicators=dict(quote=[quote]))
+        for closing in (98., None):
+            with patch.object(market, "fetch", return_value=answer(closing)):
+                bars, stamp = self.screen.daily("QQQ", "2026-12-24", None)
+            self.assertEqual((bars["2026-12-24"], len(bars), stamp), (("2026-12-24", 95, 99, 94, 98., 20), 2, end))
+
     def test_local_server(self):
         with server.ThreadingHTTPServer((server.HOST,0),server.Handler) as httpd:
             httpd.watch, httpd.screen = self.watch,self.screen

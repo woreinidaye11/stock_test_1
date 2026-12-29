@@ -108,6 +108,10 @@ class Screener:
             # In the first quarter of an hour a quote of the last session is only late.
             quiet = market.positive(stamp) and time.time() >= max(stamp, market.session(date.fromisoformat(day))[0])+900
             raise market.FeedError(QUIET if quiet and str(market.day_of(stamp)) < day else "报价日期不符")
+        # In the evening the source blanks the close of the last daily bar for a while. The quote still has it.
+        quote = doc["indicators"]["quote"][0]
+        if doc.get("timestamp") and str(market.day_of(doc["timestamp"][-1])) == day and quote["close"][-1] is None:
+            quote["close"][-1] = price
         bars = dict(saved or {})
         for t, *values in market.candles(doc):
             d = str(market.day_of(t))
