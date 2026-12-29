@@ -95,6 +95,8 @@ The top of the page turns the sharp-fall rule, the breakout and the morning tren
 
 Under it, a trial rule applies the same order to the most traded US stocks: up 40% or more within 21 sessions, near their half-year high, and lower on the last close. It picks one stock a night with an eighth of the account and keeps its own record. See the [rule, results and limits](docs/hot.md) (Chinese).
 
+The dashboard marks backfilled trial signals as review only. The [LABU and ANT review](docs/entry-review.md) compares breakout entries with limit orders after daily, 15-minute and 5-minute confirmation. It also tests long and short trades after broad rallies in cybersecurity stocks. [Download the results](docs/entry-review.csv).
+
 ### Opening gaps, overnight context and longer horizons
 
 [开盘与长线](http://127.0.0.1:8765/#opening), folded under 研究记录 at the end of the page, compares recent US opens, gaps, first half-hours and regular-session returns. The fixed 20:00–01:00 ET NQ window is a futures proxy. Direct overnight ETF samples stay separate. The dashboard adds the actual open when available and a separate SOXL estimate after 10:00. Missing inputs and synthetic overnight prices never substitute for observed prices.

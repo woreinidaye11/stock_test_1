@@ -258,7 +258,16 @@
       return {fund, what, rank, tag, steps, resting, say:say.join(''), name:rank===1 && t?.state==='signal' && fund==='TQQQ' ? t.signal.fund : fund};
     });
     // The stock of the trial rule, only on evenings that have one. Its money comes last.
-    const runner = trade || b.busy?.round ? null : board.hot?.rows.find(r=>r.step && !r.rank), sold = board.hot?.rows.find(r=>r.held && !valid(r.held.net));
+    const candidate = trade || b.busy?.round ? null : board.hot?.rows.find(r=>r.step && !r.rank);
+    const runner = hotReplay(candidate) ? null : candidate;
+    const priorHot = board.hot?.rows.find(r=>r.held && !valid(r.held.net));
+    const sold = hotReplay(priorHot?.held) ? null : priorHot;
+    if (candidate && !runner) rows.push({fund:candidate.fund, what:'热门强股 · 补录', rank:4,
+      tag:'仅复盘', steps:[], resting:false, name:candidate.fund,
+      say:'开盘后才记录或行情延迟，不按历史触发价追单。若已自行成交，请在券商核对持仓。'});
+    if (priorHot && !sold && priorHot!==candidate) rows.push({fund:priorHot.fund, what:'上一场补录', rank:4,
+      tag:'核对持仓', steps:[], resting:false, name:priorHot.fund,
+      say:'上一场仅有历史触价记录，未确认实际持仓。若已买入，核对原计划的开盘退出。'});
     if (sold && sold!==runner) rows.push({fund:sold.fund, what:'热门强股 · 试用', rank:0, tag:'开盘卖', steps:[[b.start,`卖 ${sold.fund}`]], resting:false, name:sold.fund,
       say:`${opening}卖掉，赚亏都卖。上一场在 ${fmt(sold.held.paid)} 触发，当时没买到就不用管。`});
     if (runner && (room>=board.hot.share-1e-9 || runner.state==='hit')) {
