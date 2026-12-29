@@ -81,6 +81,10 @@ After caching the daily snapshot below, run `python tools/replay_signals.py` for
 
 Below the sharp-fall panel the page follows the RSI 25 of Connors and Alvarez (2009) on SPY, DIA, IWM, XLK, XLF, XLE and XBI. After a close above the 200-day average with a 4-day RSI under 25 the leveraged fund is bought at the next open, and sold once the RSI closes over 55 or the price is 3% under the average. Since 2010 there were 666 signals, 74% of them profitable, with a mean of +1.8% and a worst loss of −39%. It only uses money the sharp-fall rule leaves free, 25% a trade and two trades at most. See the [results and risks](docs/classic.md) (Chinese).
 
+### Three funds, one list
+
+The top of the page turns the sharp-fall rule, the breakout and the morning trend into one line each for SOXL, TQQQ and LABU: whether to act tonight, at what price and with how much money. [docs/strong.md](docs/strong.md) (in Chinese) shows why it is these three and not the strongest stocks.
+
 ### Breakout
 
 [突破单](http://127.0.0.1:8765/#breakout) is Larry Williams' volatility breakout on SOXL and LABU. After a lower close a buy stop goes in at the next session's open plus half of the last session's range. What is bought is sold at the opening after that. The panel shows the stop price, the shares and the day of the sale, and sends no orders. SOXL since 2010: 782 trades, 62% won, +0.98% on average, flattered by thin opening prices before 2014. In one account with the sharp-fall rule the average quarter goes from +6.8% to +8.7%, with a deeper worst fall. See [docs/breakout.md](docs/breakout.md), and [docs/masters.md](docs/masters.md) for the methods of other well-known traders and how they tested (both in Chinese).

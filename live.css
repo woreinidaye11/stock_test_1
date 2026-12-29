@@ -367,7 +367,17 @@ td button {color: var(--blue); padding: 3px 10px}
 }
 .pill.warn {background: var(--wash); color: var(--warn)}
 .pill.up {background: var(--accent); color: var(--up)}
-#round,#bounce,#intraday,#breakout {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
+#round,#bounce,#intraday,#breakout,#focus {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
+#focus {border: 2px solid var(--blue)}
+#focusLead {font-size: 15px; font-weight: 600; margin-top: 6px}
+.focusRow {display: grid; grid-template-columns: 92px 76px minmax(0,1fr); gap: 4px 14px; align-items: start; padding: 11px 0; border-top: 1px solid var(--line)}
+.focusRow:first-child {margin-top: 8px}
+.focusRow b {font-size: 17px}
+.focusRow small {display: block; color: var(--soft); font-size: 11px}
+.focusRow p {margin: 0; max-width: 78ch}
+.focusRow .pill {justify-self: start; white-space: nowrap}
+#focus .odds th:first-child {white-space: normal}
+#focus details p {max-width: 88ch; margin-top: 6px}
 #intraday p,#breakout p {margin-top: 6px; max-width: 88ch}
 #intraday details,#breakout details {margin-top: 9px}
 #daySetup {background:var(--accent); padding:12px; margin:12px 0; border-radius:10px}
@@ -444,7 +454,10 @@ td button {color: var(--blue); padding: 3px 10px}
   .planRow > .rowActions {grid-column: 1 / -1; justify-content: flex-start}
 }
 @media(max-width: 540px) {
-  #round,#bounce,#intraday,#breakout {padding: 14px}
+  #round,#bounce,#intraday,#breakout,#focus {padding: 14px}
+  .focusRow {grid-template-columns: minmax(0,1fr) auto}
+  .focusRow p {grid-column: 1/-1}
+  #focus .odds td,#focus .odds th {padding-right: 7px; font-size: 12px; white-space: normal}
   .dayLevels {grid-template-columns:repeat(2,1fr)}
   #dayWindow {display:block}
   #trendTable th {white-space:normal; vertical-align:bottom}
