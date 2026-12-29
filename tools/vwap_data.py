@@ -7,6 +7,7 @@ import market
 
 ROOT = Path(__file__).resolve().parents[1]/".kantu-local"/"vwap"
 ETF = ("QQQ", "TQQQ", "SQQQ")
+CHIPS = ("SOXX", "SOXL", "SOXS")
 PUBLIC = "https://huggingface.co/datasets/mito0o852/OHLCV-1m/resolve/main/data/ohlcv_{}.parquet"
 
 
@@ -49,22 +50,23 @@ def download(folder, labels):
     db.close()
 
 
-def export(folder, nq=None):
+def export(folder, nq=None, chips=None):
     db = connection()
     labels = {p.stem for p in (folder/"etf").glob("*.parquet")}
     files = [str(folder/"etf"/(m+".parquet")) for m in months() if m in labels]
     print("ETF months", len(files), "missing", sorted(set(months())-labels))
-    for name in (*ETF, "NQ"):
+    for name in (*ETF, "NQ", *(CHIPS if chips else ())):
         if name == "NQ":
             if not nq:
                 continue
             select = "SELECT epoch(timestamp)::BIGINT AS t,open o,high h,low l,close c,volume v FROM read_parquet(?)"
             args = [(nq/"*.parquet").as_posix()]
         else:
-            if not files:
+            paths = [str(chips/"*.parquet")] if name in CHIPS else files
+            if not paths:
                 continue
             select = "SELECT t,o,h,l,c,v FROM read_parquet(?) WHERE ticker=?"
-            args = [files, name]
+            args = [paths, name]
         out = folder/(name+".csv")
         temp = out.with_suffix(".tmp")
         db.execute("""COPY (SELECT t,o,h,l,c,v FROM ({select})
@@ -76,13 +78,13 @@ def export(folder, nq=None):
     db.close()
 
 
-def recent(folder):
+def recent(folder, names=ETF):
     """Use direct Yahoo bars. Drop the quote marker and any unfinished session."""
     import csv
     for interval, period in (("1m", "7d"), ("5m", "60d")):
         path = folder/interval
         path.mkdir(parents=True, exist_ok=True)
-        for symbol in ETF:
+        for symbol in names:
             bars = market.candles(market.fetch(symbol, interval, period))
             rows = []
             for bar in bars:
@@ -99,7 +101,7 @@ def recent(folder):
 def daily(folder):
     import bounce_study
     import breakout_study
-    bounce_study.fetch(folder/"daily", ["QQQ", "SMH", "SOXL", "TQQQ", "^IRX"])
+    bounce_study.fetch(folder/"daily", [*ETF, *CHIPS, "SMH", "^IRX"])
     breakout_study.fetch(folder/"levels", ["SMH", "IWM", "SOXL", "LABU"])
 
 
@@ -109,15 +111,16 @@ if __name__ == "__main__":
     parser.add_argument("--download", action="store_true", help="download the selected months using DuckDB httpfs")
     parser.add_argument("--export", action="store_true", help="make regular-session CSV files from local parquet")
     parser.add_argument("--nq", type=Path, help="optional folder of annual NQ minute files with UTC timestamp")
+    parser.add_argument("--chips", type=Path, help="optional folder of SOXX/SOXL/SOXS monthly ticker,t,o,h,l,c,v files")
     parser.add_argument("--recent", action="store_true", help="refresh Yahoo 7-day and 60-day samples")
     parser.add_argument("--daily", action="store_true", help="refresh daily prices for both studies")
     args = parser.parse_args()
     args.folder.mkdir(parents=True, exist_ok=True)
     if args.recent:
-        recent(args.folder)
+        recent(args.folder, ETF+CHIPS if args.chips else ETF)
     if args.daily:
         daily(args.folder)
     if args.download:
         download(args.folder/"etf", months())
     if args.export:
-        export(args.folder, args.nq)
+        export(args.folder, args.nq, args.chips)
