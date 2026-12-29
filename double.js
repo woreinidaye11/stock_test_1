@@ -8,7 +8,7 @@
   const short = value => value.slice(5).replace('-','/');
   const part = x => Math.round(100*x)+'%';
   const typed = () => $('doubleMoney').valueAsNumber>0 ? $('doubleMoney').valueAsNumber : input.valueAsNumber>0 ? input.valueAsNumber : 0;
-  const odds = {half:{doubled:18, quarter:12, chips:26, other:5, loss:15}, full:{doubled:30, quarter:21, chips:38, other:9, loss:30}};     // tools/double_study.py
+  const odds = {half:{doubled:18, quarter:12, other:5, loss:15, signal:23, won:3}, full:{doubled:30, quarter:21, other:9, loss:30, signal:40, won:6}};      // tools/double_study.py
 
   function when(due) {
     const clock = board.clock, today = clock.open ? clock.day : null, next = localFull.format(clock.nextOpen*1000);
@@ -16,15 +16,26 @@
   }
 
   function begin(d) {
-    const way = $('doubleWay').value, w = d.ways[way], o = odds[way], money = typed(), sky = d.weather, cost = money*w.first;
-    text('doubleState', d.stopped ? '停手' : !sky ? '读取中' : sky.fit ? '现在适合做' : '现在别做');
-    $('doubleState').className = 'pill'+(d.stopped || sky && !sky.fit ? ' warn' : sky ? ' up' : '');
+    const way = $('doubleWay').value, w = d.ways[way], o = odds[way], money = typed(), sky = d.weather, cost = money*w.first, s = d.signal;
+    text('doubleState', d.stopped ? '停手' : !sky ? '读取中' : !sky.fit ? '现在别做' : s?.fresh ? '机会最高的时候' : s?.wait ? '先等几天' : '现在适合做');
+    $('doubleState').className = 'pill'+(d.stopped || sky && !sky.fit ? ' warn' : !sky ? '' : s?.wait && !s.fresh ? ' match' : ' up');
     if (d.stopped) return '连亏两次了，按规则停手。这时候最想翻本，也最容易越亏越多。';
     if (!sky) return '正在读取 SMH 和 SOXL 的收盘价。';
     const now = `SMH 这三个月里从一年高点最多跌过 ${part(-sky.fall)}，现在每天波动约 ${(100*sky.move).toFixed(1)}%。`;
     if (!sky.fit) return now+`要跌过 30%、每天波动 3% 以上才做。平时做，半年内翻倍的只有 ${o.other}%，亏的一样多。`;
-    return now+`像现在这样的时候，半年内翻倍的约 ${o.doubled}%，一个季度内约 ${o.quarter}%。没翻倍的多数亏 ${o.loss}% 左右。`+
-      `要做的话：下一个开盘（${localFull.format(board.clock.nextOpen*1000)}）用账户的 ${part(w.first)} 买 SOXL${money ? `，${dollars(cost)}，约 ${Math.floor(cost/d.close)} 股（按收盘 ${fmt(d.close)}）` : ''}。买到后点「买到了」，这里会算出后面的价格。`;
+    const buy = `下一个开盘（${localFull.format(board.clock.nextOpen*1000)}）用账户的 ${part(w.first)} 买 SOXL${money ? `，${dollars(cost)}，约 ${Math.floor(cost/d.close)} 股（按收盘 ${fmt(d.close)}）` : ''}。买到后点「买到了」，这里会算出后面的价格。`;
+    if (s?.fresh) return now+`${short(s.fired)} 还出现了普涨信号：大多数股票刚一起跌过，十天内又一起涨。这时候半年内翻倍的约 ${o.signal}%，十次里约 ${o.won} 次赚钱。没有信号时翻倍的是 ${o.doubled}%。`+
+      (way==='half' ? `直接满仓更划算，约 ${odds.full.signal}% 翻倍，但没成会亏三成。` : '')+`信号出现后五个交易日内买都算。要做的话：`+buy;
+    if (s?.wait) return now+`可以做，但等到 ${localFull.format(s.look*1000)} 看这里再决定更好。${short(s.low)} 大多数股票一起跌过，美东 ${short(s.until)} 收盘前要是又一起涨回来，就是翻倍机会最高的时候：直接满仓半年内约 ${odds.full.signal}% 翻倍，现在是 ${odds.full.doubled}%。多半等不到，但等一下不吃亏，到时候照样可以先半仓。`;
+    return now+`像现在这样的时候，半年内翻倍的约 ${o.doubled}%，一个季度内约 ${o.quarter}%。没翻倍的多数亏 ${o.loss}% 左右。要做的话：`+buy;
+  }
+
+  // How far the breadth signal is, in small print
+  function note(d) {
+    const s = d.signal;
+    if (!s || s.fresh || d.trade || d.stopped || !d.weather?.fit) return '';
+    if (!s.wait) return '还有更好的时候：大多数股票先一起跌、十天内又一起涨。几年才一次，出现了这里会写出来。';
+    return `还差多少：近十天平均 ${part(s.average)} 的股票上涨，要到 ${(100*s.goal).toFixed(1)}%，剩下 ${s.left} 个交易日每天要有约 ${part(s.need)} 的股票涨。`;
   }
 
   function running(d) {
@@ -69,6 +80,7 @@
     drawn = key;
     const t = d.trade;
     text('doubleLead', (offline ? '页面没有更新，请先核对行情。' : '')+(t ? running(d) : begin(d))+(d.warning ? `行情读取有问题（${d.warning}），正在重试。` : ''));
+    text('doubleNote', note(d));
     $('doubleChoose').hidden = !!t;
     $('doubleLevels').hidden = !t || t.state==='split';
     if (t) $('doubleLevels').replaceChildren(...[['加仓线', valid(t.add) ? '收盘 '+fmt(t.add) : t.fills.length>1 ? '已加满' : '不加仓'], ['止损价', fmt(t.stop)], ['翻倍价', fmt(t.goal)], ['最晚卖出', `${short(t.last)} 开盘，第 ${t.lasted} / ${d.sessions} 天`]].map(([label, value]) => {

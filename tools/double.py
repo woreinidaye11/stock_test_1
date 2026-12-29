@@ -7,6 +7,7 @@ the account in about one try of six at such times, in one of twenty at others, a
 Half of the account buys SOXL at an opening. After a close that puts the account 10% up, the rest follows at the next opening.
 Two orders rest with the broker all the time: a limit sale where the account has doubled and a stop where it has lost 15%.
 After half a year it is sold whatever it stands at. "full" puts everything in at once and stops at -30%: twice the chance, twice the loss.
+The breadth signal of breadth.py marks the rare days on which "full" did best.
 
 tools/double_study.py replays the plan with the functions here. The dashboard keeps what the owner typed in .kantu-local and
 sends no orders.
@@ -18,6 +19,7 @@ from statistics import pstdev
 import threading
 import time
 
+import breadth
 import market
 import plan
 import strategy
@@ -96,6 +98,7 @@ class Double:
     def __init__(self, path, updates=None):
         self.path = path
         self.updates = updates or Updates()
+        self.breadth = breadth.Breadth()
         self.lock = threading.Lock()
         self.day, self.bars, self.sky, self.warning = None, [], None, ""
         self.data, self.failed = dict(revision=0, trade=None, past=[]), False
@@ -186,6 +189,9 @@ class Double:
             except Exception:
                 logging.exception("Bold trade suspended for a minute")
                 self.warning = "计算出错，一分钟后重试"
+            now = int(time.time())
+            if self.breadth.step(now, self.settled(now)):
+                self.updates.publish("board")
             time.sleep(pause)
 
     def view(self, now):
@@ -198,7 +204,7 @@ class Double:
             if p["change"] >= 0:
                 break
             lost += 1
-        result = dict(fund=FUND, index=INDEX, day=self.day, weather=self.sky, close=bars[-1][3] if bars else None, revision=data["revision"], past=data["past"][-6:],
+        result = dict(fund=FUND, index=INDEX, day=self.day, weather=self.sky, signal=self.breadth.now, close=bars[-1][3] if bars else None, revision=data["revision"], past=data["past"][-6:],
                       stopped=lost >= TRIES, ways=WAYS, goal=GOAL, sessions=SESSIONS, warning=self.warning or ("本机记录读取失败，不再保存" if self.failed else ""), trade=None)
         if trade:
             line, first = levels(trade["start"], trade["fills"], trade["way"]), trade["fills"][0]["day"]

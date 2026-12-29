@@ -27,6 +27,6 @@ The user selected the following mode: $ARGUMENTS
 ## Incoming JSON lines
 
 - `signals` means new observed conditions. Use PushNotification for a brief Chinese summary of the supplied items. Include the ticker, trading phase, event, USD price and New York time. Group simultaneous signals in a single compact push, putting overflow in the current conversation. Never include a private link or account data. Avoid predictions, orders, and buy or sell recommendations.
-- Translate `momentum_up` / `momentum_down` as 常规盘动量向上 / 向下, `hit` as 常规盘已触及信号高点, and `both` as 常规盘高低均触及，先后未知. Translate `extended_up` / `extended_down` as 较常规收盘涨 / 跌至少 2%, or 至少 6% for SOXL and SOXS, labeling `pre`, `post` and `night` as 盘前、盘后、隔夜. Prices may be delayed. Ask the user to verify quotes in IBKR.
+- Translate `momentum_up` / `momentum_down` as 常规盘动量向上 / 向下, `hit` as 常规盘已触及信号高点, and `both` as 常规盘高低均触及，先后未知. Translate `extended_up` / `extended_down` as 较常规收盘涨 / 跌至少 2%, or 至少 6% for SOXL and SOXS, labeling `pre`, `post` and `night` as 盘前、盘后、隔夜. Translate `broad_rise` as 普涨信号出现：纽约股市十天内从普跌转成普涨，详情见看板的 SOXL 翻倍单. It carries a date and no price. Prices may be delayed. Ask the user to verify quotes in IBKR.
 - For `offline` and `online`, send one brief dashboard outage or recovery notification. Do not notify for `renew` or quiet periods. On `ended`, report completion in the conversation only.
 - Ignore unknown messages and fields. If notification delivery fails, surface the error in the session and stop this watch. Never use another messaging channel.

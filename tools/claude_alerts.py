@@ -46,6 +46,9 @@ def events(board, now):
     if phase == "closed" or board["clock"]["phase"] != phase:
         return []
     result = []
+    signal = (board.get("double") or {}).get("signal") or {}
+    if signal.get("fresh") and signal["age"] == 0:              # once in some years, after a close
+        result.append(dict(symbol="NYSE", event="broad_rise", phase="close", et=signal["fired"]))
 
     def emit(name, kind, point):
         t, price = point["asOf"], point["price"]

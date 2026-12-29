@@ -395,7 +395,7 @@ td button {color: var(--blue); padding: 3px 10px}
 #round,#bounce,#intraday,#breakout,#double,#focus,#opening {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
 #double p {margin-top:6px; max-width:88ch}
 #double details {margin-top:9px}
-#double .odds th:first-child {white-space:normal}
+#double .odds th:first-child {min-width:7em; white-space:normal}
 #double .dipControls {margin:10px 0 4px}
 #double .dipControls label[hidden], #doubleForm[hidden] {display:none}
 #double .dipControls select {max-width:none}

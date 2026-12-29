@@ -108,7 +108,7 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 
 ### SOXL 翻倍单
 
-[SOXL 翻倍单](http://127.0.0.1:8765/#double) 给想短时间翻倍的时候用。半导体刚暴跌过、波动还很大时，先用一半的钱买 SOXL，账户涨 10% 再全部加满，翻倍或者亏 15% 就卖。这种时候半年内约 18% 翻倍，没成的多数亏 15%。直接满仓约 30% 翻倍，没成的多数亏 30%。面板写明现在适不适合做，买到后填上价格和股数，它会算出加仓价、止损价和翻倍价。做的时候其他规则自动停下。见[机会、代价和局限](docs/double.md)。
+[SOXL 翻倍单](http://127.0.0.1:8765/#double) 给想短时间翻倍的时候用。半导体刚暴跌过、波动还很大时，先用一半的钱买 SOXL，账户涨 10% 再全部加满，翻倍或者亏 15% 就卖。这种时候半年内约 18% 翻倍，没成的多数亏 15%。直接满仓约 30% 翻倍，没成的多数亏 30%。如果大多数股票刚一起跌、十天内又一起涨（普涨信号，几年才一次），直接满仓约 40% 翻倍。看板每天收盘后用 [McClellan 公布的涨跌家数](https://www.mcoscillator.com/)自动算，快要出现时会让你先等几天。面板写明现在适不适合做，买到后填上价格和股数，它会算出加仓价、止损价和翻倍价。做的时候其他规则自动停下。见[机会、代价和局限](docs/double.md)。
 
 ### 突破单
 
@@ -282,6 +282,7 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 | `tools/strategy.py`、`tools/backtest.py` | 次日观察规则与独立日线回测 |
 | `plan.js`、`tools/plan.py`、`tools/sprint.py` | 本轮计划的页面、本机记录和规则 |
 | `tools/bounce.py`、`tools/bounce_study.py` | 急跌反弹的规则和回测 |
+| `double.js`、`tools/double.py`、`tools/breadth.py`、`tools/double_study.py` | SOXL 翻倍单的页面、规则、普涨信号和回测 |
 | `tools/universe.py` | 每季度重选的自动名单和对应的 2 倍 ETF |
 | `tools/ways_study.py`、`tools/sprint_study.py`、`tools/holding_study.py` | 两种打法、旧名单与持有时间的离线研究 |
 | `tools/setups.py`、`tools/journal.py`、`journal.js`、`tools/replay_signals.py` | 多空扫描、分钟反转、主题排名与本机信号追踪 |

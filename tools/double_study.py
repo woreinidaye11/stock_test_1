@@ -12,6 +12,7 @@ from pathlib import Path
 from statistics import fmean, pstdev
 
 import bounce_study
+import breadth
 import breakout_study
 import double
 
@@ -79,6 +80,17 @@ def starts(markets, test, first="1999-06-01", last="9999", step=STEP):
     return [(m, i) for m in markets for i in range(double.YEAR+8, len(m.days)-1) if i % step == 0 and first <= m.days[i] < last and test(m, i)]
 
 
+def signals(markets, test, later=0):
+    """The days of the breadth signal, on every market that passes the test then."""
+    found = []
+    for m in markets:
+        for day in breadth.PAST:
+            i = bisect.bisect_left(m.days, day)
+            if double.YEAR+8 <= i < len(m.days)-later and m.days[i] == day and test(m, i):
+                found.append((m, i+later))
+    return found
+
+
 def stretches(market, gap=40):
     """Runs of such days, with fewer than `gap` sessions between two of them."""
     runs = []
@@ -102,8 +114,18 @@ def run(folder, prices=bounce_study.FOLDER):
         show("such times, all markets", now, way=way)
         show("such times, chips", starts(chips, Market.fits), way=way)
         show("all other days", other, way=way)
+        show("such times, day of the breadth signal", signals(every, Market.fits), way=way)
+        show("  bought up to five sessions later", [p for later in range(breadth.FRESH) for p in signals(every, Market.fits, later)], way=way)
+        show("  a fall of 30%, any movement", signals(every, lambda m, i: m.fits(i, move=0)), way=way)
+        show("  no such fall", signals(every, lambda m, i: not m.fits(i, move=0)), way=way)
         for a, b in ERAS:
             show(f"such times, {a} to {b[:4]}", starts(every, Market.fits, a, b), way=way)
+    print("== every breadth signal: markets in such times, doubled, mean, half and full")
+    for day in breadth.PAST:
+        places = [(m, i) for m, i in signals(every, Market.fits) if m.days[i] == day]
+        half, full = ([r for r in (play(m, i, way) for m, i in places) if r] for way in ("half", "full"))
+        if half:
+            print(day, len(half), "markets, doubled", sum(r[0] for r in half), "and", sum(r[0] for r in full), "mean", round(100*fmean(r[1] for r in half)), "and", round(100*fmean(r[1] for r in full)))
     print("== the chip fund, every day of each such time")
     for days in stretches(markets["SMH"]):
         half, full = ([r for r in (play(markets["SMH"], i, way) for i in days) if r] for way in ("half", "full"))

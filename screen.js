@@ -290,7 +290,10 @@
     if (!$('focusBold').hidden) {
       const link = element('a','SOXL 翻倍单');
       link.href = '#double';
-      $('focusBold').replaceChildren('想短时间翻倍：现在适合做 ', link, '。半年内约 18% 到 30% 的机会翻倍，多数时候亏 15% 到 30%。');
+      const s = bold.signal;
+      $('focusBold').replaceChildren(...(s?.fresh ? ['普涨信号出现了，现在是翻倍机会最高的时候：', link, '。直接满仓半年内约 40% 翻倍，没成多数亏三成。'] :
+        s?.wait ? [`想短时间翻倍：先等到 ${localFull.format(s.look*1000)} 再决定，原因见 `, link, '。'] :
+        ['想短时间翻倍：现在适合做 ', link, '。半年内约 18% 到 30% 的机会翻倍，多数时候亏 15% 到 30%。']));
     }
     const [won, mean, worst, deepest] = past[waits.value][divisor];
     text('focusRisk', `按这个选法，2010 年以来 67 个季度有 ${won} 个赚钱，平均每季度 +${mean}%，最差 −${worst}%，从高点最多跌过 ${deepest}%${input ? `（现在约合 ${dollars(input*deepest/100)}）` : ''}。`);

@@ -98,6 +98,7 @@
     <section id="double" hidden>
       <div class="title"><h2>SOXL 翻倍单 <small class="hint">激进，多数时候会亏</small></h2><span class="pill" id="doubleState" role="status"></span></div>
       <p id="doubleLead"></p>
+      <p class="hint" id="doubleNote"></p>
       <div class="dayLevels" id="doubleLevels" hidden></div>
       <div class="dipControls" id="doubleChoose"><label>做法 <select id="doubleWay"><option value="half">先半仓，涨了再加满</option><option value="full">直接满仓</option></select></label></div>
       <div class="roundActions" id="doubleActions"></div>
@@ -112,13 +113,17 @@
       <p class="hint" id="doublePast"></p>
       <details><summary>机会有多大，代价是什么</summary>
         <div class="tableWrap"><table class="odds"><thead><tr><th>半年内</th><th>翻倍</th><th>一个季度内翻倍</th><th>亏两成以上</th><th>通常亏</th><th>平均</th></tr></thead><tbody>
-          <tr><th>先半仓，像现在这样的时候</th><td>18%</td><td>12%</td><td>2%</td><td>15%</td><td>+7.7%</td></tr>
+          <tr><th>先半仓，现在</th><td>18%</td><td>12%</td><td>2%</td><td>15%</td><td>+7.7%</td></tr>
+          <tr><th>　有普涨信号</th><td>23%</td><td>13%</td><td>0%</td><td>15%</td><td>+12.3%</td></tr>
           <tr><th>　平时</th><td>5%</td><td>2%</td><td>1%</td><td>15%</td><td>+4.8%</td></tr>
-          <tr><th>直接满仓，像现在这样的时候</th><td>30%</td><td>21%</td><td>64%</td><td>30%</td><td>+12.7%</td></tr>
+          <tr><th>直接满仓，现在</th><td>30%</td><td>21%</td><td>64%</td><td>30%</td><td>+12.7%</td></tr>
+          <tr><th>　有普涨信号</th><td>40%</td><td>28%</td><td>38%</td><td>30%</td><td>+36.2%</td></tr>
           <tr><th>　平时</th><td>9%</td><td>3%</td><td>44%</td><td>30%</td><td>+7.9%</td></tr>
         </tbody></table></div>
-        <p>26 个美国上市的指数和行业 ETF，1999 年以来，都按每天三倍推算，算进了费用和借钱成本。「像现在这样」是三个月内从一年高点跌过 30%，而且每天波动 3% 以上。</p>
+        <p>26 个美国上市的指数和行业 ETF，1999 年以来，都按每天三倍推算，算进了费用和借钱成本。「现在」是指三个月内从一年高点跌过 30%，而且每天波动 3% 以上。</p>
         <p><b>半导体自己的七段</b>　2003 年 4 月、2020 年 3 月到 5 月、2025 年 4 月到 5 月，几乎哪天开始都翻倍。2022 年 11 月一半翻倍。2001 年 6 月到 2003 年 1 月、2008 年 9 月到 2009 年 4 月，先半仓的话十次里只有一两次。2022 年 5 月到 6 月，一次也没有。做的时候分不清是哪一种，区别只在暴跌是不是结束了。</p>
+        <p><b>普涨信号是什么</b>　每天算纽约交易所上涨股票的占比，取十天平均。十天内从 40% 以下升到 61.5% 以上就算。技术分析师齐威格（Martin Zweig）提出的，1971 年以来只有 14 次，上一次是 2025 年 4 月 24 日。1999 年以来有 7 次碰上行业基金大跌过，满仓翻倍的主要在 2009 年 3 月和 2025 年 4 月。看板每天收盘后两小时左右自动算。</p>
+        <p><b>想亏得少一点</b>　那就要多给时间。急跌反弹和突破单开到满仓、亏 20% 就停，2010 年以来一年内 30% 翻倍，亏到线的 24%，两年内 68% 翻倍。但 2001 到 2010 年一年内只有 8% 翻倍，59% 亏到线。2026 年第四季度这样做也会亏到线。</p>
         <p><b>为什么机会高不了</b>　没有优势的赌局里，愿意亏 15% 换一倍，翻倍的机会最多 13%，愿意亏 30% 是 23%。这里高出来的那几个百分点，就是全部优势。谁说有七八成把握很快翻倍，都不可信。</p>
         <p><b>次数没有看上去多</b>　回测有一千多个起点，但互相重叠，市场又一起跌，真正独立的只有七八次大跌。</p>
       </details>
