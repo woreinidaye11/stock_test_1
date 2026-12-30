@@ -75,6 +75,20 @@ def threshold(closes):
     return low/100 if low else None
 
 
+def ahead(closes, falls=(1, 2)):
+    """What a small fall tonight does to the level for the close after it. Every lower close brings it nearer."""
+    result = []
+    for fall in falls:
+        price = round(closes[-1]*(1-fall/100), 2)
+        more = [*closes, price]
+        if decide(more, 0) == "buy":
+            break
+        level = threshold(more)
+        if level is not None:
+            result.append(dict(down=fall, close=price, buyAt=level, fall=round(100*(level/price-1), 1)))
+    return result
+
+
 def state(days, closes):
     """Everything the page shows about one of the two, after its last confirmed close."""
     steps = follow(closes)
@@ -86,7 +100,7 @@ def state(days, closes):
     if action == "wait":
         level = threshold(closes)
         if level is not None:
-            result.update(buyAt=level, fall=round(100*(level/closes[-1]-1), 1))
+            result.update(buyAt=level, fall=round(100*(level/closes[-1]-1), 1), ahead=ahead(closes))
     elif action != "sell":      # a close above the average of itself and the four before it
         result["sellAbove"] = round(sum(closes[-MEAN+1:])/(MEAN-1), 2)
     if action == "hold" or action == "sell":

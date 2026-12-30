@@ -49,6 +49,17 @@ class RuleTests(unittest.TestCase):
         self.assertEqual((waiting["action"], waiting["buyAt"], waiting["day"]), ("wait", round(level, 2), DAYS[len(FLAT)-1]))
         self.assertAlmostEqual(waiting["fall"], 100*(level/FLAT[-1]-1), places=1)
 
+    def test_a_small_fall_brings_the_next_level_nearer(self):
+        closes = [100+i*.3+(i % 3) for i in range(40)]
+        shown = bounce.state(DAYS[:40], closes)
+        self.assertEqual([x["down"] for x in shown["ahead"]], [1, 2])
+        for x in shown["ahead"]:
+            after = [*closes, x["close"]]
+            self.assertEqual(x["close"], round(closes[-1]*(1-x["down"]/100), 2))
+            self.assertEqual([bounce.decide([*after, y], 0) for y in (x["buyAt"], round(x["buyAt"]+.01, 2))], ["buy", "wait"])
+            self.assertGreater(x["fall"], shown["fall"])
+        self.assertEqual([x["down"] for x in bounce.ahead([*closes, bounce.threshold(closes)+.5])], [])     # one percent less is a purchase already
+
     def test_a_sale_is_mentioned_for_ten_sessions(self):
         closes = [*FLAT, 97, 94, 91, 92, 93, 97, 98]
         k = len(closes)-1                               # the open at which the rule sold
@@ -246,6 +257,7 @@ class PageTests(unittest.TestCase):
         closes = dict(QQQ=[*FLAT, 97], SMH=[*FLAT, 101])
         with tempfile.TemporaryDirectory() as folder, patch("time.sleep"):
             screen = screener.Screener(Path(folder)/"screen.json")
+            closes.update(TQQQ=[*FLAT, 55.5], SOXL=[*FLAT, 41])
 
             def daily(name, asked, saved, stamp=clock["close"]):
                 values, days = closes[name], sorted({str(date.fromisoformat(day)-timedelta(n)) for n in range(len(closes[name]))})
@@ -254,9 +266,11 @@ class PageTests(unittest.TestCase):
                 shown = screen.dips(clock, None)
             self.assertEqual([(r["index"], r["fund"], r["action"], r["day"]) for r in shown["rows"]], [("QQQ", "TQQQ", "buy", day), ("SMH", "SOXL", "wait", day)])
             self.assertEqual((shown["idle"]["day"], shown["idle"]["hold"]), (day, False))
+            self.assertEqual([r["price"] for r in shown["rows"]], [55.5, 41])       # the page says the level in the price of the 3x fund
             with patch.object(screen, "daily", side_effect=lambda *a: daily(*a, stamp=clock["close"]-60)):
                 early = screen.dips(clock, None)                    # the closing price is not in yet
             self.assertEqual([r["action"] for r in early["rows"]], ["wait", "wait"])
+            self.assertEqual([r["price"] for r in early["rows"]], [FLAT[-1]]*2)     # of the same day as the level, not the newest
             self.assertLess(early["rows"][0]["day"], day)
             with patch.object(screen, "daily", side_effect=market.FeedError("offline")), self.assertLogs(level="WARNING"):
                 self.assertEqual(screen.dips(clock, shown), dict(rows=shown["rows"], idle=shown["idle"]))
@@ -269,7 +283,7 @@ class PageTests(unittest.TestCase):
             days.insert(0, screener.strategy.previous(days[0]))
 
         def daily(name, asked, saved):
-            values = closes[name]
+            values = closes.get(name, FLAT)
             if isinstance(values, Exception):
                 raise values
             bars = {d: (d, c, c, c, c, 1) for d, c in zip(days[-len(values):], values) if (name, d) not in drop}
@@ -291,7 +305,7 @@ class PageTests(unittest.TestCase):
             shown = self.screen.dips(self.clock, None)
         self.assertEqual([r["index"] for r in shown["rows"]], ["QQQ"])
         self.assertIn("SMH: no bar for 2026-12-22", said.output[0])
-        self.assertEqual(list(self.screen.history), ["QQQ"])                # the next try reads the whole year again
+        self.assertEqual(list(self.screen.history), ["QQQ", "TQQQ"])        # the next try reads the whole year again
         # Both lack the same day and no stock has been read, as after a restart. The calendar knows better.
         for lost in ("2026-12-22", "2026-12-23", "2026-12-10"):
             days, daily = self.feed(self.calm, self.clock["close"], drop=[(n, lost) for n in self.calm])
@@ -304,6 +318,17 @@ class PageTests(unittest.TestCase):
                 self.screen.history[f"S{n}"] = (self.clock["day"], {d: None for d in days if d != lost}, 0, 0)
             with patch("time.sleep"), patch.object(self.screen, "daily", side_effect=daily):
                 self.assertEqual(len(self.screen.dips(self.clock, None)["rows"]), found)
+
+    def test_the_rule_does_not_need_the_price_of_the_3x_fund(self):
+        _, daily = self.feed(dict(self.calm, SOXL=market.FeedError("offline")), self.clock["close"])
+        with patch("time.sleep"), patch.object(self.screen, "daily", side_effect=daily), self.assertLogs(level="WARNING"):
+            shown = self.screen.dips(self.clock, None)
+        self.assertEqual([(r["action"], r["price"]) for r in shown["rows"]], [("wait", FLAT[-1]), ("wait", None)])
+        # A result saved by an older version has no price: it is read again soon instead of after the next session.
+        for rows, again in ((shown["rows"], math.inf), ([{k: v for k, v in r.items() if k != "price"} for r in shown["rows"]], 0)):
+            self.path.write_text(json.dumps(dict(day=self.clock["day"], strategy=dict(strongest=[], incomplete=0), bounce=dict(shown, rows=rows))), encoding="utf-8")
+            with patch("time.time", return_value=self.clock["close"]+6*3600):
+                self.assertEqual(screener.Screener(self.path).again, again)
 
     def test_a_newer_result_is_never_replaced_by_an_older_one(self):
         _, daily = self.feed(self.calm, self.clock["close"])

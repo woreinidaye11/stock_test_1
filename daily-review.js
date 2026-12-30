@@ -84,7 +84,7 @@
     const s=report.sessions.find(x=>x.day===select.value);
     if (!s) return;
     const rows=s.rows, late=rows.filter(r=>r.late).length;
-    const complete=rows.filter(r=>valid(r.net) && !r.late);
+    const complete=rows.filter(r=>valid(r.net) && !r.late && !r.experimental);
     const pending=rows.filter(r=>!r.late && r.sale && r.hit && !valid(r.net)).length;
     const scores=complete.length ? complete.filter(r=>r.net>0).length+' 胜 / '+complete.filter(r=>r.net<0).length+' 负'+
       (complete.some(r=>r.net===0)?' / '+complete.filter(r=>r.net===0).length+' 平':''):'尚无结算';
@@ -93,6 +93,7 @@
     const note=[report.warning,report.settled!==report.sessions[0].day?'最新一场尚未完成':'',
       s.gap>180?'本机复盘服务未覆盖全场，已从保存的策略记录补查':'',
       s.missing?s.missing+' 条行情不全，波动仅供参考':'',
+      rows.some(r=>r.experimental)?'反弹研究独立观察，不计入胜负':'',
       rows.length?'美东时间 · 各策略分开统计，含观察和研究记录 · 实际盈亏以券商为准':'未查到该日保存的信号'].filter(Boolean);
     text('auditStatus',note.join('。'));
     $('auditRows').replaceChildren(...rows.map(card));

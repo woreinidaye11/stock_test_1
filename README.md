@@ -144,6 +144,8 @@ In a [60-session study](docs/daytrade.md), the combined rule produced 14 modeled
 
 From April 2010 through Dec 24, 2026, 70% of 210 historical trades made money after 0.05% per side. The model never doubled in any of 4,148 overlapping 63-session windows. Buying on ordinary days as well, with the same exit, averages +10.0% a quarter, but its worst quarter lost 55% and it fell 77% from a high. The [research note in Chinese](docs/bounce.md) covers results, limits, what changed since the first draft, and the stops, short trades and overnight trades that were turned down.
 
+While nothing is held, the panel says at which SOXL and TQQQ price the next purchase would come, and how a 1% fall in this session moves that level. With QQQ under its 200-day average the rule bought 56 times since 2010, 77% won, with a mean of +6.0%. The [price level note in Chinese](docs/rebound.md) compares resting limits at several depths, buying at the first touch, single chip stocks and same-day reversals. None of those beat waiting for the close.
+
 ### The current round
 
 **本轮计划**, above the watchlist, turns fixed rules into orders a person can place. Choose **开始第一轮**, pick one of two ways, and enter the net liquidation value shown by the broker. Equity, share counts and prices stay in `.kantu-local/plan.json`, shared by the PC and the phone. Only ticker symbols go to the data provider. The service still has no broker connection and places no orders.

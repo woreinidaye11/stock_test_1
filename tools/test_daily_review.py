@@ -45,8 +45,8 @@ def sources():
         breakout=SimpleNamespace(lock=threading.Lock(),items={},failed=False),
         classic=Mock(),double=Mock(),trend=SimpleNamespace(days={},failed=False),
         screen=Mock(),updates=Mock(),
-        watch=SimpleNamespace(intraday=SimpleNamespace(history={},failed=False),
-                              parallel=SimpleNamespace(ledger=SimpleNamespace(records={}),latest={})))
+        watch=SimpleNamespace(intraday=SimpleNamespace(history={},failed=False),lock=threading.Lock(),names=[],rows={},
+                              parallel=SimpleNamespace(ledger=SimpleNamespace(records={}),latest={},cache={})))
 
 
 def empty():

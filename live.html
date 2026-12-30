@@ -11,6 +11,7 @@
   <script defer src="parallel.js"></script>
   <script defer src="mu-review.js"></script>
   <script defer src="daily-review.js"></script>
+  <script defer src="rebound.js"></script>
   <script defer src="opening.js"></script>
   <script defer src="double.js"></script>
   <script defer src="screen.js"></script>
@@ -386,6 +387,8 @@
     </section>
     <section id="bounce" hidden>
       <div class="title"><h2>急跌反弹 <small class="hint" id="bounceDay"></small></h2><span class="pill" id="bounceState" role="status"></span></div>
+      <p id="bounceNext" hidden></p>
+      <p id="bounceOdds" class="hint"></p>
       <p id="bounceLead"></p>
       <p id="bounceStress" class="hint"></p>
       <div id="bounceRows"></div>
@@ -393,6 +396,9 @@
         <p><a href="practice/#shapes">看两个真实例子</a>，或者<a href="practice/#quarter">拿真实行情练一个季度</a>。</p>
         <p><b>什么时候买</b>　QQQ 收盘后两日 RSI 低于 5，并且不高于 5 日均线，第二天开盘买 TQQQ。SMH 同样，买 SOXL。两边独立判断。回测按开盘成交。当天收盘前补买，胜率一样，每笔平均少 0.4 个百分点，再晚就别追。</p>
         <p><b>什么时候卖</b>　QQQ（或 SMH）收盘高于 5 日均线，或者拿满 10 个交易日，第二天开盘卖。回测平均持有 3.4 天。漏卖了就在下一个开盘卖，以 IBKR 的实际持仓为准。</p>
+        <p><b>为什么不半夜挂单接</b>　盘中一碰到门槛就买，2010 年以来 297 次，65% 赚，平均 +2.0%。等收盘确认、下一个开盘再买是 210 次，70% 赚，平均 +2.6%。差在碰到以后没拉回来的那些：抄在半路平均只有 +0.3%。</p>
+        <p><b>跌多深才值得接</b>　SOXL 收跌后的下一场挂低价单，买到就在再下一个开盘卖。挂低 3% 有 54% 赚，平均 +0.6%。挂低 10% 是 61%、+1.9%。挂低 15% 是 63%、+4.4%，十六年只有 59 次。</p>
+        <p><b>为什么不用 MU 搏</b>　同样的规则放在 MU 上，115 次里 60% 赚，平均只有 +0.2%。MU 连跌 7 场以后，1984 年以来 24 次，第二天涨的有 14 次，5 天后涨跌各半。<a href="https://github.com/woreinidaye11/stock_test_1/blob/main/docs/rebound.md" target="_blank" rel="noopener noreferrer">全部数字</a></p>
         <p><b>没有急跌时为什么不买</b>　试过手上空着就买、用同样的卖法。平均每季度从 +7.3% 变成 +10.0%，但赚钱的季度从 51 个减到 43 个，最差的季度亏 55%，整个账户从高点跌过 77%。平时的上涨，闲钱拿 QQQ 已经赚到一部分。</p>
         <p><b>为什么没有止损线</b>　试过 3 倍 ETF 收盘亏 8%、12% 或 20% 就卖：平均每季度少赚 0.3 到 1.4 个百分点。2026 年第四季度会少亏（约 15%，不是 26%），2020 年第一季度会多亏（23% 到 30%，不是 17%），合起来没有更好。想少亏，就把最上面的「抄底每只用」调小。</p>
         <p><b>闲钱放哪</b>　QQQ 收盘高于 200 日均线就拿 QQQ，低于就换成短期国债 SGOV。也可以一直放 SGOV，少赚一些，跌得浅很多，数字见最上面的「怎么选仓位」。要买 TQQQ 或 SOXL 时，同一个开盘先卖出一部分闲钱。涨跌以后也不用调回原来的比例。</p>
@@ -410,6 +416,13 @@
         <p><b>胜率</b>　210 次买卖，70% 赚钱，每笔平均 +2.6%，最差一次 −28%。随便哪天买、用同样的卖法，也有 62% 赚钱，但每笔平均只有 +0.8%。</p>
         <p><b>比一直拿 QQQ</b>　50% 那档平均每季度多 2.4 个百分点，波动也是 QQQ 的 1.5 倍。2016 到 2020 年它落后于 QQQ。25% 那档赚的和 QQQ 分不出高下。50% 那档最好的季度 +38%，25% 那档 +24%，都没有翻倍。</p>
         <p><b>最难熬的时候</b>　最差的季度是 2026 年第四季度。2020 年 3 月 9 日的两日 RSI 是 7.0 和 7.2，差一点就在接着大跌前满仓买进。门槛要是 7.5，50% 那档 2020 年第一季度会亏 51%。把规则放到 2001 到 2010 年（3 倍 ETF 是模拟的），50% 那档从高点跌过 66%，25% 那档跌过 44%。用 50% 要准备好可能亏掉一半以上。</p>
+      </details>
+      <details id="rebound"><summary>研究：哪些股票正在收复昨收（没有优势，只看）</summary>
+        <p id="rbHint">等待确认前一场收盘数据</p>
+        <div id="rbRows"></div>
+        <p class="hint"><span id="rbDay"></span><span id="rbCoverage"></span></p>
+        <p>列出上一场跌至少 2% 或连跌至少 3 场的自选股。美东 09:30–11:30 先跌到昨收下方、又没跌破昨低，等一根 15 分钟阳线收回昨收并高于 VWAP，隔一根 5 分钟线，再看 15 分钟内有没有回踩昨收。失效价是昨低减一美分，目标是昨收加 1.5 倍的风险距离，触价后最多跟 60 分钟，来回成本 0.20%。板块里的其他股票只有日线参考。</p>
+        <p><b>为什么只看</b>　按能拿到的分钟线回放，这种回踩 MU 只成交过 1 次，SOXL 11 次里 5 次赚、平均 −0.3%。改成盘中跌过 1%、低点抬高后再接，MU 110 次平均 −0.24%，SOXL 467 次平均 −0.23%。记录在<a href="#dailyReview">每日复盘</a>里单独列，不计入胜负。</p>
       </details>
       <div id="classic" hidden>
         <div class="title"><b>经典短线 RSI 25 <small class="hint" id="classicDay"></small></b><span class="pill" id="classicState" role="status"></span></div>

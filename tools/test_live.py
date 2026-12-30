@@ -230,11 +230,12 @@ class ServiceTests(unittest.TestCase):
                 finally:
                     conn.close()
             try:
-                for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/mu-review.js","/daily-review.js","/practice/","/practice/pools.js","/api/screen"):
+                for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/mu-review.js","/daily-review.js","/rebound.js","/practice/","/practice/pools.js","/api/screen"):
                     self.assertEqual(request(route)[0],200)
                 self.watch.parallel = Mock(latest={"updated":42})
                 self.watch.mu_review = Mock(latest={"updated":43})
-                self.watch.audit = Mock(latest={"updated":44,"sessions":[]},live={})
+                self.watch.audit = Mock(latest={"updated":44,"sessions":[]},live={},rebounds={"rows":[]})
+                self.assertEqual(json.loads(request("/api/board")[1])["rebounds"],{"rows":[]})
                 self.assertEqual(json.loads(request("/api/daily-review")[1])["updated"],44)
                 self.assertEqual(json.loads(request("/api/board")[1])["auditAt"],44)
                 self.watch.mu_review.snapshot.return_value={"sessions":[]}

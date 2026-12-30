@@ -318,6 +318,20 @@ td button {color: var(--blue); padding: 3px 10px}
 }
 .marketGrid h2 {font-size: 15px}
 .marketGrid .title {margin-bottom: 7px}
+#rebound {scroll-margin-top: 12px}
+#rbCoverage:not(:empty) {margin-left: 6px}
+#rbRows {display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,338px),1fr)); gap: 10px; margin: 12px 0}
+.rbCard {border: 1px solid var(--line); padding: 12px; border-radius: 10px; font-variant-numeric: tabular-nums}
+.rbCard header {background: none; color: var(--ink); position: static; display: flex; gap: 8px; flex-wrap: wrap; align-items: center}
+.rbCard header b {font-size: 16px}
+.rbCard header .pill {margin-left: auto}
+.rbCard small {font-size: 12px; color: var(--soft); display: block}
+.rbPrices {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 10px 0 8px; gap: 6px}
+.rbPrices b {font-size: 15px; display: block}
+.rbPrices div:first-child b {color: var(--blue)}
+.rbCard[data-context] {background: var(--bg)}
+.rbCard[data-context] .rbPrices div:first-child b {color: var(--ink)}
+#rbRows .rbCard header + .rbPrices {border-top: 1px solid var(--line); padding-top: 8px}
 .themeRow {display: grid; grid-template-columns: 1.65fr 1.1fr 1fr .86fr .85fr; align-items: center; gap: 6px; width: 100%; text-align: right; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0}
 .themeRow > span:first-child {display: flex; align-items: center; gap: 8px; flex-wrap: wrap; text-align: left}
 .themeRow > span:nth-child(2) {position: relative}

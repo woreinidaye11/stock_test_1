@@ -63,7 +63,7 @@ class Screener:
                         and clock["phase"] == self.latest.get("phase") == "closed"
                         and self.latest["day"] == clock["day"]):
                     self.due = clock["boundary"] + 60
-                if self.fresh(clock):
+                if self.fresh(clock) and all("price" in r for r in self.bounce["rows"]):     # an older version left the price out
                     self.again = math.inf
             except (KeyError, ValueError, OSError, TypeError, AttributeError):
                 self.latest = self.bounce = None
@@ -160,9 +160,21 @@ class Screener:
                 continue
             closes = [bars[d][4] for d in days]
             rows[index] = dict(bounce.state(days, closes), index=index, fund=fund, next=str(today.after(date.fromisoformat(days[-1]))))
+            rows[index]["price"] = self.last(fund, day, days[-1])
             if index == bounce.IDLE:
                 waiting = bounce.idle(days, closes)
         return dict(rows=[rows[i] for i in bounce.PAIRS if i in rows], idle=waiting)
+
+    def last(self, fund, day, wanted):
+        """The close of the 3x fund on the day of the signal, only to say the level in a price the owner sees. The rule works without it."""
+        time.sleep(.3)
+        try:
+            prior = self.history.get(fund)
+            bars, _ = self.daily(fund, day, prior[1] if prior and prior[0] == day else None)
+        except Exception as exc:
+            logging.warning("%s: %s", fund, exc if isinstance(exc, market.FeedError) else repr(exc))
+            return None
+        return round(bars[wanted][4], 4) if wanted in bars else None
 
     def fresh(self, clock):
         """Do both index funds have the last close that counts now?"""

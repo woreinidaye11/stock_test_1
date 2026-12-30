@@ -219,9 +219,8 @@
       if (dip && !late && !(trade && dip.action==='buy')) {
         if (dip.action==='sell') { todo(0,'要卖',`${opening}卖掉急跌反弹买的。`); steps.push([b.start,`卖 ${fund}`]); }
         if (dip.action==='buy') {
-          const guard=riskNotice('bounce',fund,b.day);
-          if (guard) todo(4,'仅观察',`急跌反弹模型触发，${guard}。等反弹确认。`);
-          else { todo(1,'要买',`${opening}买，用 ${amount(1/divisor)}。${dip.index} 急跌了。`); steps.push([b.start,`买 ${fund}`]); }
+          todo(1,'要买',`${opening}买，用 ${amount(1/divisor, dip.price)}。${dip.index} 急跌了，${dip.index} 收盘回到 5 日均线上方再卖，最多拿 10 天。`);
+          steps.push([b.start,`买 ${fund}`]);
         }
         if (dip.action==='hold') todo(4,'拿着',`急跌反弹拿着，第 ${dip.held} 天。${dip.index} 收盘高过 ${fmt(dip.sellAbove)}，再下一个开盘卖。`);
       }
@@ -233,7 +232,7 @@
         const fits = room>=b.share-1e-9 || x.state==='hit';
         const guard = hotReplay(x) ? '延迟或补录' : riskNotice('breakout',fund,b.day);
         if (fits && !guard) room -= b.share;
-        if (guard) todo(4,'仅观察',`本场突破仅观察。${guard}。${x.hit ? '已触价，请单独核对持仓和止损。' : ''}`);
+        if (guard) { if (x.hit || !keeps) todo(4,'仅观察',`本场突破仅观察。${guard}。${x.hit ? '已触价，请单独核对持仓和止损。' : ''}`); }     // not next to an order of the dip rule
         else if (!fits) say.push(trade ? '有突破单，但翻倍单在进行，不挂。' : '有突破单，但闲钱不够，这场不挂。');
         else if (x.state==='hit') {
           todo(3,'已触发',`突破单 ${adelaideTime(x.hit)} 在 ${fmt(x.paid)} 触发。原模型在${later}退出，实际持仓请在券商核对。`);
@@ -263,7 +262,7 @@
         } else if (['late','stale','stopped','closed'].includes(t.state)) say.push(`早盘顺势今晚出现过 ${s?.fund || '信号'}，细节看下面。`);
         else say.push(t.state==='short' ? '今天提前收盘，早盘顺势不做。' : '早盘顺势今晚没有触发。');
       }
-      if (dip && !late && dip.action==='wait' && valid(dip.buyAt)) say.push(`${dip.index} 收在 ${fmt(dip.buyAt)} 或更低，才在下一个开盘抄底。`);
+      if (dip && !late && dip.action==='wait' && valid(dip.buyAt)) say.push(`${valid(dip.price) ? `想搏反弹，等 ${fund} 跌到约 ${dipLevel(dip).toFixed(1)}：` : ''}${dip.index} 收在 ${fmt(dip.buyAt)} 或更低，下一个开盘才买。`);
       if (!say.length) say.push(x ? '上一场没有收跌，今晚不挂突破单。' : '今晚没有要做的。');
       return {fund, what, rank, tag, steps, resting, say:say.join(''), name:rank===1 && t?.state==='signal' && fund==='TQQQ' ? t.signal.fund : fund};
     });
@@ -339,6 +338,10 @@
       `历史模型的闲置资金按 ${inFund ? 'QQQ' : 'SGOV'} 估算。隔夜跳空和杠杆可能扩大亏损，模型仓位仅作对照。`);
   }
 
+  // The level of the plain fund, said in the price of its 3x fund. They follow slightly different indexes, so it is an estimate.
+  function dipLevel(r) { return r.price*(1+3*(r.buyAt/r.close-1)); }
+  function dipAhead(r, next) { return r.price*(1+3*(next.close/r.close-1))*(1+3*(next.buyAt/next.close-1)); }
+
   function renderBounce(info) {
     $('bounce').hidden = !info?.rows?.length || !info.idle;
     if ($('bounce').hidden) return;
@@ -355,8 +358,6 @@
       rows.some(r=>r.day!==last || (board.clock.open ? r.next!==board.clock.day : r.day!==board.clock.day));
     text('bounceDay',`按美东 ${day(last)} 收盘`);
     text('bounceState', old ? '等收盘价' : change ? '要换仓' : '没有新买卖');
-    const caution = rows.filter(r=>r.action==='buy' && riskNotice('bounce',r.fund,r.next));
-    if (!old && caution.length) text('bounceState','新信号仅观察');
     $('bounceState').className = 'pill'+(old || change ? ' warn' : ' match');
     text('bounceLead', old ? '等待 QQQ 和 SMH 同一交易日的确认收盘价，暂不显示换仓计划。' :
       change ? `模型计划在${when(rows[0].next)}调为 ${next}。` : `模型配置为 ${next}。${when(rows[0].next)}没有新的买卖。${rows.some(r=>r.sold) ? '最近刚卖过，漏卖的看下面。' : ''}`);
@@ -364,8 +365,13 @@
     text('bounceStress', !budget.validity.valid ? '账户金额请填 1 到 10 亿之间的美元数，或者留空。' : old ? '' : risk ?
       `上面这样拿，QQQ 和 SMH 一天都跌 5% 的话，整个账户大约亏 ${fmt(risk*100)}%${input ? `（${dollars(risk*input)}）` : ''}。` : '');
     $('bounceStress').hidden = !$('bounceStress').textContent;
+    const waiting = old ? [] : rows.filter(r=>r.action==='wait' && r.fall<0 && valid(r.price));
+    text('bounceNext', waiting.length ? `想搏反弹，等 ${waiting.map(r=>`${r.fund} 跌到约 ${dipLevel(r).toFixed(1)}`).join('，或 ')}，收盘还在那里或更低，下一个开盘买。`+
+      (waiting.every(r=>r.ahead?.length) ? `没到也会变近：这一场 QQQ 和 SMH 只跌 1% 的话，下一场的门槛是 ${waiting.map(r=>`${r.fund} 约 ${dipAhead(r, r.ahead[0]).toFixed(1)}`).join('、')}。` : '') : '');
+    $('bounceNext').hidden = !waiting.length;
+    text('bounceOdds', old ? '' : idle.hold ? 'QQQ 在 200 日均线上方时，2010 年以来这样买过 154 次，68% 赚，平均 +1.4%，亏的平均 −6.2%，最差 −28%。' :
+      'QQQ 在 200 日均线下方时，2010 年以来这样买过 56 次，77% 赚，平均 +6.0%，亏的平均 −6.5%，最差 −17%。平均三周多才来一次。2026 年 11 月的三笔是赚 8.8%、亏 11.7%、亏 7.1%。');
     if (old) { $('bounceRows').replaceChildren(); return; }
-    if (caution.length) text('bounceLead',caution.map(r=>r.fund+' '+riskNotice('bounce',r.fund,r.next)).join('。')+'。下方保留原模型对照，请核对已有持仓。');
     const row = (title, note, cells) => {
       const box = element('div','','planRow'), name = element('div','');
       name.append(element('b',title), element('small',note));
@@ -378,7 +384,7 @@
       }
       return box;
     };
-    const line = r => valid(r.buyAt) ? [`${r.index} 收盘在这里或更低才买`, fmt(r.buyAt), (r.fall<0 ? `比上次收盘低 ${(-r.fall).toFixed(1)}%。` : '')+'不是挂单价'] :
+    const line = r => valid(r.buyAt) ? [`${r.index} 收盘在这里或更低才买`, fmt(r.buyAt), [r.fall<0 && `再跌 ${(-r.fall).toFixed(1)}%`, valid(r.price) && `约等于 ${r.fund} ${dipLevel(r).toFixed(1)}`].filter(Boolean).join('，')] :
       valid(r.sellAbove) ? [`${r.index} 收盘高过这里就卖`, fmt(r.sellAbove), '次日开盘卖。不是挂单价'] :
       r.action==='wait' ? ['下次收盘', '跌多少都不买', '刚大涨过，跌再多两日 RSI 也到不了 5'] : ['为什么卖', r.held>=10 ? '拿满 10 天' : '回到 5 日均线上方'];
     $('bounceRows').replaceChildren(...rows.map(r => row(r.fund, '看 '+r.index, [

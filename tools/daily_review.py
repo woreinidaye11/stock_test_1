@@ -9,13 +9,14 @@ import breakout
 import market
 import multiframe as mt
 import parallel
+import rebound
 import strategy
 import today
 import trend
 
 LABELS = {"breakout":"基金突破", "hot":"热门股突破", "intraday":"日内回踩", "trend":"早盘顺势",
           "scan":"多周期独立观察", "pair":"多周期对照", "bounce":"急跌反弹", "classic":"经典反弹",
-          "screen":"批量回踩", "double":"SOXL 长线观察", "note":"手工记录"}
+          "screen":"批量回踩", "double":"SOXL 长线观察", "note":"手工记录", "rebound":"反弹研究"}
 OPEN = {"bounce", "classic", "double"}
 OVERNIGHT = {"hot", "breakout"}
 BAR = mt.BAR
@@ -258,7 +259,7 @@ def replay(row, data):
         return result
     result["toClose"] = movement(ref,price,sign)
     # Exclude the touch candle entirely. For fills only known within a 5m bar, skip all five minutes.
-    delay = BAR if row["source"] in ("scan","pair") else 60
+    delay = BAR if row["source"] in ("scan","pair","rebound") else 60
     after = start if row["source"] in OPEN else hit+delay
     later = [b for t,b in mins.items() if after<=t<close]
     later.extend(bars[t] for t in range(start,close,BAR) if t>=after and bars.get(t))
@@ -349,6 +350,7 @@ class Book:
         self.blocked = 0
         self.latest = dict(updated=0,sessions=[],warning="正在核对本机记录")
         self.live = {}
+        self.rebounds = {}
         self.bad = set()
         for path in sorted(self.path.glob("????-??-??.json"))[-32:]:
             try:
@@ -395,6 +397,22 @@ class Book:
         if any(row.get(k)!=old.get(k) for k in ("hit","ref","level","decision","detected","action")):
             row.pop("path",None)
         session["rows"][key] = row
+
+    def watch_rebounds(self, server, day, now):
+        saved = self.sessions.get(day,{}).get("rows",{}).values()
+        panel = rebound.snapshot(server,day,parallel.session(day)[0],now,saved)
+        for item in panel["rows"]:
+            plan,reading = item["plan"],item["status"]
+            if "decision" not in reading:
+                continue
+            setup = {k:reading[k] for k in ("decision","price","vwap","active","expires")}
+            self.merge(entry("rebound",day,plan["symbol"],plan=plan,setup=setup,experimental=True,
+                             level=plan["ref"],stop=plan["stop"],target=plan["target"],
+                             detected=reading["seen"],**{k:reading[k] for k in
+                             ("decision","seen","late","state","hit","ref","sold","net","at") if k in reading}),now)
+        changed = self.rebounds!=panel
+        self.rebounds = panel
+        return changed
 
     def enrich(self, days, settled, now):
         started = time.monotonic()
@@ -473,6 +491,13 @@ class Book:
         self.session(clock["day"])
         for row in collect(server,days,now):
             self.merge(row,now)
+        refresh = False
+        try:
+            refresh = self.watch_rebounds(server,live_day,now)
+        except Exception:
+            logging.exception("Rebound observation unavailable")
+            refresh = bool(self.rebounds)
+            self.rebounds = {}
         for path in (self.path/"notes").glob("*.json"):
             if path.name[:10] in days:
                 try:
@@ -502,7 +527,7 @@ class Book:
         if not server.watch.parallel.ledger:
             warning.append("多周期记录尚未加载")
         note = " · ".join(warning)
-        if (changed or self.latest.get("settled")!=settled or note!=self.latest.get("warning")
+        if (changed or refresh or self.latest.get("settled")!=settled or note!=self.latest.get("warning")
                 or self.latest.get("active")!=live_day):
             self.publish(now,settled,live_day,note)
             self.latest["active"] = live_day
