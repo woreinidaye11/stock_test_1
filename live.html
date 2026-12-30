@@ -74,11 +74,23 @@
       <p class="hint" id="lsSince" hidden></p>
       <div id="surge">
         <div class="title"><h3>急涨后怎么看</h3><button type="button" id="spAll">全部急涨股</button></div>
+        <p><b>个股急涨，不追也不做空。</b>SOXL 只在前一天收跌、当天冲过触发价时追，也就是<a href="#breakout">突破单</a>。急涨的第二天不追，也不反手买 SOXS。</p>
         <p id="spSummary" role="status">等待完整分钟线</p>
         <div id="spRows"></div>
         <button type="button" id="spExpand" aria-expanded="false" hidden>更多分钟分析</button>
         <p id="spVerdict" class="hint"></p>
         <p class="hint">日高较昨收涨过 5% 就跟踪，跌回线下仍保留。多空标签描述已收线的走势。上冲时不自动追买，跌破均价也不自动做空。</p>
+        <details><summary>SOXL 急涨后，追、等一天、反手各赚多少</summary>
+          <div class="tableWrap" tabindex="0" aria-label="SOXL 急涨后的历史表现">
+            <table class="odds"><thead><tr><th>做法 · 2010 年以来</th><th>次数</th><th>赚钱</th><th>平均</th><th>弱市平均</th><th>最差</th></tr></thead><tbody>
+              <tr><th>突破单：前一天收跌，当天冲过触发价</th><td>783</td><td>62%</td><td>+0.98%</td><td>+1.91%</td><td>−19%</td></tr>
+              <tr><th>前一天收涨，当天涨到 +5% 就买</th><td>534</td><td>56%</td><td>+0.33%</td><td>−0.31%</td><td>−22%</td></tr>
+              <tr><th>收涨 5% 以上，第二天开盘追</th><td>701</td><td>49%</td><td>−0.50%</td><td>−0.07%</td><td>−28%</td></tr>
+              <tr><th>收涨 5% 以上，第二天开盘买 SOXS</th><td>701</td><td>48%</td><td>+0.26%</td><td>−0.33%</td><td>−23%</td></tr>
+            </tbody></table>
+          </div>
+          <p class="hint">都拿到下一个开盘，每笔扣 0.10%。弱市指 QQQ 不在 200 日均线上方。个股另测了 2024 年 1 月至 2026 年 3 月的 45,712 次：涨到 +5% 时追，拿到第二天开盘，47% 赚钱，平均 −0.09%，做空平均 −0.31%。</p>
+        </details>
         <details><summary>多空规则与扣费回放</summary>
           <p>强势延续要求涨幅仍有 5%，收在常规盘 VWAP 上方，距离日高不超过 1%，最近已收的 5 分钟和 15 分钟线都上涨。冲高转弱要求从日高回落至少 2%，跌到 VWAP 下方，两个周期都下跌。其余情况等待，收盘前最后 10 分钟只观察。</p>
           <div class="lsLine">
