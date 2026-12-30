@@ -316,7 +316,7 @@
     text('focusState', old ? '等待更新' : hot.length ? `${hot.length} 件事` : '不用挂单');
     $('focusState').className = 'pill'+(old || hot.some(r=>r.rank===0) ? ' warn' : hot.length ? ' up' : ' match');
     text('focusLead', old ? '页面没有更新，请先核对行情。' : trade ? `翻倍单在进行，别的都先停。${hot.length ? '今晚要处理 '+hot.map(r=>r.name).join('、')+'。' : '今晚不用动。'}` : b.busy?.round ? '本轮计划在进行，这 3 只先不加新单。' :
-      (hot.length ? `待核对 ${hot.map(r=>r.name).join('、')}。` : '开盘没有新单提示。')+(check ? `${adelaideTime(check.time)} 再看一眼 TQQQ。` : ''));
+      (hot.length ? `今晚有信号：${hot.map(r=>r.name).join('、')}。` : '今晚没有新单。')+(check ? `${adelaideTime(check.time)} 再看一眼 TQQQ。` : ''));
     // The evening in order. Bedtime is the first 03:00 in Adelaide after the opening, a resting order needs nobody.
     const plan = new Map();
     for (const [at, what] of rows.flatMap(r=>r.steps)) plan.set(at, [...new Set([...(plan.get(at) || []), what])]);
