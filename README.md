@@ -2,6 +2,10 @@
 
 [中文说明](README.zh-CN.md)
 
+[Cross-sector watch](http://127.0.0.1:8765/#leaders) scans US equities after the open, hourly during the session, near the close and after settlement of the daily bar. Compare up to six selloffs, rebounds and leaders, browse every covered sector, and review first-seen prices against later snapshots. [Method and limits](docs/strength.md) cover delayed prices, missed runs and the Moderna replay.
+
+The [position calculator](http://127.0.0.1:8765/#lvCalc) compares 1×, 1.25×, 1.5× and 2× sizing with editable margin and financing assumptions. It leaves cash positions and manual order entry untouched.
+
 Follow a U.S. stock watchlist, compare bullish and bearish setups across some 300 stocks plus SOXL and SOXS, and review subsequent price moves in a local signal journal. The original practice exercises also work as a static site.
 
 ## Run the local dashboard

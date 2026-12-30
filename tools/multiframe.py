@@ -16,7 +16,7 @@ CYBER = tuple(k for k in setups.THEMES["网络安全"].split() if k != "VRNS")
 SECTORS = {
     "CIBR": ("网络安全", set(CYBER)),
     "SOXX": ("半导体", set(setups.THEMES["半导体"].split()+setups.THEMES["芯片设备"].split()+["SOXL","SOXS"])),
-    "XBI": ("生物科技", {"LABU","LABD"}),
+    "XBI": ("生物科技", set("LABU LABD MRNA BNTX VRTX GILD AMGN REGN ALNY".split())),
     "IGV": ("软件", set("MSFT ORCL CRM NOW DDOG SNOW MDB PLTR".split())),
 }
 SIDES = {"long": 1, "short": -1}

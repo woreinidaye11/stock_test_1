@@ -253,8 +253,9 @@ class ServiceTests(unittest.TestCase):
                 finally:
                     conn.close()
             try:
-                for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/mu-review.js","/daily-review.js","/rebound.js","/exits.js","/hybrid.js","/hybrid-results.json","/leverage.js","/chart.js","/practice/","/practice/pools.js","/api/screen"):
+                for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/mu-review.js","/daily-review.js","/rebound.js","/exits.js","/hybrid.js","/hybrid-results.json","/leverage.js","/chart.js","/practice/","/practice/pools.js","/api/screen","/strength.js","/api/strength"):
                     self.assertEqual(request(route)[0],200)
+                self.assertEqual(request("/api/strength?slot=invalid")[0],400)
                 with patch.object(market,"years",return_value=[["2026-12-24",1,2,1,2,5,2,2,2]]) as read:
                     for _ in range(2):
                         self.assertEqual(json.loads(request("/api/candles?symbol=nvda&frame=1d")[1])["rows"][0][0],"2026-12-24")
@@ -304,12 +305,14 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual(request("/api/exits","{}",headers)[0],403)
                 self.assertEqual(request("/api/mu-review",headers=headers)[0],403)
                 self.assertEqual(request("/api/daily-review",headers=headers)[0],403)
+                self.assertEqual(request("/api/strength?brief=1",headers=headers)[0],403)
                 headers["Tailscale-User-Login"] = "owner"
                 self.assertEqual(request("/api/board",headers=headers)[0],200)
                 self.assertEqual(json.loads(request("/api/parallel",headers=headers)[1]),{"updated":42})
                 self.assertEqual(json.loads(request("/api/mu-review",headers=headers)[1]),{"sessions":[]})
                 self.assertEqual(json.loads(request("/api/daily-review",headers=headers)[1])["updated"],44)
                 self.assertEqual(json.loads(request("/api/exits",headers=headers)[1]),{"plans":[]})
+                self.assertEqual(request("/api/strength",headers=headers)[0],200)
                 self.assertEqual(request("/api/watchlist",'["QQQ"]',headers)[0],200)
                 self.assertEqual(self.watch.names, ["QQQ"])
                 self.assertEqual(request("/api/stop","{}",headers)[0],403)

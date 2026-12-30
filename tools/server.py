@@ -34,6 +34,7 @@ import parallel
 import plan
 import screener
 import setups
+import strength
 import trend
 import watch_bars
 from journal import Journal
@@ -46,7 +47,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 51  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 52  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "quarter.js", "quarter-data.js", "night.js", "night-data.js", "watching.js", "watching-data.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -75,6 +76,7 @@ class Watch:
         self.mu_review = None
         self.audit = None
         self.exits = None
+        self.strength = None
         self.updates = updates or Updates()
         self.lock = threading.RLock()
         self.wake = threading.Event()
@@ -474,6 +476,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/exits":
             desk = self.server.watch.exits
             return self.reply(desk.snapshot() if desk else {})
+        if path == "/api/strength":
+            scanner = self.server.watch.strength
+            if scanner and parse_qs(route.query).get("brief")==["1"]:
+                return self.reply(scanner.brief(int(time.time())))
+            try:
+                slot = int(parse_qs(route.query).get("slot", ["0"])[0])
+            except ValueError:
+                return self.reply({}, status=400)
+            return self.reply(scanner.snapshot(int(time.time()), slot) if scanner else {})
         if path == "/api/plan":
             now = time.time()
             clock = market.market_clock(now)
@@ -493,6 +504,8 @@ class Handler(BaseHTTPRequestHandler):
                 result["rebounds"] = self.server.watch.audit.rebounds
             if self.server.watch.exits:
                 result["exitAt"] = self.server.watch.exits.updated
+            if self.server.watch.strength:
+                result["strengthAt"] = self.server.watch.strength.updated
             if self.server.watch.openings:
                 result["openings"] = self.server.watch.openings.view(result["clock"], result["now"])
             if self.server.watch.intraday:
@@ -521,7 +534,7 @@ class Handler(BaseHTTPRequestHandler):
             name = "live.html"
         elif path in ("/live.js", "/chart.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
                       "/parallel.js", "/mu-review.js", "/daily-review.js", "/rebound.js", "/exits.js", "/watching-results.json", "/fit-results.json", "/execution-results.json",
-                      "/hybrid-results.json", "/hybrid.js", "/leverage.js", "/storage.html", "/storage.js", "/storage-cycle.json"):
+                      "/hybrid-results.json", "/hybrid.js", "/leverage.js", "/strength.js", "/storage.html", "/storage.js", "/storage-cycle.json"):
             name = path[1:]
         elif path == "/practice/":
             name = "index.html"
@@ -679,6 +692,7 @@ def main():
             server.watch.mu_review = mu_review.Review(LOCAL)
             server.watch.audit = daily_review.Book(LOCAL)
             server.watch.exits = exit_desk.Desk(LOCAL,server.updates)
+            server.watch.strength = strength.Scanner(LOCAL,server.updates)
             try:
                 server.watch.archive = watch_bars.Archive(LOCAL/"watch-bars.sqlite3")
             except Exception:
@@ -720,6 +734,7 @@ def main():
             threading.Thread(target=server.watch.mu_review.run, args=(server.updates,), daemon=True).start()
             threading.Thread(target=server.watch.audit.run, args=(server,), daemon=True).start()
             threading.Thread(target=server.watch.exits.run, args=(server,), daemon=True).start()
+            threading.Thread(target=server.watch.strength.run, args=(server.watch,), daemon=True).start()
             if args.open:
                 webbrowser.open(URL)
             server.serve_forever()

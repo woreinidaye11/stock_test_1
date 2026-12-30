@@ -70,3 +70,44 @@
   for (const name of ['boardrender','watchchange']) document.addEventListener(name,render);
   render();
 })();
+
+(() => {
+  const ticker=$('lcTicker'), price=$('lcPrice'), equity=$('lcEquity');
+  const cash=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});
+  let symbols='';
+  function calculate() {
+    const rows=board?.quotes||[], key=rows.map(r=>r.symbol).join();
+    if (key!==symbols) {
+      const old=ticker.value;
+      ticker.replaceChildren(new Option('手动输入',''),...rows.map(r=>new Option(r.symbol,r.symbol)));
+      ticker.value=rows.some(r=>r.symbol===old)?old:'';
+      symbols=key;
+    }
+    const q=rows.find(r=>r.symbol===ticker.value);
+    price.readOnly=!!q;
+    if (q) price.value=valid(q.price)&&!q.error?q.price:'';
+    text('lcStamp',q?.asOf?`${q.symbol} 常规盘 ${q.day} 美东 ${etSeconds.format(q.asOf*1000)}${q.stale||offline?' · 报价已延迟':''}`:
+      q?'当前无报价':'按输入的假设股价试算。');
+    const fields=[equity,price,$('lcInitial'),$('lcKeep'),$('lcApr'),$('lcDays')];
+    const [account,unit,initial,keep,apr,days]=fields.map(i=>i.valueAsNumber);
+    if (!fields.every(i=>i.validity.valid&&valid(i.valueAsNumber))||initial<keep) {
+      text('lcResult',initial<keep?'初始保证金比例不能低于维持比例。':'请填写有效净值和股价，检查保证金和期限。');
+      text('lcStress','');
+      return;
+    }
+    const part=Number($('lcBase').value)*Number($('lcRatio').value);
+    const wanted=Math.floor(account*part/unit), cap=Math.floor(account*100/initial/unit);
+    const shares=Math.min(wanted,cap), value=shares*unit, loan=Math.max(0,value-account);
+    const interest=loan*apr/100*days/365, buffer=account-value*keep/100;
+    const loss=value*.10+interest, left=account-loss-value*.90*keep/100;
+    text('lcResult',`目标 ${fmt(part*100)}% · ${wanted} 股${wanted>cap?'，超初始保证金上限，试算降至 '+shares+' 股':''}。市值 ${cash(value)}（${fmt(100*value/account)}%），借款 ${cash(loan)}，利息 ${cash(interest)}，初始维持余量 ${cash(buffer)}。`);
+    text('lcStress',`若标的跌 10%，含利息损失 ${cash(loss)}（净值的 ${fmt(100*loss/account)}%），维持余量 ${cash(left)}${left<0?'，保证金不足':''}。`);
+  }
+  $('lvCalc').oninput=calculate;
+  $('lvCalc').ontoggle=()=>{
+    if (!equity.value) equity.value=$('lvMoney').value;
+    calculate();
+  };
+  for (const name of ['boardrender','watchchange']) document.addEventListener(name,calculate);
+  calculate();
+})();

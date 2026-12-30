@@ -15,6 +15,7 @@
   <script defer src="exits.js"></script>
   <script defer src="hybrid.js"></script>
   <script defer src="leverage.js"></script>
+  <script defer src="strength.js"></script>
   <script defer src="rebound.js"></script>
   <script defer src="opening.js"></script>
   <script defer src="double.js"></script>
@@ -45,6 +46,7 @@
     <div class="usShortcuts">
       <button data-symbol="SOXL" hidden>SOXL <small>+3×</small></button>
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
+      <a href="#leaders">跨板块选股</a>
       <a href="#gearing">买多少</a>
       <a href="#double">翻倍单</a>
       <a href="#breakout">突破单</a>
@@ -62,6 +64,44 @@
       <a href="#research">研究记录</a>
       <a href="#top" id="toTop" title="回到顶部" aria-label="回到顶部">↑<span> 顶部</span></a>
     </div>
+    <section id="leaders" aria-labelledby="lsTitle">
+      <div class="title"><h2 id="lsTitle">跨板块选股 <small class="hint" id="lsTime"></small></h2><span id="lsCount" class="pill" role="status">正在读取</span></div>
+      <div class="lsLine"><label>美东快照 <select id="lsHistory"><option value="0">最新一轮</option></select></label><span class="hint" id="lsNext"></span></div>
+      <p id="lsWarning" role="status" hidden></p>
+      <p id="lsStatus">正在扫描各行业的急跌、回升和领涨股…</p>
+      <div id="lsPicks"></div>
+      <p class="hint" id="lsInfo"></p>
+      <p class="hint" id="lsSince" hidden></p>
+      <details id="lsReview" hidden><summary>本场候选复盘 · 从首次入选到本轮</summary>
+        <p class="hint">按首次入选时的报价比较，同一代码只列一次，先看跌得最多的。未计交易成本，缺少有效价格时留空。这是观察结果，不计作交易收益。</p>
+        <div class="tableWrap" tabindex="0" aria-label="首次入选后的走势">
+          <table class="odds"><thead><tr><th>代码</th><th>首次入选 · 美东</th><th>当时原因</th><th>当时股价</th><th>本轮股价</th><th>入选后涨跌</th></tr></thead><tbody id="lsOutcomes"></tbody></table>
+        </div>
+      </details>
+      <details id="lsBrowse"><summary>全部行业、个股排名和急跌名单</summary>
+        <div class="tableWrap" tabindex="0" aria-label="各行业的代表股">
+          <table class="odds"><thead><tr><th>行业</th><th>上涨 / 入榜</th><th>中位数</th><th>领涨</th><th>跌后回升</th><th>急跌观察</th></tr></thead><tbody id="lsGroups"></tbody></table>
+        </div>
+        <div id="lsSectors" class="lsLine"></div>
+        <div class="lsLine">
+          <label>查看 <select id="lsFilter"><option value="leaders">当日涨幅</option><option value="rebound">跌后回升</option><option value="intraday">盘中急跌翻红</option><option value="drop">急跌观察</option><option value="second">回升延续</option><option value="week">5 日强度</option><option value="edge">领先行业</option><option value="review">分钟跟踪</option><option value="watch">自选</option><option value="lag">延迟行情</option></select></label>
+          <label>代码 <input id="lsSearch" type="search" maxlength="8" autocomplete="off" placeholder="例如 MRNA"></label>
+          <span class="hint" id="lsTotal"></span>
+        </div>
+        <div class="tableWrap" tabindex="0" aria-label="行业内排名，可左右滚动">
+          <table class="odds"><thead><tr><th>股票 / 行业</th><th>报价 · 美东</th><th>当日</th><th>日低较昨收</th><th>上一场</th><th>5 日</th><th>领先行业</th><th>领先 QQQ</th><th>观察进度</th></tr></thead><tbody id="lsRows"></tbody></table>
+        </div>
+        <button type="button" id="lsMore" hidden>再显示 30 只</button>
+        <p class="hint" id="lsMissing"></p>
+      </details>
+      <details><summary>候选怎么选，为什么要单独看急跌</summary>
+        <p>美东 09:35 开盘扫描，从 10:30 起每小时更新，收市前 10 分钟再扫，收市后 15 分钟复盘。提前收市跟着调整。夜间这里保留常规盘收盘快照，夜盘报价在自选页。</p>
+        <p>跨行业美股名单加当日活跃、涨幅、跌幅榜和自选。榜单覆盖有合格常规盘报价的股票，ETF 只在自选里查看。报价在采样时滞后超过 120 秒的另列。行业相对强度用股票涨幅减同行业中位数，少于 5 只不比较。</p>
+        <p>盘中急跌翻红指今天最低价曾比昨收低至少 2%，本轮重新高于昨收。即使上一场没有下跌，也能独立进入候选。</p>
+        <p>个股当日跌幅达 2% 或连续三天下跌就列入观察。候选从自选股或 63 日平均日成交额至少 5,000 万美元的股票中挑，优先看前一场急跌后翻红的两只、前两场急跌后连续回升的一只，再看领涨和跌幅靠前的股票。跌幅达 2% 的股票中，给日均成交额至少 10 亿美元的单留一席。每组按当日表现选，同一行业通常最多两只。下跌中的股票也会显示，供下一场核对。</p>
+        <p>每 5 分钟复核最多 24 只，包括本轮、上次收盘候选和部分昨跌股。涨跌按最近一根完整常规盘 K 线的开收价算，量比为最近一根 5 分钟的量除以前六根均量。VWAP 用典型价和成交量估算。回升失守 VWAP 时转弱，再破观察低点时原反弹假设失效。收复、撤单、成交均为规则回看，含首次发现前的走势，不是实盘成交。<a href="#bounce">ETF 急跌反弹</a>单独执行原规则，个股不套用它的胜率。</p>
+      </details>
+    </section>
     <section id="focus" hidden>
       <div class="title"><h2><span id="focusTitle">今晚只看这 3 只</span> <small class="hint" id="focusDay"></small></h2><span class="pill" id="focusState" role="status"></span></div>
       <p id="focusLead"></p>
@@ -127,6 +167,23 @@
         <tbody id="lvRows"></tbody>
       </table></div>
       <p id="lvNote" class="hint"></p>
+      <details id="lvCalc"><summary>杠杆和股数试算 · 1 / 1.25 / 1.5 / 2 倍</summary>
+        <p>只比较一笔多头持仓。假设账户空仓，所有净值都能使用。输入不会改变首页仓位或券商账户。</p>
+        <div class="lsLine">
+          <label>净值 $ <input id="lcEquity" type="number" step="any" min="1" max="1000000000" placeholder="美元" inputmode="decimal"></label>
+          <label>价格来源 <select id="lcTicker"><option value="">手动输入</option></select></label>
+          <label>股价 $ <input id="lcPrice" type="number" step="any" min="0.01" max="10000000" inputmode="decimal"></label>
+          <label>基准仓位 <select id="lcBase"><option value="0.25">原仓 25%</option><option value="0.5">原仓 50%</option><option value="1">整笔用足 100%</option></select></label>
+          <label>倍数 <select id="lcRatio"><option>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
+          <label>初始保证金 % <input id="lcInitial" type="number" min="1" max="100" step="any" value="75"></label>
+          <label>维持保证金 % <input id="lcKeep" type="number" min="1" max="100" step="any" value="75"></label>
+          <label>年息 % <input id="lcApr" type="number" min="0" max="100" step="any" value="8"></label>
+          <label>持有天数 <input id="lcDays" type="number" min="1" max="3650" step="1" value="1"></label>
+        </div>
+        <p id="lcResult" role="status"></p><p id="lcStress"></p>
+        <p class="hint" id="lcStamp"></p>
+        <p class="hint">保证金和年息是压力测试假设，实际要求以 IBKR 下单预览为准。按 365 天单利估算，不含佣金、滑点和换汇。现金账户不使用借款。倍数只表示账户持仓，基金本身的每日杠杆另外计算。</p>
+      </details>
       <details><summary>现金账户有什么不一样</summary>
         <p><b>钱要等一天</b>　美股卖出后<a href="https://www.finra.org/investors/insights/understanding-settlement-cycles" target="_blank" rel="noopener noreferrer">下一个交易日交收</a>，现金账户一般到那时才能再用。<a href="https://www.interactivebrokers.com/en/accounts/configuring-your-account.php" target="_blank" rel="noopener noreferrer">IBKR 的账户说明</a>里，澳洲的 Trading 型是例外，买卖的钱当场能用。要等的账户，昨晚两张突破单都成交的话，今晚可能没有钱。按「平时 25%，弱市 50%」，历史上大约 4% 的单子没钱买，晚一天拿到钱让平均每季度少赚 0.1 个百分点。闲钱留现金就好，先买 SGOV 或 QQQ 的话，要提前一个交易日卖掉才有钱下单。</p>
         <p><b>不能借钱，做空看类型</b>　下单前以 IBKR 显示的可用资金为准。IBKR 澳洲的现金账户分几种，按它的<a href="https://www.interactivebrokers.com/support/faq/content/short-sell-cash-account-ibkr-73512092" target="_blank" rel="noopener noreferrer">说明</a>只有 Trading 型可以做空，在账户设置的 Account Type 里看自己是哪一种。能做空也不等于该做空：弱势股反弹失败后做空，1,154 次只有 42% 赚，平均 −0.7%。看跌买 SQQQ 或 SOXS 就行。</p>

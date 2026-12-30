@@ -155,6 +155,26 @@ def odds(last="9999"):
                     loss=round(mean(x for x in v if x <= 0), 4), worst=round(min(v), 4)) for k, v in found.items()}
 
 
+def compare_rules(last="2026-12-25"):
+    """Compare like periods and equal position sizes. Single-order stats do not include account constraints."""
+    first = "2018-01-01"
+    data = load(last=last)
+    data.pop("bills")
+    dips = [r for plain, fund in data["dips"].values()
+            for _, _, r in bounce_study.trades(plain, fund, first=first, last=last)]
+    breaks = [r for d, group in data["found"].items() if first<=d<last for r in group]
+    results = {}
+    for name, orders, part, entry in (("bounce", dips, .25, 0), ("breakout", breaks, 0, .25),
+                                      ("both", [], .25, .25)):
+        size = Size(part, entry, part, entry, 1.)
+        curve, _ = cash_account(**data, size=size, first="2017-12-29", last=last)
+        row = describe(curve, {})
+        if orders:
+            row.update(n=len(orders), wins=sum(r>0 for r in orders), net=round(mean(orders),6), low=round(min(orders),6))
+        results[name] = dict(row, last=curve[-1][0])
+    return results
+
+
 def report(last="9999"):
     data = load(last=last)
     rows = {}
@@ -167,6 +187,7 @@ def report(last="9999"):
 
 
 if __name__ == "__main__":
+    print("Same cash and dates, 25% per order", json.dumps(compare_rules()))
     result = report()
     for name, row in result["rows"].items():
         print(f"{name:7}", json.dumps(row))
