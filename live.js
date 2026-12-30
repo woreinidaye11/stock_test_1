@@ -29,10 +29,13 @@ const localFull = new Intl.DateTimeFormat('zh-CN', {
 });
 let board, selected = '', mode = 'day', timer, controller, offline = false;
 let streaming = false, queued = false, pushTimer;
+let span = 0;               // sessions in the daily chart, chosen by the owner
 try {
   selected = localStorage.getItem('watch-symbol') || '';
   const saved = localStorage.getItem('watch-period');
   if (['day','1','5','15'].includes(saved)) mode = saved;
+  const wide = localStorage.getItem('watch-span');
+  if (['63','126','252'].includes(wide)) span = Number(wide);
 } catch {}
 function remember(key, value) {
   try { localStorage.setItem(key, value); } catch {}
@@ -109,6 +112,9 @@ function renderSamples(svg, w, h, d, q) {
   svg.onpointerleave = () => read(null);
 }
 
+// A year, or three months where a year of candles would not fit.
+const daySpan = () => span || ($('plot').clientWidth<500 ? 63 : 252);
+
 function renderChart() {
   const d = board?.detail;
   if (!d || $('detail').hidden) return;
@@ -118,7 +124,7 @@ function renderChart() {
   const current = activeData(d);
   if (!daily && current.points) return renderSamples(svg, w, h, d, current);
   const reading = current.entries?.[mode];
-  const bars = daily ? d.daily.slice(w < 500 ? -48 : -90) : groupMinutes(current.minutes, Number(mode));
+  const bars = daily ? d.daily.slice(-daySpan()) : groupMinutes(current.minutes, Number(mode));
   const n = bars.length, edge = w-61, gap = edge/Math.max(n, 6);
   const x = i => (i+.5)*gap;
   const from = 12, bottom = h-79, baseline = h-24;
@@ -138,7 +144,7 @@ function renderChart() {
   const volMax = Math.max(1,...bars.map(b => b[5]));
   const candle = Math.max(1, Math.min(18, gap*.65));
   const last = bars.at(-1), level = y(last[4]);
-  const tag = b => daily ? b[0].slice(5).replace('-','/') : et.format(b[0]*1000);
+  const tag = b => daily ? (n>130 ? b[0].slice(0,7) : b[0].slice(5)).replace('-','/') : et.format(b[0]*1000);
   const axis = (a,b,c,d) => `<path d="M${a} ${b}L${c} ${d}" stroke="var(--line)"/>`;
   let body = '';
   for (let tick = 0; tick <= 4; tick++) {
@@ -394,6 +400,8 @@ function renderDetail() {
   text('caution',notes.join(' '));
   renderSessions(d);
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed',b.dataset.mode === mode));
+  $('spans').hidden = mode!=='day';
+  document.querySelectorAll('[data-span]').forEach(b => b.setAttribute('aria-pressed',Number(b.dataset.span) === daySpan()));
   analysis(d, open || q.stale || !!q.error || d.asOf<board.clock.close);
   renderTurns();
   renderChart();
@@ -1140,6 +1148,12 @@ document.querySelector('.tabs').onclick = e => {
   mode = e.target.dataset.mode;
   if (mode==='day') phaseChoice = 'regular';
   remember('watch-period',mode);
+  renderDetail();
+};
+$('spans').onclick = e => {
+  if (!e.target.dataset.span) return;
+  span = Number(e.target.dataset.span);
+  remember('watch-span',span);
   renderDetail();
 };
 $('refresh').onclick = async () => {

@@ -98,6 +98,9 @@ class RateLimited(FeedError):
     pass
 
 
+YEAR = 252      # sessions in the daily chart
+
+
 class UnknownSymbol(FeedError):
     pass
 
@@ -250,7 +253,7 @@ def analyze(symbol, minute, history):
     return dict(symbol=symbol, day=day, asOf=int(stamp), price=round(price, 4), prev=yesterday,
                 name=str(m.get("shortName") or m.get("longName") or symbol)[:70],
                 change=round(100*(price/yesterday-1), 3) if positive(yesterday) else None,
-                check=test, signal=match["k"] if match else None, daily=chart[-100:], regularRange=[high, low],
+                check=test, signal=match["k"] if match else None, daily=chart[-YEAR:], regularRange=[high, low],
                 side=levels.get("side"), levels=levels,
                 leveraged=leveraged(m), ma200=round(sum(study[1][-200:])/200, 4) if len(daily) >= 200 else None,
                 fetched=int(time.time()), **minute_info)

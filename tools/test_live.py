@@ -150,6 +150,17 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(result["change"],20)
         self.assertIsNone(result["check"])
 
+    def test_the_daily_chart_covers_a_year(self):
+        stamp = at("2026-12-24","16:01")
+        q = dict(open=[10],high=[11],low=[9],close=[11],volume=[100])
+        doc = {"timestamp":[stamp],"indicators":{"quote":[q]},
+               "meta":{"regularMarketTime":stamp, "regularMarketPrice":12, "previousClose":10}}
+        hist = [(stamp-86400*n,10,10,9,10,200) for n in range(300,-1,-1)]
+        for days, shown in ((hist,market.YEAR), (hist[-40:],40)):
+            daily = market.analyze("TEST",doc,days)["daily"]
+            self.assertEqual((len(daily),daily[-1][0]),(shown,"2026-12-24"))
+            self.assertEqual([b[8] is None for b in daily[:50]], [False]*50 if shown>50 else [True]*40)
+
 
 class ServiceTests(unittest.TestCase):
     def setUp(self):
