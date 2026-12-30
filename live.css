@@ -443,7 +443,32 @@ td button {color: var(--blue); padding: 3px 10px}
 .focusRow small {display: block; color: var(--soft); font-size: 11px}
 .focusRow p {margin: 0; max-width: 78ch}
 .focusRow .pill {justify-self: start; white-space: nowrap}
-#dailyReview {font-variant-numeric: tabular-nums; scroll-margin-top: 14px; margin-bottom: 18px; padding: 16px 20px}
+#exits,#dailyReview {font-variant-numeric: tabular-nums; scroll-margin-top: 14px; margin-bottom: 18px; padding: 16px 20px}
+#exits .exitHead,#exits .exitActions {display:flex; gap:8px 12px; align-items:center; flex-wrap:wrap; margin:10px 0}
+#exits .exitHead {justify-content:space-between}
+.exitFields,.exitNumbers {display:grid; gap:8px 12px; grid-template-columns:repeat(4,minmax(0,1fr))}
+.exitFields label,.exitNumbers small {color:var(--soft);font-size:12px}
+.exitFields input,.exitFields select {display:block; width:100%; margin-top:4px; padding:7px 9px; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:7px; font:inherit; font-size:14px; height:38px}
+.exitFields :disabled {opacity:.6}
+.exitNumbers {border-radius:9px; padding:10px 12px; background:var(--bg); margin:10px 0 6px}
+.exitNumbers b {display:block; font-size:17px; overflow-wrap:anywhere}
+#exits article {border-top:1px solid var(--line); padding:4px 0 12px}
+#exits article:last-child {border-bottom:1px solid var(--line)}
+#exits p,#exits details {font-size:13px; margin-top:6px}
+#exits .exitNote,#exitMessage {color:var(--warn)}
+#exitMessage:empty {display:none}
+#exitTrack:enabled {background:var(--blue);color:var(--card);border-color:var(--blue)}
+#exitTrack:disabled {cursor:default}
+#exitHelp {color:var(--soft);border-top:1px solid var(--line);padding-top:10px}
+#exitHelp summary {color:var(--blue)}
+#exits .exitLog {padding:6px 10px;background:var(--accent);border-radius:6px;color:var(--blue)}
+.auditExit {border-left:3px solid var(--blue);padding:4px 8px;color:var(--ink);background:var(--accent)}
+@media (max-width:760px) {
+  #exits {padding:14px}
+  .exitFields,.exitNumbers {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .exitFields input,.exitFields select {font-size:16px; height:42px}
+  #exits button {min-height:40px}
+}
 #auditDay {font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; background: var(--card)}
 #dailyReview small {color: var(--soft)}
 #auditSummary, .auditValues {display: grid; gap: 8px}

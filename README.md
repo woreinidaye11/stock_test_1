@@ -6,6 +6,8 @@ Follow a U.S. stock watchlist, compare bullish and bearish setups across some 30
 
 ## Run the local dashboard
 
+The [exit tracker](http://127.0.0.1:8765/#exits) estimates risk, protective stops and profit targets for six trade types. Enter a price and share count to track a manual scenario across the PC and phone. Closed regular-session bars drive this separate study. The original rules remain active. See [v46 mechanics and paired results in Chinese](docs/exits.md) for evidence of the trade-off between earlier exits and average returns.
+
 The [daily review](http://127.0.0.1:8765/#dailyReview) archives named setups on this computer, including losing, unfilled and backfilled signals. Checkpoints use closed candles. The board shows after-close outcomes separately from the model's exits and flags risk before suggesting new entries. See [scope, limitations and retrospective comparisons in Chinese](docs/daily-review.md). No brokerage orders are sent.
 
 From the repository root, run the following command with Python 3.10 or newer. The dashboard uses only the standard library.

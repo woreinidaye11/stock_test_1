@@ -54,6 +54,17 @@
     if (r.window) line('信号 '+time(r.decision)+' · 回踩窗口 '+time(r.window)+'–'+time(r.until)+' · 止损 '+fmt(r.stop)+' · 目标 '+fmt(r.target));
     if (r.at && r.sold) line('模型退出  '+time(r.at)+'  /  '+fmt(r.sold)+' · '+status);
     if (r.sale && r.hit) line('次日开盘  '+r.sale+' · '+(valid(r.sold)?'模型退出 '+fmt(r.sold):'等待开盘成交参考价'));
+    const ex=p.exitStudy, cmp=r.exitComparison||{};
+    if (ex?.error) line('v46 暂不比较 · '+ex.error,'auditWarn');
+    else if (ex) {
+      const actions=ex.events.map(e=>time(e.at)+' '+e.reason+' '+fmt(e.price)+(e.part<1?'（一半）':''));
+      if (ex.left) actions.push(ex.fail?'已失效，待下一场开盘':r.sale?'余量按原次日开盘价':'余量待跟踪');
+      line('v46 '+ex.label+' · 初始保护 '+fmt(ex.initial)+'（'+ex.reason+'） · '+actions.join(' · '),'auditExit');
+      if (valid(cmp.gross) || valid(cmp.baseGross)) line('相同入场 · 未扣费用　原退出 '+percent(cmp.baseGross)+
+        '　v46 '+percent(cmp.gross)+(valid(cmp.gross)&&valid(cmp.baseGross)?
+          '　差 '+signed(100*(cmp.gross-cmp.baseGross))+' 个百分点':'　尚未全部结算'));
+      if (r.source==='breakout'||r.source==='hot') line('只对照入场日，触价所在的 5 分钟线跳过，未计算之后几天的移动止损。');
+    }
     if (r.decision && p.before) line(checkpoint('信号收线',p.before));
     if (p.first) line(checkpoint('首次复查',p.first));
     if (r.late && valid(p.nextPrice)) line('补录后 '+time(p.nextMinute)+' 开盘 '+fmt(p.nextPrice)+'，至收盘 '+percent(p.afterNotice)+'。');

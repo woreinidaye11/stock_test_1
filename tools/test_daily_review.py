@@ -228,6 +228,8 @@ class Archive(unittest.TestCase):
             self.assertEqual(len(after["rows"]),1)
             self.assertEqual(after["rows"][0]["net"],-.022)
             self.assertEqual(after["rows"][0]["path"],before["rows"][0]["path"])
+            self.assertEqual(before["rows"][0]["exitComparison"],{})
+            self.assertEqual(after["rows"][0]["exitComparison"],dict(baseGross=-.02,gross=-.02))
             self.assertEqual(feed.call_count,1)
             s.breakout.items = {}
             book.step(s,parallel.session(AFTER)[0]+600)

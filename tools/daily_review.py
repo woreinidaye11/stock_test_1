@@ -6,6 +6,7 @@ from pathlib import Path
 import time
 
 import breakout
+import exit_rules
 import market
 import multiframe as mt
 import parallel
@@ -350,6 +351,7 @@ class Book:
         self.blocked = 0
         self.latest = dict(updated=0,sessions=[],warning="正在核对本机记录")
         self.live = {}
+        self.exit_rows = []
         self.rebounds = {}
         self.bad = set()
         for path in sorted(self.path.glob("????-??-??.json"))[-32:]:
@@ -421,7 +423,8 @@ class Book:
             for row in self.sessions.get(day,{}).get("rows",{}).values():
                 path = row.get("path") or {}
                 if (not row.get("daily") or day<=settled and
-                        (not path.get("close") or not path.get("coverage") or path.get("gaps"))):
+                        (not path.get("close") or not path.get("coverage") or path.get("gaps")
+                         or (exit_rules.study_mode(row) and "exitStudy" not in path))):
                     pending.setdefault(row["symbol"],[]).append(row)
         for name, rows in pending.items():
             if now<self.blocked:
@@ -444,6 +447,8 @@ class Book:
                     if day not in tapes:
                         tapes[day] = tape(name,day,history,now)
                     path = replay(r,tapes[day])
+                    if exit_rules.study_mode(r):
+                        path["exitStudy"] = exit_rules.replay(r,history,tapes[day])
                     old = r.get("path") or {}
                     if (not old or path.get("close") and path["coverage"]>=old["coverage"] and path["gaps"]<=old["gaps"]):
                         r["path"] = path
@@ -466,6 +471,9 @@ class Book:
             rows = list(session.pop("rows").values())
             for r in rows:
                 r["warnings"] = current_warnings(r)
+                study = r.get("path",{}).get("exitStudy")
+                if study:
+                    r["exitComparison"] = exit_rules.comparison(r,study)
             rows.sort(key=lambda x:(x.get("late",False),x.get("decision") or x.get("hit") or 0,x["symbol"]))
             missing = sum(not r.get("daily") or not (r.get("path") or {}).get("close")
                           or not (r.get("path") or {}).get("coverage") or bool((r.get("path") or {}).get("gaps")) for r in rows)
@@ -474,6 +482,8 @@ class Book:
         for row in self.sessions.get(live_day,{}).get("rows",{}).values():
             live[identity(row)] = dict(why=current_warnings(row),daily=row.get("daily"),day=live_day)
         self.live = live
+        self.exit_rows = [dict(r) for r in self.sessions.get(live_day,{}).get("rows",{}).values()
+                          if exit_rules.study_mode(r) and not r.get("late")]
         self.latest = dict(updated=now,sessions=reports,warning=warning,settled=settled)
 
     def step(self,server,now):

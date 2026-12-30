@@ -11,6 +11,7 @@
   <script defer src="parallel.js"></script>
   <script defer src="mu-review.js"></script>
   <script defer src="daily-review.js"></script>
+  <script defer src="exits.js"></script>
   <script defer src="rebound.js"></script>
   <script defer src="opening.js"></script>
   <script defer src="double.js"></script>
@@ -43,6 +44,7 @@
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
       <a href="#double">翻倍单</a>
       <a href="#breakout">突破单</a>
+      <a href="#exits">止损止盈</a>
       <a href="#dailyReview">每日复盘</a>
       <a href="#parallel">多周期 · v42</a>
       <a href="#muReview">MU 复盘</a>
@@ -106,6 +108,55 @@
       <div id="newsItems"></div>
       <p class="hint">美东时间 · 每 3 分钟查询 Google 新闻和 CNBC，按标题关键词分组。每组列出近 48 小时最新一篇。报道可能延迟或更新，首次记录从本机抓到标题时算起。只作背景参考，新闻不触发交易或提醒。</p>
     </details>
+    <section id="exits" aria-labelledby="exitTitle">
+      <div class="title">
+        <h2 id="exitTitle">止损与止盈 <small class="hint">v46 · 并行研究</small></h2>
+        <span class="pill" id="exitState" role="status">读取常规盘</span>
+      </div>
+      <div id="exitPlans"></div>
+      <div id="exitSignals"></div>
+      <div class="exitHead">
+        <b>核算一笔交易</b>
+        <span class="hint" id="exitQuote"></span>
+      </div>
+      <p class="hint" id="exitExtended" hidden></p>
+      <form id="exitForm">
+        <div class="exitFields">
+          <label>标的<select id="exitSymbol" required></select></label>
+          <label>交易类型<select id="exitMode">
+            <option value="bounce">急跌反弹</option><option value="breakout">突破</option>
+            <option value="trend">主升趋势</option><option value="pullback">普通回踩</option>
+            <option value="intraday">日内反弹</option><option value="short">做空</option>
+          </select></label>
+          <label>成交价<input id="exitEntry" type="number" min="0.0001" step="any" inputmode="decimal" placeholder="留空试算"></label>
+          <label>股数<input id="exitQty" type="number" min="1" step="1" inputmode="numeric" placeholder="留空按预算"></label>
+          <label id="exitThreshold" hidden>突破位<input id="exitTrigger" type="number" min="0.0001" step="any" inputmode="decimal" placeholder="默认成交价"></label>
+          <label>保护位依据<select id="exitAnchor">
+            <option value="auto">按交易类型</option><option value="1">1 分钟</option><option value="5">5 分钟</option>
+            <option value="15">15 分钟</option><option value="day">当日高低</option>
+            <option value="prior">前日高低</option>
+          </select></label>
+          <label>指定止损价<input id="exitStop" type="number" min="0.0001" step="any" inputmode="decimal" placeholder="留空自动算"></label>
+          <label>账户（美元）<input id="exitEquity" type="number" min="1" max="1000000000" step="any" inputmode="decimal" value="7000" required></label>
+          <label>每笔风险（%）<input id="exitPct" type="number" min="0.0001" max="100" step="any" inputmode="decimal" value="0.3" required></label>
+        </div>
+        <div id="exitPreview" aria-live="polite"></div>
+        <div class="exitActions">
+          <button id="exitCalc" type="submit">重新核算</button>
+          <button id="exitTrack" type="button" disabled>开始跟踪</button>
+          <span class="hint" id="exitHint">手填成交价和股数后可跟踪</span>
+        </div>
+        <p id="exitMessage" role="status"></p>
+      </form>
+      <p class="hint">只跟踪美股常规盘。未连接券商，不会下单。计划亏损按止损价成交计算，跳空、滑点、费用和行情延迟都可能让实际亏损更大。</p>
+      <details id="exitHelp"><summary>六种退出规则与历史对照</summary>
+        <p>主升趋势和突破用前一场 EMA9 收紧止损，普通回踩用 EMA21。突破后若 5 分钟收盘同时低于突破位和当日 VWAP，标记失效，按下一根开盘回放。做空在高点上方设保护位，向下找支撑，最多看到 3R。1R 是入场价与初始止损的差价。</p>
+        <p>急跌反弹看前日高低、缺口和 EMA9 / 21，日内反弹看前高、VWAP 等，缺目标时补 1.5R 参考。只取盈利方向最近两档，两档各按一半估算，只有一档时按全部计算。日内手动跟踪到当日收盘。买入 SOXS 仍是做多这只基金。</p>
+        <p>账户与每笔风险为可改示例。股数上限同时受风险预算和账户金额限制。登记后从下一根完整 5 分钟线开始，初始保护位和目标固定，移动止损只收紧。试算不代表出现入场信号。夜盘估价不触发退出。</p>
+        <p id="exitEvidence">SOXL 突破的 165 笔完整分钟样本中，原规则平均每笔 +1.48%，提前退出 +1.02%，最差一笔从 −16.27% 变为 −3.84%。另有 105 笔因缺线、短交易日或无有效保护位排除。回测期为 2021 年 3 月至 2026 年 3 月，未替换原策略。</p>
+        <a href="#dailyReview">查看每日复盘中的新旧退出对照 ↓</a>
+      </details>
+    </section>
     <section id="dailyReview" aria-labelledby="auditTitle">
       <div class="title">
         <h2 id="auditTitle">每日复盘 <small class="hint">美股常规盘</small></h2>
