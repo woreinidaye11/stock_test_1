@@ -5,7 +5,7 @@ import re
 import tempfile
 import unittest
 from contextlib import redirect_stdout
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -51,6 +51,27 @@ class LineTests(unittest.TestCase):
         self.assertIn("抄底的SOXL继续拿；", self.plan("hold"))
         self.assertIn("昨晚的SOXL买到了就开盘卖；", self.plan(held=dict(hit=1, paid=38.)))
         self.assertNotIn("昨晚的SOXL", self.plan(held=dict(hit=1, paid=38., net=.01)))
+
+    def test_the_watched_fund_is_only_named_when_the_rule_acts(self):
+        def text(action, day=DAY, dips="wait"):
+            return tonight.plan(dict(board(dips), watched=dict(action=action, close=100., next=day)), OWNER, START-60)
+        self.assertIn("开盘买CIBR 50%约50股，网络安全急跌到位了；", text("buy"))
+        self.assertIn("CIBR买了的话开盘卖；", text("sell"))
+        self.assertIn("CIBR买了的话继续拿；", text("hold"))
+        for quiet in (text("wait"), text("buy", NEXT), text("buy", dips="buy"), self.plan()):
+            self.assertNotIn("CIBR", quiet)
+
+    def test_the_watched_fund_is_judged_by_full_sessions(self):
+        days = [str(date(2026, 11, 2)+timedelta(n)) for n in range(58)]
+        closes = [100+i*.5 for i in range(55)]+[110, 100, 130]          # two sharp falls, then the day that is still running
+        rows = [[d, c, c, c, c, 1] for d, c in zip(days, closes)]
+        read = lambda running, symbol="CIBR": tonight.watched(dict(clock=dict(open=running), detail=dict(symbol=symbol, daily=rows)))
+        self.assertEqual((read(True)["day"], read(True)["close"]), (days[-2], 100))
+        self.assertIn(read(True)["action"], ("buy", "hold"))
+        self.assertEqual(read(False)["action"], "sell")
+        self.assertEqual(read(True)["next"], "2026-12-29")
+        self.assertIsNone(read(True, "SOXL"))
+        self.assertIsNone(tonight.watched({}))
 
     def test_nothing_to_do_and_nothing_known(self):
         self.assertIn("SOXL昨天没跌，不挂突破单。抄底等", self.plan(step=None, state="none"))

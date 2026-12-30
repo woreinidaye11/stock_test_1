@@ -5,7 +5,8 @@ python tools/tonight.py --open     the exact trigger of the order, or nothing wh
                                    it waits for the opening and prints as soon as the price is there.
 
 The followed rules are the dip purchases of SOXL and TQQQ and the breakout of SOXL. LABU is left out: since 2024 it added
-almost nothing and made the deepest fall deeper. The account and the size stay on this computer in .kantu-local/push.json,
+almost nothing and made the deepest fall deeper. CIBR, cybersecurity, is watched as well and only named on the evenings when
+the dip rule buys, keeps or sells it: of the ways tested there only that rule held up (docs/bounce.md). The account and the size stay on this computer in .kantu-local/push.json,
 for example {"account": 10000, "size": "weak"}. Nothing is sent from here.
 """
 import argparse
@@ -13,16 +14,20 @@ import json
 import math
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
+import bounce
 import breakout
 import claude_alerts
+import today
 from quiet_hours import adelaide
 
 SETTINGS = Path(__file__).resolve().parents[1]/".kantu-local"/"push.json"
 # Parts of the account for a dip and for a breakout, the same while QQQ is under its 200-day average. As SIZES in live.js.
 SIZES = {"calm": (.25, .25, .25, .25), "weak": (.25, .25, .5, .5), "1": (.5, .25, .5, .25), "cash": (.5, .5, .5, .5)}
 FUND = "SOXL"
+WATCHED = "CIBR"
 MOST = 200          # characters a phone shows
 DOWN = "看板没有连上，今晚的价位算不出来。请在电脑上打开看图五步。"
 
@@ -53,6 +58,15 @@ def read(settings):
     return parts
 
 
+def watched(board):
+    """The dip rule for the watched fund after its last full session, from the bars of the watchlist. None without them."""
+    detail = board.get("detail") or {}
+    if detail.get("symbol") != WATCHED:
+        return None
+    rows = detail["daily"][:-1] if board["clock"]["open"] else detail["daily"]
+    return dict(bounce.state([r[0] for r in rows], [r[4] for r in rows]), next=str(today.after(date.fromisoformat(rows[-1][0]))))
+
+
 def plan(board, settings, now):
     b, dips = board.get("breakout"), (board.get("dips") or {}).get("rows", [])
     if not b:
@@ -76,6 +90,14 @@ def plan(board, settings, now):
             later.append(f"抄底的{r['fund']}继续拿")
         elif level(r):
             waiting.append(f"{r['fund']}约{level(r):.1f}({r['index']}收≤{r['buyAt']:.2f})")
+    w = board.get("watched")
+    if w and w["next"] == b["day"]:
+        if w["action"] == "buy" and not any(r["action"] == "buy" for r in dips):         # the 3x funds earn more on the same money
+            first.append(f"开盘买{WATCHED} {order(settings, dip, w['close'])}，网络安全急跌到位了")
+        elif w["action"] == "sell":
+            first.append(f"{WATCHED}买了的话开盘卖")
+        elif w["action"] == "hold":
+            later.append(f"{WATCHED}买了的话继续拿")
     if row and row.get("step"):
         risky = (board.get("guards") or {}).get(f"breakout|{FUND}|long|", {}).get("why")
         later.append(f"{FUND}涨到开盘价+{row['step']:.2f}才买，{order(settings, part, row['close']+row['step'])}，{when(b['next'])}开盘卖"+("(有风险提示)" if risky else ""))
@@ -122,6 +144,8 @@ def main():
     while True:
         try:
             board = claude_alerts.get_board(FUND)
+            if not args.open:
+                board["watched"] = watched(claude_alerts.get_board(WATCHED))
             ahead = board["breakout"]["start"]-time.time() if args.open and board.get("breakout") else 0
             if 0 < ahead < 8*3600 and not slept:
                 time.sleep(ahead+40)
