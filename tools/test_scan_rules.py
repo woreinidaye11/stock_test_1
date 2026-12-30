@@ -28,6 +28,18 @@ class ScanRulesTests(unittest.TestCase):
         self.assertEqual(rules.reading([*UP, waiting["buyAt"]-.01], MUCH, WIDE, True)["buyAt"], waiting["buyAt"])
         self.assertEqual(rules.reading([*UP, UP[-1]], MUCH, WIDE, True)["pick"], "near")
 
+    def test_a_large_stock_follows_the_rule_of_the_funds(self):
+        days = [str(i) for i in range(400)]
+        read = lambda closes: rules.large(days[:len(closes)], closes)
+        waiting = read(UP)
+        self.assertEqual((waiting["action"], waiting["day"]), ("wait", "209"))
+        self.assertEqual(waiting["buyAt"], bounce.threshold(UP))            # the same level as for the funds
+        bought = read([*UP, waiting["buyAt"]])
+        self.assertEqual((bought["action"], bought["held"], "buyAt" in bought), ("buy", 0, False))
+        self.assertEqual(read([*UP, waiting["buyAt"]+.02])["action"], "wait")
+        self.assertEqual(read([*UP, waiting["buyAt"], bought["sellAbove"]+1])["action"], "sell")
+        self.assertEqual(read([*UP, waiting["buyAt"], waiting["buyAt"]-1])["action"], "hold")
+
     def test_who_is_left_out(self):
         self.assertIsNone(rules.reading(UP, 40_000_000, WIDE)["pick"])      # traded too little
         self.assertIsNone(rules.reading(UP, MUCH, [.2, .2, .01, .01, .01])["pick"])      # one wild day and then pinned to an offer

@@ -106,6 +106,11 @@ def plan(board, settings, now):
             first.append("SQQQ开盘卖")
         elif s["action"] == "hold":
             later.append("SQQQ继续拿")
+    stocks = {k: [r["symbol"] for r in board.get("large") or [] if r["action"] == k and r.get("next") == b["day"]] for k in ("sell", "buy")}
+    if stocks["sell"]:
+        first.append(f"{'、'.join(stocks['sell'])}买过的开盘卖")
+    if stocks["buy"]:
+        first.append(f"个股开盘买{'、'.join(stocks['buy'][:3])}，每只25%")
     w = board.get("watched")
     if w and w["next"] == b["day"]:
         if w["action"] == "buy" and not any(r["action"] == "buy" for r in dips):         # the 3x funds earn more on the same money

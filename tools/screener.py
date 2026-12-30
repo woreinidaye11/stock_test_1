@@ -33,7 +33,7 @@ def summarize(symbol, bars, stamp, running=False):
                 change=round((price/bars[-2][4]-1)*100, 2),
                 signal=signal["k"] if signal else None, ema=round(s[3][-1], 3),
                 strong=p["strong"], trend=p["trend"], liquid=p["liquid"],
-                touch=p["touch"], rebound=p["rebound"], ago=p["ago"],
+                touch=p["touch"], rebound=p["rebound"], ago=p["ago"], turnover=round(p["turnover"]),
                 gain=round(max(p["g"]), 2), half=round(p["g"][2], 2), adr=round(p["adr"], 2), gap=round(p["gap"], 2),
                 **scan_rules.reading([b[4] for b in bars], p["turnover"], [b[2]/b[3]-1 for b in bars[-5:]], running), **setups.metrics(s, i))
 
@@ -63,7 +63,7 @@ class Screener:
                 self.bounce = self.latest["bounce"]
                 if ("themes" in self.latest and not self.latest["strategy"]["incomplete"]
                         and clock["phase"] == self.latest.get("phase") == "closed"
-                        and self.latest["day"] == clock["day"] and all("pick" in r for r in self.latest["rows"])):
+                        and self.latest["day"] == clock["day"] and all("pick" in r for r in self.latest["rows"]) and any("large" in r for r in self.latest["rows"])):
                     self.due = clock["boundary"] + 60
                 if self.fresh(clock) and "short" in self.bounce and all("price" in r for r in self.bounce["rows"]):     # an older version left them out
                     self.again = math.inf
@@ -236,6 +236,12 @@ class Screener:
         state = review.get("target") == day and review["candidates"].get(symbol, {}).get("state")
         return state if state in ("expired", "hit", "both") else None
 
+    def large(self):
+        """The most traded stocks with what their rule says, for the first card, the panel of a stock and the nightly line."""
+        with self.lock:
+            rows = (self.latest or {}).get("rows", [])
+        return [dict(r["large"], symbol=r["symbol"], price=r["price"]) for r in rows if r.get("large")]
+
     def strategy(self):
         with self.lock:
             return (self.latest or {}).get("strategy")
@@ -322,6 +328,11 @@ class Screener:
                 missed[name] = str(exc) if isinstance(exc, market.FeedError) else "数据异常"
         if len(rows) < .8 * len(stocks):
             raise market.FeedError(f"仅 {len(rows)} 只有效，未达到 80% 覆盖率")
+        for rank, row in enumerate(sorted((r for r in rows if r["symbol"] in listed-scan_rules.TWICE), key=lambda r: -r.get("turnover", 0))[:scan_rules.LARGE], 1):
+            newest, bars, _, stamp = self.history.get(row["symbol"]) or (day, {}, 0, 0)
+            days = [d for d in sorted(bars) if d < day or not clock["open"] and stamp >= clock["close"]]
+            if len(days) > 130:
+                row["large"] = dict(scan_rules.large(days, [bars[d][4] for d in days]), rank=rank, next=str(today.after(date.fromisoformat(days[-1]))))
         rows.sort(key=lambda r: ({"look": 0, "soon": 1, None: 2}[r["signal"]], -r["gain"]))
         end = int(time.time())
         if market.market_clock(end)["phase"] != clock["phase"]:

@@ -244,6 +244,7 @@ function signals() {
   const found = [], s = board?.dips?.short;
   for (const r of board?.breakout?.rows || []) if (r.step && r.fund!=='LABU')
     found.push(r.state==='hit' ? `${r.fund} 突破已触发` : `${r.fund} 突破 ${valid(r.level) ? fmt(r.level) : '开盘价加 '+fmt(r.step)}`);
+  for (const r of board?.large || []) if (r.action==='buy') found.push(`${r.symbol} 急跌，按规则要买`);
   for (const r of board?.dips?.rows || []) if (r.action==='buy') found.push(`${r.fund} 急跌，下一个开盘买`);
     else if (r.action==='wait' && valid(r.buyAt)) found.push(`${r.fund} 抄底，等 ${r.index} 收在 ${fmt(r.buyAt)} 或更低`);
   if (s?.action==='buy') found.push('SQQQ 做空，下一个开盘买');
@@ -255,13 +256,17 @@ function verdict(d) {
   const s = d.scan, p = d.check, idle = board?.dips?.idle, weak = idle && !idle.hold;
   if (!s || !p) return null;
   const up = s.fifty>0 && s.long>0 && p.g[2]>=30, down = s.fifty<0 && s.long<0 && p.g[2]<=-30, hot = up && p.ago===0 && p.g[0]>=25;
-  const long = s.pick==='dip' ? ['跌到价了。',weak ? '但 QQQ 在 200 日均线下方，先看，钱留给 SOXL 和 TQQQ。' : '收盘确认后，下一个开盘买，每只最多一成，跌 20% 就卖。66% 赚钱，平均 +1.06%。'] :
+  const l = board?.large?.find(r=>r.symbol===d.symbol);         // one of the twenty most traded: the rule of the dip counts for it
+  const own = l && {buy:['按规则要买。',`昨天收盘跌够了，开盘买，每只 25%。收盘高过 ${fmt(l.sellAbove)}，再下一个开盘卖。大公司急跌 1,416 次，65% 赚钱，平均 +1.0%。`],
+    hold:['买过的继续拿。',`第 ${l.held} 天。收盘高过 ${fmt(l.sellAbove)}，再下一个开盘卖。`], sell:['买过的开盘卖。','急跌已经弹回来了。'],
+    wait:d.price<=l.buyAt ? ['盘中到价了。',`收盘还在 ${fmt(l.buyAt)} 或更低，下一个开盘就买，用 25%。`] : ['等便宜再买。',`收盘跌到 ${fmt(l.buyAt)} 或更低，下一个开盘买，还差 ${(100*(1-l.buyAt/d.price)).toFixed(1)}%。这样的大公司急跌 1,416 次，65% 赚钱，平均 +1.0%。`]}[l.action];
+  const long = own || (s.pick==='dip' ? ['跌到价了。',weak ? '但 QQQ 在 200 日均线下方，先看，钱留给 SOXL 和 TQQQ。' : '收盘确认后，下一个开盘买，每只最多一成，跌 20% 就卖。66% 赚钱，平均 +1.06%。'] :
     s.pick==='near' ? ['不追，等便宜。',`收盘跌到 ${fmt(s.buyAt)} 或更低，才是急跌买点，还差 ${Math.abs(s.fall).toFixed(1)}%。`] :
-    up ? ['没有买点。','强势，但平时波动太小，或跌到买点时已经破了均线。'] : ['不买。','不是强势股，这里测不出优势。'];
+    up ? ['没有买点。','强势，但平时波动太小，或跌到买点时已经破了均线。'] : ['不买。','不是强势股，这里测不出优势。']);
   const short = s.pick==='pop' ? ['只看。','弱势股反抽后做空，66% 赚钱，但按天平均只有 +0.18%，最差一笔亏 87%。'] :
     hot ? ['不做。','一个月涨 25% 以上又在新高的，做空 5 天 2,244 次，赚亏各半，平均 −0.54%，最差一笔亏 115%。'] :
     ['不做。',`${up?'强势股':down?'弱势股':'这类股票'}做空 5 天，平均 ${up?'−0.56%':down?'−0.57%':'−0.50%'}。`];
-  return {long, short, pill:s.pick==='dip' ? '跌到价' : s.pick==='pop' ? '只看' : hot ? '不追也不空' : s.pick==='near' ? '等便宜' : '不动'};
+  return {long, short, pill:l ? {buy:'要买',hold:'拿着',sell:'要卖',wait:d.price<=l.buyAt ? '盘中到价' : '等便宜'}[l.action] : s.pick==='dip' ? '跌到价' : s.pick==='pop' ? '只看' : hot ? '不追也不空' : s.pick==='near' ? '等便宜' : '不动'};
 }
 function analysis(d, provisional) {
   const p = d.check, b = d.daily.at(-1);

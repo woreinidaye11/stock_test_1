@@ -71,6 +71,13 @@ class LineTests(unittest.TestCase):
             self.assertIn(said, tonight.plan(both, OWNER, START-60))
         self.assertNotIn("SQQQ", tonight.plan(both, OWNER, START-60))
 
+    def test_single_stocks_are_named_when_their_rule_acts(self):
+        stocks = [dict(symbol=s, action=a, next=d) for s, a, d in (("AAA", "buy", DAY), ("BBB", "wait", DAY), ("CCC", "sell", DAY), ("DDD", "buy", NEXT))]
+        text = tonight.plan(dict(board(), large=stocks), OWNER, START-60)
+        self.assertIn("CCC买过的开盘卖；个股开盘买AAA，每只25%；", text)
+        self.assertNotIn("DDD", text)
+        self.assertNotIn("个股", tonight.plan(dict(board(), large=stocks[1:2]), OWNER, START-60))
+
     def test_the_watched_fund_is_only_named_when_the_rule_acts(self):
         def text(action, day=DAY, dips="wait"):
             return tonight.plan(dict(board(dips), watched=dict(action=action, close=100., next=day)), OWNER, START-60)

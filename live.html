@@ -925,7 +925,8 @@
       </div>
       <div class="options">
         <div class="tabs" id="filters" role="group" aria-label="筛选结果">
-          <button data-filter="dip" aria-pressed="true">强势急跌</button>
+          <button data-filter="large" aria-pressed="true">大公司急跌</button>
+          <button data-filter="dip" aria-pressed="false">强势急跌</button>
           <button data-filter="near" aria-pressed="false">快到价</button>
           <button data-filter="pop" aria-pressed="false">弱势反抽</button>
           <button data-filter="luk" aria-pressed="false">回踩</button>
@@ -954,12 +955,15 @@
       <p id="noMatch" hidden></p>
       <div class="pages" hidden id="pages"><button id="before">上一页</button><span id="page"></span><button id="after">下一页</button></div>
       <details><summary>筛选条件和十年成绩</summary>
+        <p><b>大公司急跌</b>　名单里成交额最大的 20 只，规则和 ETF 的<a href="#bounce">急跌反弹</a>一样：收盘后两日 RSI 低于 5，且不高于 5 日均线，下一个开盘买。收盘站上 5 日均线后的开盘卖，最多拿 10 个交易日。弱市也做。</p>
         <p><b>强势急跌</b>　半年涨 30% 以上，收在 50 日和 200 日均线上方，近 5 天的振幅中位数至少 3%，两日 RSI 低于 10 且不高于 5 日均线。收盘确认后，下一个开盘买，收盘站上 5 日均线后的开盘卖，最多拿 10 个交易日。跌 20% 就卖，胜率不变，最差一笔从 −55% 缩到 −35%。</p>
         <p><b>快到价</b>　同样强势，还差 10% 以内。「收盘 ≤ 才算」是下一次收盘要跌到的价，盘中碰到不算。跌到那里会破均线的不列。</p>
         <p><b>弱势反抽</b>　半年跌 30% 以上，收在两条均线下方，两日 RSI 高于 90。只看。</p>
         <p><b>回踩</b>　原来的规则：创新高后 3 到 10 天碰到 21 日均线。本轮计划仍在用。</p>
         <div class="tableWrap" tabindex="0" aria-label="各种筛选的历史成绩">
           <table class="odds"><thead><tr><th>2016 年 12 月以来</th><th>次数</th><th>赚钱</th><th>平均</th><th>按天平均</th><th>最差</th></tr></thead><tbody>
+            <tr><th>大公司急跌，当时成交最大的 20 只</th><td>1,416</td><td>65%</td><td>+1.02%</td><td>+0.74%</td><td>−37%</td></tr>
+            <tr><th>　其中 QQQ 在 200 日线下方</th><td>342</td><td>66%</td><td>+1.80%</td><td>+1.23%</td><td>−37%</td></tr>
             <tr><th>强势急跌，QQQ 在 200 日线上方</th><td>1,253</td><td>66%</td><td>+1.06%</td><td>+0.94%</td><td>−55%</td></tr>
             <tr><th>强势急跌，QQQ 在 200 日线下方</th><td>80</td><td>61%</td><td>+0.41%</td><td>+0.97%</td><td>−35%</td></tr>
             <tr><th>弱势反抽，做空</th><td>1,104</td><td>66%</td><td>+1.09%</td><td>+0.18%</td><td>−87%</td></tr>

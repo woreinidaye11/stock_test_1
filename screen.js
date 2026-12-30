@@ -2,18 +2,26 @@
 
 (() => {
   const size = 15;
-  const tabs = {dip:'强势急跌', near:'快到价', pop:'弱势反抽', luk:'回踩', all:'全部'};
+  const tabs = {large:'大公司急跌', dip:'强势急跌', near:'快到价', pop:'弱势反抽', luk:'回踩', all:'全部'};
   let data, filter = '', theme = '', page = 0, timer, pending;
   function matches(row, key) {
     if (key==='luk') return !!row.signal || !!data?.latest?.strategy?.plan.candidates[row.symbol];
+    if (key==='large') return !!row.large;
     return key==='all' || row.pick===key && (key!=='near' || row.fall>=-10);
   }
   // The deepest fall first, then the one that is nearest to its price.
-  const order = {dip:(a,b)=>a.rsi-b.rsi, near:(a,b)=>b.fall-a.fall, pop:(a,b)=>b.rsi-a.rsi};
+  const turn = {buy:0, sell:1, hold:2, wait:3}, gap = r => valid(r.large.buyAt) ? 100*(r.large.buyAt/r.price-1) : 0;
+  const order = {large:(a,b)=>turn[a.large.action]-turn[b.large.action] || gap(b)-gap(a), dip:(a,b)=>a.rsi-b.rsi, near:(a,b)=>b.fall-a.fall, pop:(a,b)=>b.rsi-a.rsi};
   function advice(key) {
     const idle = data?.bounce?.idle, weak = idle && !idle.hold;
     const strong = weak ? ['现在先看，钱留给 SOXL 和 TQQQ。','QQQ 在 200 日均线下方，这种时候个股急跌只有 80 次，61% 赚钱，平均 +0.41%。同样的弱市，两只 ETF 的急跌反弹有 77% 赚钱，平均 +6.0%。'] :
       ['可以做，每只最多用一成。','QQQ 在 200 日均线上方，十年 1,253 次，66% 赚钱，平均 +1.06%。收盘确认后，下一个开盘买，跌 20% 就卖。'];
+    if (key==='large') {
+      const rows = (data?.latest?.rows || []).filter(r=>r.large).sort(order.large), list = k => rows.filter(k).slice(0,4).map(r=>r.symbol).join('、');
+      const buys = list(r=>r.large.action==='buy'), sells = list(r=>r.large.action==='sell'), there = list(r=>r.large.action==='wait' && gap(r)>=0), next = rows.find(r=>r.large.action==='wait' && gap(r)<0);
+      return [[buys && `${buys} 跌够了，按规则开盘买。`, sells && `${sells} 开盘卖。`, there && `${there} 盘中已到价，收盘还在就买。`, !buys && !there && next && `还没到价，最近的是 ${next.symbol}：收盘跌到 ${fmt(next.large.buyAt)} 就买。`].filter(Boolean).join(''),
+        '每只用一份 25%，跌 20% 就卖。'+(weak ? '弱市里这样做过 342 次，66% 赚钱，平均 +1.8%，最差 −37%。' : '大盘强的时候这样做过 1,101 次，64% 赚钱，平均 +0.7%，最差 −36%。')];
+    }
     return {dip:strong, near:[strong[0],strong[1]+'收盘跌到「收盘 ≤ 才算」那个价才算，盘中碰到不算。'],
       pop:['只看，别照着做空。','66% 赚钱，但好处集中在少数几天，按天平均只有 +0.18%，最差一笔亏 87%。'],
       luk:['原来的回踩规则，只作参考。','756 次里 49% 赚钱，和随便买差不多。本轮计划仍在用它。'], all:['','']}[key];
@@ -208,7 +216,7 @@
     const picked = pickedSize(), part = picked?.breakout ?? b.share;
     if (picked) share.value = String(divisor);
     const bold = board.double, trade = bold?.trade;            // the bold trade takes the whole account
-    const key = JSON.stringify([b.rows, board.hot?.rows, board.guards, b.day, b.open, b.busy, bold, t?.state, t?.signal, t?.next, info, divisor, part, input, old, waits.value, Math.floor(now/60)]);
+    const key = JSON.stringify([b.rows, board.hot?.rows, board.large, board.guards, b.day, b.open, b.busy, bold, t?.state, t?.signal, t?.next, info, divisor, part, input, old, waits.value, Math.floor(now/60)]);
     if (key===focusDrawn) return;
     focusDrawn = key;
     const dollars = x => x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
@@ -286,6 +294,16 @@
         (valid(s.buyAt) ? `QQQ 收在 ${fmt(s.buyAt)} 或更高，还要再涨 ${s.rise}%，下一个开盘才买。` : '等 QQQ 急涨。它这一场涨多少都还不够。');
       rows.push({fund:s.fund, what:'做空纳指 3 倍', rank:{sell:0,buy:1,hold:4}[s.action] ?? 9, tag:{sell:'要卖',buy:'要买',hold:'拿着'}[s.action] || '等价位',
         steps:s.action==='sell' ? [[b.start,'卖 '+s.fund]] : s.action==='buy' ? [[b.start,'买 '+s.fund]] : [], resting:false, name:s.fund, say});
+    }
+    // Single stocks: the twenty most traded ones by the rule of the dip.
+    const large = (board.large || []).filter(r=>r.next===b.day), pickOf = k => large.filter(r=>r.action===k);
+    if (large.length && !trade) {
+      const buys = pickOf('buy'), sells = pickOf('sell'), holds = pickOf('hold'), away = r => 100*(r.buyAt/r.price-1);
+      const near = pickOf('wait').sort((a, c)=>away(c)-away(a)).slice(0,3), names = list => list.map(r=>r.symbol).join('、');
+      const say = [sells.length && `${opening}卖 ${names(sells)}（买过的话）。`, buys.length && `${opening}买 ${buys.map(r=>`${r.symbol}（收盘高过 ${fmt(r.sellAbove)} 再卖）`).join('、')}，每只用 ${amount(.25)}，先给 SOXL 和 TQQQ 留钱。`,
+        holds.length && `还拿着 ${names(holds)} 的继续拿。`, near.length && `下一批等收盘跌到：${near.map(r=>`${r.symbol} ${fmt(r.buyAt)}`).join('、')}。`].filter(Boolean).join('');
+      rows.push({fund:'个股', what:'大公司急跌', rank:buys.length ? 1 : sells.length ? 0 : 5.5, tag:buys.length ? '要买' : sells.length ? '要卖' : '等价位', resting:false, name:buys.length ? names(buys) : sells.length ? names(sells) : '个股', say,
+        steps:[...(sells.length ? [[b.start,'卖 '+names(sells)]] : []), ...(buys.length ? [[b.start,'买 '+names(buys)]] : [])]});
     }
     // The stock of the trial rule, only on evenings that have one. Its money comes last.
     const candidate = trade || b.busy?.round ? null : board.hot?.rows.find(r=>r.step && !r.rank);
@@ -498,7 +516,7 @@
   function render() {
     const last = data?.latest;
     // Start where there is something to see.
-    if (!filter && last) filter = ['dip','near'].find(k=>last.rows.some(r=>matches(r,k))) || 'dip';
+    if (!filter && last) filter = ['large','dip','near'].find(k=>last.rows.some(r=>matches(r,k))) || 'dip';
     showPlan(last);
     renderBounce(data?.bounce);
     renderClassic();
@@ -546,8 +564,8 @@
       cell(row.symbol);
       const item = last.strategy?.plan.candidates[row.symbol];
       const back = {look:'已回升',soon:'待回升'}[row.signal], kind = row.pick==='near' && row.fall<-10 ? '强势' : tabs[row.pick];
-      const label = filter==='luk' ? back || '次日观察' : filter!=='all' ? '' : kind || (back ? '回踩 · '+back : '—');
-      const status = cell([label,(row.pick || back) && (row.confirmed ? !label && '已收盘' : '暂估')].filter(Boolean).join(' · '),row.pick==='dip'?'up':row.pick==='pop'?'down':back || item?'e10':'');
+      const label = filter==='large' ? {buy:'要买',sell:'要卖',hold:`拿着 · 第 ${row.large.held} 天`,wait:gap(row)>=0 ? '盘中到价' : '等'}[row.large.action] : filter==='luk' ? back || '次日观察' : filter!=='all' ? '' : kind || (back ? '回踩 · '+back : '—');
+      const status = cell([label,filter!=='large' && (row.pick || back) && (row.confirmed ? !label && '已收盘' : '暂估')].filter(Boolean).join(' · '),(filter==='large' ? row.large.action==='buy' : row.pick==='dip')?'up':row.pick==='pop'?'down':back || item?'e10':'');
       if (item && filter==='luk') {
         const note = document.createElement('small');
         note.className = 'levels';
@@ -555,8 +573,9 @@
         status.append(note);
       }
       cell(fmt(row.price));
-      cell(fmt(row.buyAt),row.pick==='dip'?'up':'');
-      cell(!valid(row.fall) ? '—' : row.pick==='dip' ? '已到' : pct(row.fall));
+      const wait = filter==='large' ? row.large : row, reached = filter==='large' ? row.large.action==='buy' || gap(row)>=0 : row.pick==='dip';
+      cell(filter==='large' && valid(wait.sellAbove) ? '收盘 > '+fmt(wait.sellAbove)+' 卖' : fmt(wait.buyAt),reached?'up':'');
+      cell(filter==='large' ? valid(wait.buyAt) ? gap(row)>=0 ? '已到' : pct(gap(row)) : '—' : !valid(row.fall) ? '—' : row.pick==='dip' ? '已到' : pct(row.fall));
       cell(pct(row.change),direction(row.change));
       cell(valid(row.rsi) ? row.rsi.toFixed(1) : '—');
       cell(pct(row.half),direction(row.half));
