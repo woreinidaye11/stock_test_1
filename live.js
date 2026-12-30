@@ -768,13 +768,15 @@ function markPlace() {
 }
 addEventListener('scroll', () => { looking ||= requestAnimationFrame(markPlace); }, {passive:true});
 
-// The owner picks the parts of the page. One that is off takes its link in the row with it. The parts that are off are
-// stored, so that a new one shows up by itself. The card of tonight and the chart are not in the list, they always stay.
+// The owner picks the parts of the page. One that is off takes its link in the row with it. A browser without a choice
+// starts with the parts of the strategy. The parts that are off are stored, so that one that is added later shows up by
+// itself. The card of tonight and the chart are not in the list, they always stay.
 const USUAL = ['#leaders','#gearing','#double','#breakout','#bounce'];
 const links = ['.usShortcuts a:not(#toTop)','nav a[href="#screen"],nav a[href="#journal"]'].flatMap(s => [...document.querySelectorAll(s)]);
 const partOf = a => a.getAttribute('href')[0]==='#' ? document.querySelector(a.hash) : null;
-let off = new Set();
-try { off = new Set(JSON.parse(localStorage.getItem('kantu-off')) || []); } catch {}
+const others = links.map(a => a.getAttribute('href')).filter(h => !USUAL.includes(h));
+let off = null;
+try { const saved = JSON.parse(localStorage.getItem('kantu-off')); if (Array.isArray(saved)) off = new Set(saved); } catch {}
 function showParts() {
   for (const a of links) partOf(a)?.classList.toggle('off',off.has(a.getAttribute('href')));
   let gone = 0;
@@ -804,10 +806,10 @@ $('pickRows').onchange = e => {
   else for (const b of links) if (b===a || partOf(b)?.contains(partOf(a))) next.delete(b.getAttribute('href'));
   keepParts(next);
 };
-$('pickUsual').onclick = () => keepParts(links.map(a => a.getAttribute('href')).filter(h => !USUAL.includes(h)));
+$('pickUsual').onclick = () => keepParts(others);
 $('pickAll').onclick = () => keepParts([]);
 $('pick').onclick = () => $('picker').showModal();
-showParts();
+if (off) showParts(); else keepParts(others);
 
 // A link to something that is folded away opens it first. The browser only does so for what is inside a closed part.
 // A part that the owner switched off comes back until the page is loaded again.
