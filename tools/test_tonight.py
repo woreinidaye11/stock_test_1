@@ -66,6 +66,11 @@ class LineTests(unittest.TestCase):
         self.assertEqual(after(level=39.01, opening=37.8, state="waiting"),
                          "SOXL开37.80，触发价39.01：挂买入STP，50%约128股，当天有效，挂好可以睡。先看可用资金。周五 1:00开盘卖。")
         self.assertIn("还没读到", after())
+        spare = board()
+        spare["detail"] = dict(symbol="SOXL", day=DAY, daily=[["2026-12-29", 1, 1, 1, 1], [DAY, 37.86, 38.1, 37.5, 37.9]])
+        self.assertIn("SOXL开37.86，触发价39.07：", tonight.opening(spare, OWNER, START+90))
+        spare["detail"]["day"] = "2026-12-29"
+        self.assertIn("还没读到", tonight.opening(spare, OWNER, START+90))
         self.assertIn("没挂就别追", after(level=39.01, opening=37.8, state="hit"))
         self.assertEqual([after(step=None), after(now=START-60, level=39.01), tonight.opening({}, OWNER, START)], ["", "", ""])
 
@@ -89,6 +94,17 @@ class LineTests(unittest.TestCase):
             ready = board(level=39.01, opening=37.8, state="waiting")
             self.assertIn("128股", run("--open", side_effect=[board(), ready]))
             self.assertEqual(run("--open", return_value=board(step=None)), "")
+            slept, clock = [], [START-3*3600]           # started in the evening
+            def sleep(seconds):
+                slept.append(seconds)
+                clock[0] += seconds
+            out = io.StringIO()
+            out.reconfigure = lambda **_: None
+            with patch("sys.argv", ["tonight.py", "--open"]), patch.object(tonight.claude_alerts, "get_board", side_effect=[board(), board(), ready]), \
+                    patch("time.sleep", side_effect=sleep), patch("time.time", side_effect=lambda: clock[0]), redirect_stdout(out):
+                tonight.main()
+            self.assertEqual(slept, [3*3600+40, 5])
+            self.assertIn("触发价39.01", out.getvalue())
 
 
 if __name__ == "__main__":

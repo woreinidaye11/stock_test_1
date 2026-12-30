@@ -1,7 +1,8 @@
 """One line for the phone: what the rules say about the coming US session, in Adelaide time. Reads the local dashboard only.
 
 python tools/tonight.py            the plan, any time before the opening
-python tools/tonight.py --open     a minute after the opening: the exact trigger of the order, or nothing when there is none
+python tools/tonight.py --open     the exact trigger of the order, or nothing when there is none. Started in the evening
+                                   it waits for the opening and prints as soon as the price is there.
 
 The followed rules are the dip purchases of SOXL and TQQQ and the breakout of SOXL. LABU is left out: since 2024 it added
 almost nothing and made the deepest fall deeper. The account and the size stay on this computer in .kantu-local/push.json,
@@ -14,6 +15,7 @@ import sys
 import time
 from pathlib import Path
 
+import breakout
 import claude_alerts
 from quiet_hours import adelaide
 
@@ -95,6 +97,10 @@ def opening(board, settings, now):
     row = next((r for r in (b or {}).get("rows", []) if r["fund"] == FUND), None)
     if not row or not row.get("step") or now < b["start"]:
         return ""
+    detail = board.get("detail") or {}
+    if not row.get("level") and detail.get("symbol") == FUND and detail.get("day") == b["day"]:
+        first = detail["daily"][-1][1]          # the watchlist has its own reading when the rule could not get one
+        row = dict(row, opening=first, level=breakout.level(first, row["step"]))
     if not row.get("level"):
         return f"{FUND}的开盘价还没读到。触发价=开盘价+{row['step']:.2f}，自己加一下，挂买入STP，当天有效。"
     if row["state"] == "hit":
@@ -112,10 +118,15 @@ def main():
         settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         settings = {}
-    text, until = DOWN, time.time()+(150 if args.open else 20)
+    text, until, slept = DOWN, time.time()+(150 if args.open else 20), False
     while True:
         try:
-            board = claude_alerts.get_board()
+            board = claude_alerts.get_board(FUND)
+            ahead = board["breakout"]["start"]-time.time() if args.open and board.get("breakout") else 0
+            if 0 < ahead < 8*3600 and not slept:
+                time.sleep(ahead+40)
+                until, slept = time.time()+600, True
+                continue
             text = (opening if args.open else plan)(board, settings, time.time())
             if "还没" not in text:
                 break
