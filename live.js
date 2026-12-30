@@ -1088,6 +1088,11 @@ $('zoom').onclick = e => {
   if (act==='reset') kchart.reset();
   if (act==='tall') e.target.closest('button').setAttribute('aria-pressed',$('chart').classList.toggle('tall'));
 };
+$('parts').onclick = e => {
+  const part = e.target.closest('[data-part]')?.dataset.part;
+  if (part) kchart.toggle(part);
+  if (e.target.id==='partsReset') kchart.usual();
+};
 $('refresh').onclick = async () => {
   $('refresh').disabled=true;
   if (!offline) await send('refresh').catch(()=>{});

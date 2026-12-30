@@ -12,6 +12,8 @@
   --ema: #b16a11;
   --long: #8557b5;
   --warn: #8a500c;
+  /* lines of the price chart, apart for every kind of color vision */
+  --c-ema10: #0c89e9; --c-ema21: #c28100; --c-ema50: #701bbb; --c-vwap: #ef39a0;
   --wash: #fff5dd;
   font: 14px/1.55 "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
   font-variant-numeric: tabular-nums;
@@ -24,6 +26,7 @@
     --bg: #0b1420; --card: #122131; --ink: #e2eaf3; --soft: #a3b5c7; --line: #27384a;
     --blue: #86b8ff; --accent: #183450; --up: #4fd6b0; --down: #ff8590;
     --ema: #f3b55e; --long: #c09bee; --warn: #ffd283; --wash: #403425;
+    --c-ema10: #4798d1; --c-ema21: #c47f31; --c-ema50: #895cd6; --c-vwap: #e236a3;
   }
 }
 * {box-sizing: border-box; min-width: 0}
@@ -160,7 +163,7 @@ h1 {font-size: 26px}
 .e21 {color: var(--ema)}
 .e50 {color: var(--long)}
 #readout {line-height: 24px; min-height: 25px; word-spacing: .25em}
-#chart {height: clamp(310px, 40vh, 485px)}
+#chart {height: calc(clamp(310px, 40vh, 485px) + var(--extra, 0px))}
 #sessions {display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 13px}
 #sessions button {display: grid; grid-template-columns: 1fr auto; gap: 1px 7px; align-items: center; text-align: left; font-weight: 500}
 #sessions button[aria-pressed=true] {border-color: var(--blue); background: var(--accent)}
@@ -176,7 +179,18 @@ h1 {font-size: 26px}
 #plot {display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair; font-size: 12px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none}
 #plot:focus {outline: none}
 #plot:focus-visible {outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 4px}
-#chart.tall {height: min(78vh, 900px)}
+#chart.tall {height: calc(min(78vh, 900px) + var(--extra, 0px))}
+#parts {display: grid; gap: 6px; margin-bottom: 8px}
+#parts > div,#parts [data-group] {display: flex; flex-wrap: wrap; gap: 6px; align-items: center}
+#parts small {color: var(--soft); font-size: 12px; margin-right: 2px}
+#parts button {display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; font-size: 12px; color: var(--soft); font-weight: 500}
+#parts button[aria-pressed=true] {color: var(--ink); background: var(--accent); border-color: var(--blue); font-weight: 600}
+#parts button:disabled {opacity: .42; cursor: default}
+#parts button b {font-weight: 600; font-variant-numeric: tabular-nums}
+#parts button b:empty {display: none}
+#parts i.line {width: 20px; height: 0}
+#parts i.bars {width: 11px; height: 11px; background: linear-gradient(to right, currentColor 3px, transparent 3px 4px, currentColor 4px 7px, transparent 7px 8px, currentColor 8px); clip-path: polygon(0 45%, 36% 45%, 36% 0, 64% 0, 64% 25%, 100% 25%, 100% 100%, 0 100%); opacity: .7}
+#partsReset {border-style: dashed !important}
 #zoom button {padding-inline: 12px}
 #chartHint {margin: 6px 0 0; font-size: 12px}
 #zoom button:disabled {opacity: .45; cursor: default}
@@ -272,9 +286,12 @@ td button {color: var(--blue); padding: 3px 10px}
   .stock small {display: none}
   .stock .warn {display: inline; font-size: 10px; margin-left: 4px}
   .asideFoot {padding: 6px 14px}
-  #chart {height: 300px}
+  #chart {height: calc(300px + var(--extra, 0px))}
   #spans button,#zoom button {padding-inline: 9px}
   #zoom [data-zoom="in"],#zoom [data-zoom="out"] {display: none}
+  #parts button {padding: 3px 7px; gap: 5px}
+  #parts button b,#parts button:disabled {display: none}
+  #parts i.line {width: 14px}
   .ticker {gap: 6px 12px}
   .headline {align-items: flex-start}
   h1,#price {font-size: 23px}

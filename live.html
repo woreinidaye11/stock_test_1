@@ -710,11 +710,15 @@
               </div>
               <div id="legend"></div>
             </div>
+            <div id="parts" hidden>
+              <div><small>主图</small><span data-group="main" role="group" aria-label="主图上的线，点一下开关"></span></div>
+              <div><small>副图</small><span data-group="pane" role="group" aria-label="下面的副图，点一下开关"></span><button type="button" id="partsReset" title="回到一开始的样子">恢复默认</button></div>
+            </div>
             <div id="readout"></div>
             <div id="chart">
               <svg id="plot" role="img" aria-label="价格与成交量"></svg>
             </div>
-            <p class="hint" id="chartHint">滚轮或双指缩放，按住拖动看以前的，双击回到最新。拖右边的价格可以拉伸，手机上长按看某一根。</p>
+            <p class="hint" id="chartHint">滚轮或双指缩放，按住拖动看以前的，双击回到最新。拖右边的价格可以拉伸，手机上长按看某一根。上面的名字点一下就开或关，右边价格栏写着每条线是哪个。</p>
           </section>
           <section id="turns">
             <div class="title"><h2>分钟反转 <small id="turnSession"></small></h2><span id="turnState" class="pill"></span></div>
