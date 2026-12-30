@@ -10,6 +10,7 @@
   <script defer src="live.js"></script>
   <script defer src="parallel.js"></script>
   <script defer src="mu-review.js"></script>
+  <script defer src="daily-review.js"></script>
   <script defer src="opening.js"></script>
   <script defer src="double.js"></script>
   <script defer src="screen.js"></script>
@@ -41,6 +42,7 @@
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
       <a href="#double">翻倍单</a>
       <a href="#breakout">突破单</a>
+      <a href="#dailyReview">每日复盘</a>
       <a href="#parallel">多周期 · v42</a>
       <a href="#muReview">MU 复盘</a>
       <a href="#intraday">早盘顺势</a>
@@ -55,6 +57,7 @@
     <section id="focus" hidden>
       <div class="title"><h2><span id="focusTitle">今晚只看这 3 只</span> <small class="hint" id="focusDay"></small></h2><span class="pill" id="focusState" role="status"></span></div>
       <p id="focusLead"></p>
+      <p class="hint">高位、深跌、逆势或日线不足的突破信号只作观察。原模型照常记录。<a href="#dailyReview">逐条核对上次信号</a></p>
       <ol id="focusSteps" hidden></ol>
       <div id="focusRows"></div>
       <div id="focusMoney">
@@ -102,6 +105,22 @@
       <div id="newsItems"></div>
       <p class="hint">美东时间 · 每 3 分钟查询 Google 新闻和 CNBC，按标题关键词分组。每组列出近 48 小时最新一篇。报道可能延迟或更新，首次记录从本机抓到标题时算起。只作背景参考，新闻不触发交易或提醒。</p>
     </details>
+    <section id="dailyReview" aria-labelledby="auditTitle">
+      <div class="title">
+        <h2 id="auditTitle">每日复盘 <small class="hint">美股常规盘</small></h2>
+        <select id="auditDay" aria-label="复盘交易日" hidden></select>
+      </div>
+      <div id="auditSummary"></div>
+      <p class="hint" id="auditStatus" role="status">正在读取本机记录</p>
+      <div id="auditRows"></div>
+      <details class="auditHelp">
+        <summary>哪些机会会留下记录，风险怎么判断</summary>
+        <p>每个美股交易日收盘 15 分钟后汇总。按标的、策略和方向分别记录。未触发、未成交、补录和对照实验分开显示。急跌及经典反弹的持有日从前收算，开盘计划按开盘价观察。页面没有你的 IBKR 成交记录。</p>
+        <p>前收比 21 日均线高至少 12%、21 天上涨至少 35% 或 RSI14 ≥ 75 时提示高位风险。距 20 日高点下跌至少 15% 或 RSI14 ≤ 30 时提示深跌风险。另查前收和 EMA10、EMA21 的相对位置。阈值用于提醒，不能预测顶底。发现深跌后还要看反弹能否守住 VWAP，做空时也要防反抽。</p>
+        <p>热门股原规则要求 21 日涨幅达到 40%，因此都会触发高位提示。2018 年至 2026 年 12 月 24 日的 LABU 全天突破样本中，有日线提示的 299 次里 24 次亏损至少 5%，其余 126 次里有 10 次，两组均约 8%。未触发提示的交易仍有大幅亏损风险。</p>
+        <p>日线仅用当日之前的数据。检查 5 分钟量比和最近两根收完的 15 分钟线。首次复查最早在美东 09:45。收盘后重建的价格可能有修订。到收盘的方向涨跌、最大浮盈和浮亏都是持有假设，不计交易成本，触价那根线内的波动不算。模型净收益按各规则独立结算。未结算、延迟和补录不进胜负统计。</p>
+      </details>
+    </section>
     <section id="double" hidden>
       <div class="title"><h2>SOXL 翻倍单 <small class="hint">激进，多数时候会亏</small></h2><span class="pill" id="doubleState" role="status"></span></div>
       <p id="doubleLead"></p>

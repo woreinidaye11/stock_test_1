@@ -196,7 +196,7 @@
     const divisor = Number(share.value), input = budget.validity.valid && budget.valueAsNumber>0 ? budget.valueAsNumber : 0;
     const now = Math.max(Date.now()/1000, board.now), old = offline || Math.abs(Date.now()/1000-board.now)>90;
     const bold = board.double, trade = bold?.trade;            // the bold trade takes the whole account
-    const key = JSON.stringify([b.rows, board.hot?.rows, b.day, b.open, b.busy, bold, t?.state, t?.signal, t?.next, info, divisor, input, old, waits.value, Math.floor(now/60)]);
+    const key = JSON.stringify([b.rows, board.hot?.rows, board.guards, b.day, b.open, b.busy, bold, t?.state, t?.signal, t?.next, info, divisor, input, old, waits.value, Math.floor(now/60)]);
     if (key===focusDrawn) return;
     focusDrawn = key;
     const dollars = x => x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
@@ -218,19 +218,25 @@
       }
       if (dip && !late && !(trade && dip.action==='buy')) {
         if (dip.action==='sell') { todo(0,'要卖',`${opening}卖掉急跌反弹买的。`); steps.push([b.start,`卖 ${fund}`]); }
-        if (dip.action==='buy') { todo(1,'要买',`${opening}买，用 ${amount(1/divisor)}。${dip.index} 急跌了。`); steps.push([b.start,`买 ${fund}`]); }
+        if (dip.action==='buy') {
+          const guard=riskNotice('bounce',fund,b.day);
+          if (guard) todo(4,'仅观察',`急跌反弹模型触发，${guard}。等反弹确认。`);
+          else { todo(1,'要买',`${opening}买，用 ${amount(1/divisor)}。${dip.index} 急跌了。`); steps.push([b.start,`买 ${fund}`]); }
+        }
         if (dip.action==='hold') todo(4,'拿着',`急跌反弹拿着，第 ${dip.held} 天。${dip.index} 收盘高过 ${fmt(dip.sellAbove)}，再下一个开盘卖。`);
       }
       if (x?.held && !valid(x.held.net)) {
-        todo(0,'开盘卖',`${opening}卖掉突破单买的，赚亏都卖。${keeps ? '急跌反弹的那份留着。' : ''}上一场在 ${fmt(x.held.paid)} 触发，当时没买到就不用管。`);
-        steps.push([b.start,`卖 ${lot}`]);
+        todo(0,'核对持仓',`上一场在 ${fmt(x.held.paid)} 触发。若确实成交，核对原模型的开盘退出。${keeps ? '急跌反弹单独计算。' : ''}`);
+        steps.push([b.start,`核对 ${lot}`]);
       }
       if (x?.step) {
         const fits = room>=b.share-1e-9 || x.state==='hit';
-        if (fits) room -= b.share;
-        if (!fits) say.push(trade ? '有突破单，但翻倍单在进行，不挂。' : '有突破单，但闲钱不够，这场不挂。');
+        const guard = hotReplay(x) ? '延迟或补录' : riskNotice('breakout',fund,b.day);
+        if (fits && !guard) room -= b.share;
+        if (guard) todo(4,'仅观察',`本场突破仅观察。${guard}。${x.hit ? '已触价，请单独核对持仓和止损。' : ''}`);
+        else if (!fits) say.push(trade ? '有突破单，但翻倍单在进行，不挂。' : '有突破单，但闲钱不够，这场不挂。');
         else if (x.state==='hit') {
-          todo(3,'已触发',`突破单 ${adelaideTime(x.hit)} 在 ${fmt(x.paid)} 触发。买到的在${later}卖，今晚收盘亏着也别先卖。`);
+          todo(3,'已触发',`突破单 ${adelaideTime(x.hit)} 在 ${fmt(x.paid)} 触发。原模型在${later}退出，实际持仓请在券商核对。`);
           steps.push([b.next,`卖 ${lot}`]);
         } else {
           const price = x.live && !old ? `现价 ${fmt(x.live.price)}，${x.live.price>=x.level ? '已经到了，马上核对成交。' : `还差 ${(100*(x.level/x.live.price-1)).toFixed(1)}%。`}` : '';
@@ -246,7 +252,11 @@
       if (fund==='TQQQ' && t && rank>4) {
         const checks = t.checks.filter(c=>!c.quiet), s = t.signal, exit = t.sell[0];
         if (used || b.busy?.round) say.push(trade ? '翻倍单在进行，不看早盘顺势。' : '钱已经在用，今晚不看早盘顺势。');
-        else if (t.state==='signal') { todo(1,'要买',`早盘顺势触发 ${s.fund}，用 ${amount(s.part, s.price)}，止损 ${fmt(s.stop)}，当天收盘前卖。`); steps.push([exit,`收盘前卖 ${s.fund}`]); }
+        else if (t.state==='signal') {
+          const guard=riskNotice('trend',s.fund,t.day);
+          if (guard) todo(4,'仅观察',`早盘顺势 ${s.fund}，${guard}。止损参考 ${fmt(s.stop)}，模型收盘前退出。`);
+          else { todo(1,'要买',`早盘顺势触发 ${s.fund}，用 ${amount(s.part, s.price)}，止损 ${fmt(s.stop)}，当天收盘前卖。`); steps.push([exit,`收盘前卖 ${s.fund}`]); }
+        }
         else if (['waiting','loading','watching'].includes(t.state)) {
           todo(5,'等检查',`${checks.map(c=>adelaideTime(c.time)).join('、')} 看早盘顺势。涨触发买 TQQQ，跌触发买 SQQQ，当天卖。`);
           for (const c of checks) steps.push([c.time,'看 TQQQ']);
@@ -259,10 +269,13 @@
     });
     // The stock of the trial rule, only on evenings that have one. Its money comes last.
     const candidate = trade || b.busy?.round ? null : board.hot?.rows.find(r=>r.step && !r.rank);
-    const runner = hotReplay(candidate) ? null : candidate;
+    const guard = candidate && !hotReplay(candidate) && riskNotice('hot',candidate.fund,b.day);
+    const runner = hotReplay(candidate) || guard ? null : candidate;
     const priorHot = board.hot?.rows.find(r=>r.held && !valid(r.held.net));
     const sold = hotReplay(priorHot?.held) ? null : priorHot;
-    if (candidate && !runner) rows.push({fund:candidate.fund, what:'热门强股 · 补录', rank:4,
+    if (guard) rows.push({fund:candidate.fund,what:'热门强股',rank:4,tag:'仅观察',steps:[],resting:false,name:candidate.fund,
+      say:guard+'。继续记录原始触价和后续走势，不提示追单。'+(priorHot===candidate && !sold ? '上一场有补录触价，请核对实际持仓。' : '')});
+    else if (candidate && !runner) rows.push({fund:candidate.fund, what:'热门强股 · 补录', rank:4,
       tag:'仅复盘', steps:[], resting:false, name:candidate.fund,
       say:'开盘后才记录或行情延迟，不按历史触发价追单。若已自行成交，请在券商核对持仓。'});
     if (priorHot && !sold && priorHot!==candidate) rows.push({fund:priorHot.fund, what:'上一场补录', rank:4,
@@ -281,12 +294,12 @@
     }
     rows.sort((a, c)=>a.rank-c.rank);
     const hot = rows.filter(r=>r.rank<=2), check = rows.some(r=>r.rank===5) && t.checks.find(c=>!c.quiet && c.time>=board.now), weak = info.idle && !info.idle.hold;
-    text('focusTitle', `今晚只看这 ${rows.length} 只`);
+    text('focusTitle', `今晚关注 ${new Set(rows.map(r=>r.name)).size} 只`);
     text('focusDay', `美东 ${b.day.slice(5).replace('-','/')} · 阿德莱德 ${start} 开盘`);
     text('focusState', old ? '等待更新' : hot.length ? `${hot.length} 件事` : '不用挂单');
     $('focusState').className = 'pill'+(old || hot.some(r=>r.rank===0) ? ' warn' : hot.length ? ' up' : ' match');
     text('focusLead', old ? '页面没有更新，请先核对行情。' : trade ? `翻倍单在进行，别的都先停。${hot.length ? '今晚要处理 '+hot.map(r=>r.name).join('、')+'。' : '今晚不用动。'}` : b.busy?.round ? '本轮计划在进行，这 3 只先不加新单。' :
-      (hot.length ? `今晚要动手的是 ${hot.map(r=>r.name).join('、')}。` : '开盘不用挂单。')+(check ? `${adelaideTime(check.time)} 再看一眼 TQQQ。` : hot.length ? '其余的不用管。' : '今晚不用动。'));
+      (hot.length ? `待核对 ${hot.map(r=>r.name).join('、')}。` : '开盘没有新单提示。')+(check ? `${adelaideTime(check.time)} 再看一眼 TQQQ。` : ''));
     // The evening in order. Bedtime is the first 03:00 in Adelaide after the opening, a resting order needs nobody.
     const plan = new Map();
     for (const [at, what] of rows.flatMap(r=>r.steps)) plan.set(at, [...new Set([...(plan.get(at) || []), what])]);
@@ -315,15 +328,15 @@
       const link = element('a','SOXL 翻倍单');
       link.href = '#double';
       const s = bold.signal;
-      $('focusBold').replaceChildren(...(s?.fresh ? ['普涨信号出现了，现在是翻倍机会最高的时候：', link, '。直接满仓半年内约 40% 翻倍，没成多数亏三成。'] :
-        s?.wait ? [`想短时间翻倍：先等到 ${localFull.format(s.look*1000)} 再决定，原因见 `, link, '。'] :
-        ['想短时间翻倍：现在适合做 ', link, '。半年内约 18% 到 30% 的机会翻倍，多数时候亏 15% 到 30%。']));
+      const risk=riskNotice('double',bold.fund,b.day);
+      $('focusBold').replaceChildren(link,s?.wait ? ` · 等待 ${localFull.format(s.look*1000)} 的市场宽度。` :
+        risk ? ` · ${risk}，仅观察。` : ' · 长线高风险模型，单独统计。');
     }
     const [won, mean, worst, deepest] = past[waits.value][divisor];
-    text('focusRisk', `按这个选法，2010 年以来 67 个季度有 ${won} 个赚钱，平均每季度 +${mean}%，最差 −${worst}%，从高点最多跌过 ${deepest}%${input ? `（现在约合 ${dollars(input*deepest/100)}）` : ''}。`);
+    text('focusRisk', `原模型历史数据（未应用风险提醒） · 2010 年以来 67 个季度有 ${won} 个赚钱，平均每季度 +${mean}%，最差 −${worst}%，从高点最多跌过 ${deepest}%${input ? `（现在约合 ${dollars(input*deepest/100)}）` : ''}。`);
     const inFund = !weak && waits.value==='QQQ';
-    text('focusWeak', (weak ? 'QQQ 在 200 日均线下方，大盘偏弱。没用上的钱放短期国债 SGOV，年息约 4%，IBKR 对 1 万美元以下的现金不付利息。' :
-      inFund ? 'QQQ 在 200 日均线上方，没用上的钱拿 QQQ。' : '没用上的钱放短期国债 SGOV，年息约 4%。')+`突破单触发时不用先卖${inFund ? ' QQQ' : '它'}，用保证金借一晚，隔天开盘卖掉就还上。急跌反弹要拿几天，买之前先卖出这部分。`);
+    text('focusWeak', (weak ? 'QQQ 在 200 日均线下方。' : 'QQQ 在 200 日均线上方。')+
+      `历史模型的闲置资金按 ${inFund ? 'QQQ' : 'SGOV'} 估算。隔夜跳空和杠杆可能扩大亏损，模型仓位仅作对照。`);
   }
 
   function renderBounce(info) {
@@ -342,6 +355,8 @@
       rows.some(r=>r.day!==last || (board.clock.open ? r.next!==board.clock.day : r.day!==board.clock.day));
     text('bounceDay',`按美东 ${day(last)} 收盘`);
     text('bounceState', old ? '等收盘价' : change ? '要换仓' : '没有新买卖');
+    const caution = rows.filter(r=>r.action==='buy' && riskNotice('bounce',r.fund,r.next));
+    if (!old && caution.length) text('bounceState','新信号仅观察');
     $('bounceState').className = 'pill'+(old || change ? ' warn' : ' match');
     text('bounceLead', old ? '等待 QQQ 和 SMH 同一交易日的确认收盘价，暂不显示换仓计划。' :
       change ? `模型计划在${when(rows[0].next)}调为 ${next}。` : `模型配置为 ${next}。${when(rows[0].next)}没有新的买卖。${rows.some(r=>r.sold) ? '最近刚卖过，漏卖的看下面。' : ''}`);
@@ -350,6 +365,7 @@
       `上面这样拿，QQQ 和 SMH 一天都跌 5% 的话，整个账户大约亏 ${fmt(risk*100)}%${input ? `（${dollars(risk*input)}）` : ''}。` : '');
     $('bounceStress').hidden = !$('bounceStress').textContent;
     if (old) { $('bounceRows').replaceChildren(); return; }
+    if (caution.length) text('bounceLead',caution.map(r=>r.fund+' '+riskNotice('bounce',r.fund,r.next)).join('。')+'。下方保留原模型对照，请核对已有持仓。');
     const row = (title, note, cells) => {
       const box = element('div','','planRow'), name = element('div','');
       name.append(element('b',title), element('small',note));

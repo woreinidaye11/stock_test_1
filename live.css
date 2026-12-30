@@ -429,6 +429,33 @@ td button {color: var(--blue); padding: 3px 10px}
 .focusRow small {display: block; color: var(--soft); font-size: 11px}
 .focusRow p {margin: 0; max-width: 78ch}
 .focusRow .pill {justify-self: start; white-space: nowrap}
+#dailyReview {font-variant-numeric: tabular-nums; scroll-margin-top: 14px; margin-bottom: 18px; padding: 16px 20px}
+#auditDay {font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; background: var(--card)}
+#dailyReview small {color: var(--soft)}
+#auditSummary, .auditValues {display: grid; gap: 8px}
+#auditSummary {grid-template-columns: repeat(4, minmax(0,1fr))}
+#auditSummary>div {padding: 10px 12px; background: var(--bg); border-radius: 8px}
+#auditSummary b, .auditValues b {display: block; font-size: 15px}
+#auditStatus {margin: 10px 0}
+.auditRow {padding: 15px 0; border-top: 1px solid var(--line)}
+.auditName {display: flex; align-items: center; gap: 5px 12px; flex-wrap: wrap}
+.auditName>b {font-size: 18px}
+.auditName .pill {margin-left: auto}
+.auditValues {grid-template-columns: repeat(6, minmax(0,1fr)); margin: 10px 0}
+.auditRow p {margin: 4px 0; line-height: 1.6; font-size: 13px}
+.auditRow .auditWarn {color: var(--warn)}
+#dailyReview details {font-size: 13px; color: var(--soft); margin-top: 8px}
+#dailyReview summary {cursor: pointer; color: var(--blue)}
+.auditHelp {border-top: 1px solid var(--line); padding-top: 12px}
+@media(max-width: 760px) {
+  #dailyReview {padding: 14px}
+  #auditDay {font-size: 14px}
+  #auditSummary {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .auditValues {grid-template-columns: repeat(3,minmax(0,1fr))}
+  .auditValues small {font-size: 11px}
+  .auditValues b {font-size: 14px}
+  .auditName {gap: 5px 8px; font-size: 13px}
+}
 #focus .odds th:first-child {white-space: normal}
 #focus details p {max-width: 88ch; margin-top: 6px}
 #intraday p,#breakout p {margin-top: 6px; max-width: 88ch}

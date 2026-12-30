@@ -17,6 +17,14 @@
 
   function begin(d) {
     const way = $('doubleWay').value, w = d.ways[way], o = odds[way], money = typed(), sky = d.weather, cost = money*w.first, s = d.signal;
+    if (!d.stopped && sky?.fit && !s?.wait) {
+      const guard = riskNotice('double',d.fund,board.breakout?.day);
+      if (guard) {
+        text('doubleState','风险观察');
+        $('doubleState').className='pill warn';
+        return 'SOXL '+guard+'。保留长线模型对照，暂不显示新单仓位。';
+      }
+    }
     text('doubleState', d.stopped ? '停手' : !sky ? '读取中' : !sky.fit ? '现在别做' : s?.fresh ? '机会最高的时候' : s?.wait ? '先等几天' : '现在适合做');
     $('doubleState').className = 'pill'+(d.stopped || sky && !sky.fit ? ' warn' : !sky ? '' : s?.wait && !s.fresh ? ' match' : ' up');
     if (d.stopped) return '连亏两次了，按规则停手。这时候最想翻本，也最容易越亏越多。';
@@ -75,7 +83,7 @@
     const d = board?.double;
     $('double').hidden = !d;
     if (!d) return;
-    const key = JSON.stringify([d, mode, saving, offline, $('doubleWay').value, typed(), board.clock.open, board.clock.nextOpen]);
+    const key = JSON.stringify([d, board.guards, mode, saving, offline, $('doubleWay').value, typed(), board.clock.open, board.clock.nextOpen]);
     if (key===drawn) return;
     drawn = key;
     const t = d.trade;

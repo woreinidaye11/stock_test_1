@@ -18,6 +18,7 @@ from urllib.parse import urlsplit, parse_qs
 
 import breakout
 import classic
+import daily_review
 import daytrade
 import double
 import hot
@@ -44,7 +45,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 43  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 44  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "quarter.js", "quarter-data.js", "night.js", "night-data.js", "watching.js", "watching-data.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -71,6 +72,7 @@ class Watch:
         self.openings = None
         self.parallel = None
         self.mu_review = None
+        self.audit = None
         self.updates = updates or Updates()
         self.lock = threading.RLock()
         self.wake = threading.Event()
@@ -438,6 +440,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/mu-review":
             review = self.server.watch.mu_review
             return self.reply(review.snapshot() if review else {})
+        if path == "/api/daily-review":
+            audit = self.server.watch.audit
+            return self.reply(audit.latest if audit else {})
         if path == "/api/plan":
             now = time.time()
             clock = market.market_clock(now)
@@ -451,6 +456,9 @@ class Handler(BaseHTTPRequestHandler):
                 result["parallelAt"] = self.server.watch.parallel.latest["updated"]
             if self.server.watch.mu_review:
                 result["reviewAt"] = self.server.watch.mu_review.latest["updated"]
+            if self.server.watch.audit:
+                result["auditAt"] = self.server.watch.audit.latest["updated"]
+                result["guards"] = self.server.watch.audit.live
             if self.server.watch.openings:
                 result["openings"] = self.server.watch.openings.view(result["clock"], result["now"])
             if self.server.watch.intraday:
@@ -477,7 +485,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             name = "live.html"
         elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
-                      "/parallel.js", "/mu-review.js", "/watching-results.json", "/fit-results.json", "/execution-results.json",
+                      "/parallel.js", "/mu-review.js", "/daily-review.js", "/watching-results.json", "/fit-results.json", "/execution-results.json",
                       "/storage.html", "/storage.js", "/storage-cycle.json"):
             name = path[1:]
         elif path == "/practice/":
@@ -631,6 +639,7 @@ def main():
             server.hot = hot.Hot(LOCAL/"hot.json", server.updates, lambda: list(server.watch.names))
             server.watch.parallel = parallel.Observer(LOCAL/"parallel.sqlite3")
             server.watch.mu_review = mu_review.Review(LOCAL)
+            server.watch.audit = daily_review.Book(LOCAL)
             try:
                 server.watch.archive = watch_bars.Archive(LOCAL/"watch-bars.sqlite3")
             except Exception:
@@ -670,6 +679,7 @@ def main():
             threading.Thread(target=server.hot.run, daemon=True).start()
             threading.Thread(target=server.watch.parallel.run, args=(server,), daemon=True).start()
             threading.Thread(target=server.watch.mu_review.run, args=(server.updates,), daemon=True).start()
+            threading.Thread(target=server.watch.audit.run, args=(server,), daemon=True).start()
             if args.open:
                 webbrowser.open(URL)
             server.serve_forever()
