@@ -35,7 +35,7 @@ try {
   const saved = localStorage.getItem('watch-period');
   if (['day','1','5','15'].includes(saved)) mode = saved;
   const wide = localStorage.getItem('watch-span');
-  if (['63','126','252'].includes(wide)) span = Number(wide);
+  if (['63','126','252','1260'].includes(wide)) span = Number(wide);
 } catch {}
 function remember(key, value) {
   try { localStorage.setItem(key, value); } catch {}
@@ -127,98 +127,8 @@ function renderSamples(svg, w, h, d, q) {
   svg.onpointerleave = () => read(null);
 }
 
-// A year, or three months where a year of candles would not fit.
+// What the daily chart starts with: a year, or three months where a year of candles would not fit. chart.js draws it.
 const daySpan = () => span || ($('plot').clientWidth<500 ? 63 : 252);
-
-function renderChart() {
-  const d = board?.detail;
-  if (!d || $('detail').hidden) return;
-  const svg = $('plot'), w = svg.clientWidth, h = svg.clientHeight;
-  if (!w || !h) return;
-  const daily = mode === 'day';
-  const current = activeData(d);
-  if (!daily && current.points) return renderSamples(svg, w, h, d, current);
-  const reading = current.entries?.[mode];
-  const bars = daily ? d.daily.slice(-daySpan()) : groupMinutes(current.minutes, Number(mode));
-  const n = bars.length, edge = w-61, gap = edge/Math.max(n, 6);
-  const x = i => (i+.5)*gap;
-  const from = 12, bottom = h-79, baseline = h-24;
-  const lines = daily ? [['EMA10','e10'],['EMA21','e21'],['EMA50','e50']] : [['VWAP 估算','e10']];
-  if (!daily && reading?.low) {
-    for (const [anchor, label, color] of [[reading.low,'低锚','e21'], [reading.high,'高锚','e50']]) {
-      const points = new Map(anchor.path.map(([t, value]) => [Math.floor(t/(mode*60))*mode*60, value]));
-      // Keep the cached minute data independent of the selected overlays.
-      for (let j=0; j<bars.length; j++) bars[j] = [...bars[j], points.get(bars[j][0])];
-      lines.push([label,color]);
-    }
-  }
-  const values = bars.flatMap(b => [b[2],b[3],...b.slice(6)]).filter(valid);
-  const min = Math.min(...values), max = Math.max(...values);
-  const margin = Math.max(.01,(max-min)*.045), low = min-margin, high = max+margin;
-  const y = p => from + (high-p)/(high-low)*(bottom-from);
-  const volMax = Math.max(1,...bars.map(b => b[5]));
-  const candle = Math.max(1, Math.min(18, gap*.65));
-  const last = bars.at(-1), level = y(last[4]);
-  const tag = b => daily ? (n>130 ? b[0].slice(0,7) : b[0].slice(5)).replace('-','/') : et.format(b[0]*1000);
-  const axis = (a,b,c,d) => `<path d="M${a} ${b}L${c} ${d}" stroke="var(--line)"/>`;
-  let body = '';
-  for (let tick = 0; tick <= 4; tick++) {
-    const p = high - tick*(high-low)/4;
-    body += axis(0,y(p),edge,y(p));
-    if (Math.abs(y(p)-level) < 18) continue;
-    body += `<text x="${w-2}" y="${y(p)+4}" fill="var(--soft)" text-anchor="end">${fmt(p)}</text>`;
-  }
-  const ticks = Math.min(n, Math.max(2,Math.floor(edge/98)));
-  for (let i=0; i<ticks; i++) {
-    const index = ticks === 1 ? 0 : Math.round(i*(n-1)/(ticks-1));
-    const pos = Math.max(21,Math.min(edge-21,x(index)));
-    body += `<text x="${pos}" y="${h-4}" fill="var(--soft)" text-anchor="middle">${tag(bars[index])}</text>`;
-  }
-  body += axis(0,bottom+9,edge,bottom+9);
-  const thin = gap < 2.6;
-  bars.forEach((b,i) => {
-    const [,o,hi,lo,c,v] = b, color = c>=o ? 'var(--up)' : 'var(--down)';
-    const vol = v/volMax*40;
-    if (!thin) {
-      body += `<path stroke="${color}" d="M${x(i)} ${y(hi)}V${y(lo)}"/>
-        <rect x="${x(i)-candle/2}" y="${Math.min(y(o),y(c))}" width="${candle}" height="${Math.max(1.15,Math.abs(y(c)-y(o)))}" fill="${color}"/>`;
-    }
-    body += `<rect x="${x(i)-candle/2}" y="${baseline-vol}" width="${candle}" height="${vol}" fill="${color}" opacity=".5"/>`;
-  });
-  const curve = (col, color, weight) => {
-    const pts = bars.map((b,i) => valid(b[col]) ? `${x(i)},${y(b[col])}` : '').join(' ');
-    return `<polyline class="${color}" points="${pts}" fill="none" stroke="currentColor" stroke-width="${weight}" stroke-linejoin="round"/>`;
-  };
-  if (thin) body += curve(4, 'ink', 1.6);
-  lines.forEach(([,color],j) => {
-    body += curve(6+j,color,1.55);
-    if (!daily && j>0) {
-      // A new extreme may only occupy one 5-minute bucket so far.
-      const i=bars.findIndex(b=>valid(b[6+j]));
-      if (i>=0) body += `<circle class="${color}" cx="${x(i)}" cy="${y(bars[i][6+j])}" r="3.2" fill="currentColor"/>`;
-    }
-  });
-  const stroke = last[4] >= last[1] ? 'var(--up)' : 'var(--down)';
-  body += `<path d="M0 ${level}H${edge}" stroke="${stroke}" stroke-dasharray="4 4" opacity=".65"/>
-    <rect x="${edge}" y="${level-10}" width="61" height="20" rx="4" fill="${stroke}"/>
-    <text x="${edge+30}" y="${level+4}" text-anchor="middle" fill="var(--card)" font-weight="bold">${fmt(last[4])}</text>
-    <path id="hair" stroke="var(--soft)" stroke-dasharray="3 3" fill="none"/>`;
-  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-  svg.setAttribute('aria-label', `${d.symbol} ${sessions[activePhase]}${daily?'日线':mode+' 分钟'}走势及成交量`);
-  svg.innerHTML = body;
-  function read(i) {
-    const b = bars[i ?? n-1];
-    const partial = !daily && b[0]+Number(mode)*60>Math.min(current.asOf,Date.now()/1000);
-    const date = daily ? b[0] : tag(b)+' 美东'+(partial?' · 未收线':'');
-    text('readout', `${date}　开 ${fmt(b[1])}　高 ${fmt(b[2])}　低 ${fmt(b[3])}　收 ${fmt(b[4])}　量 ${activeData(d).volume ? compact(b[5]) : '—'}`);
-    $('legend').innerHTML = lines.map(([title,color],k) =>
-      `<b class="${color}">${title} ${fmt(b[k+6])}</b>`).join('');
-    $('hair').setAttribute('d', i == null ? '' : `M${x(i)} 0V${baseline} M0 ${y(b[4])}H${edge}`);
-  }
-  read(null);
-  svg.onpointermove = svg.onpointerdown = e => read(Math.max(0,Math.min(n-1,Math.floor((e.clientX-svg.getBoundingClientRect().left)/gap))));
-  svg.onpointerleave = () => read(null);
-}
 
 function renderList() {
   const list = $('list');
@@ -1169,7 +1079,14 @@ $('spans').onclick = e => {
   if (!e.target.dataset.span) return;
   span = Number(e.target.dataset.span);
   remember('watch-span',span);
+  kchart.reset();
   renderDetail();
+};
+$('zoom').onclick = e => {
+  const act = e.target.closest('button')?.dataset.zoom;
+  if (act==='in' || act==='out') kchart.zoom(act==='in' ? 1.35 : 1/1.35);
+  if (act==='reset') kchart.reset();
+  if (act==='tall') e.target.closest('button').setAttribute('aria-pressed',$('chart').classList.toggle('tall'));
 };
 $('refresh').onclick = async () => {
   $('refresh').disabled=true;

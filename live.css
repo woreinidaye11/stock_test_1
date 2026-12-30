@@ -173,7 +173,13 @@ h1 {font-size: 26px}
   #sessions {grid-template-columns: 1fr 1fr}
   #sessions button {padding: 6px 9px}
 }
-#plot {display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair; font-size: 12px}
+#plot {display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair; font-size: 12px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none}
+#plot:focus {outline: none}
+#plot:focus-visible {outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 4px}
+#chart.tall {height: min(78vh, 900px)}
+#zoom button {padding-inline: 12px}
+#chartHint {margin: 6px 0 0; font-size: 12px}
+#zoom button:disabled {opacity: .45; cursor: default}
 .analysis {display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; margin-top: 16px}
 .analysis section {padding: 17px 21px}
 .title {margin-bottom: 12px; gap: 6px; flex-wrap: wrap}
@@ -267,6 +273,8 @@ td button {color: var(--blue); padding: 3px 10px}
   .stock .warn {display: inline; font-size: 10px; margin-left: 4px}
   .asideFoot {padding: 6px 14px}
   #chart {height: 300px}
+  #spans button,#zoom button {padding-inline: 9px}
+  #zoom [data-zoom="in"],#zoom [data-zoom="out"] {display: none}
   .ticker {gap: 6px 12px}
   .headline {align-items: flex-start}
   h1,#price {font-size: 23px}

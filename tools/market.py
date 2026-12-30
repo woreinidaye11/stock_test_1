@@ -336,6 +336,15 @@ def current_extra(row, clock):
         return data
 
 
+def years(symbol, period="10y"):
+    """Daily bars with the three averages, for the chart far back. The source has already taken splits out."""
+    bars = [(str(day_of(t)), *values) for t, *values in candles(fetch(symbol, "1d", period))]
+    closes = [b[4] for b in bars]
+    lines = [today.line(closes, n) for n in (10, 21, 50)]
+    return [[bar[0], *(round(v, 4) for v in bar[1:]), *(round(s[i], 4) if i+1 >= n else None for s, n in zip(lines, (10, 21, 50)))]
+            for i, bar in enumerate(bars)]
+
+
 class Feed:
     """Each worker updates a different symbol. Reuse the year's history within a session."""
     def __init__(self):

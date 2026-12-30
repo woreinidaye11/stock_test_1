@@ -44,6 +44,21 @@ class ArchiveTests(unittest.TestCase):
         restarted=archive.Archive(self.path)
         self.assertEqual(restarted.report(["SOXS"])["rows"],[r])
 
+    def test_the_chart_gets_older_bars_by_their_start(self):
+        self.put(10)
+        self.a.save(archive.minutes("SOXS",DAY,"pre",bars(5,OPEN-600),OPEN,OPEN))
+        self.a.save(archive.samples("SOXS",DAY,[(OPEN-48600+2,49),(OPEN-48600+59,50)],OPEN))
+        self.a.save(archive.minutes("A",DAY,"regular",bars(5),CLOSE,CLOSE))
+        rows=self.a.history("SOXS","5m")
+        self.assertEqual(rows,[[OPEN,100,107,99,106,100,0,DAY],[OPEN+300,105,112,104,111,100,0,DAY]])
+        wide=self.a.history("SOXS","5m",True)
+        self.assertEqual([r[0] for r in wide],[OPEN-600,OPEN,OPEN+300])
+        self.assertEqual(archive.PHASES[wide[0][6]],"pre")
+        self.assertEqual([r[0] for r in self.a.history("SOXS","1m")][:2],[OPEN,OPEN+60])
+        self.assertEqual(self.a.history("B","5m"),[])
+        with self.assertRaises(ValueError):
+            self.a.history("SOXS","1d")
+
     def test_gap_fill_and_incomplete_volume(self):
         b=bars(5,OPEN-600,0)
         def capture(points):

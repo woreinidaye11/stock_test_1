@@ -15,6 +15,7 @@ import today
 
 STEPS = {"1m": 60, "5m": 300}
 PHASES = ("regular", "night", "pre", "post")
+PLACES = {phase: i for i, phase in enumerate(PHASES)}      # chart.js reads them by number
 YAHOO = "Yahoo Finance"
 PAGE = 24
 
@@ -284,6 +285,16 @@ class Archive:
                 logging.exception("Watchlist candle archive unavailable")
                 self.warning = "部分行情未写入，正在重试。"
             time.sleep(12)
+
+    def history(self, symbol, frame, extended=False):
+        """[start, open, high, low, close, volume, place of the session in PHASES, day], oldest first. Samples without a candle stay out."""
+        if frame not in ("1m", "5m"):
+            raise ValueError("只有 1 分钟和 5 分钟")
+        where = "" if extended else " AND phase='regular'"
+        with self.db() as conn:
+            rows = conn.execute("""SELECT stamp,o,h,l,c,v,phase,day FROM bars WHERE symbol=? AND frame=? AND kind!='sample' AND o IS NOT NULL"""
+                                +where+" ORDER BY stamp", (symbol, frame)).fetchall()
+        return [[r["stamp"]-STEPS[frame], *(round(r[k], 4) for k in "ohlc"), r["v"] or 0, PLACES[r["phase"]], r["day"]] for r in rows]
 
     def report(self, names, frame="5m", phase="", symbol="", day="", page=0):
         if frame not in ("1m","5m","1d") or (phase and phase not in PHASES) or (symbol and symbol not in names):

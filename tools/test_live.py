@@ -150,6 +150,18 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(result["change"],20)
         self.assertIsNone(result["check"])
 
+    def test_ten_years_carry_their_averages(self):
+        stamp = at("2026-12-24","09:30")
+        n = 60
+        q = {k:[100+i for i in range(n)] for k in ("open","high","low","close","volume")}
+        doc = {"timestamp":[stamp-86400*(n-1-i) for i in range(n)],"indicators":{"quote":[q]}}
+        with patch.object(market,"fetch",return_value=doc) as fetch:
+            rows = market.years("TEST")
+        fetch.assert_called_once_with("TEST","1d","10y")
+        self.assertEqual((len(rows),rows[-1][0],rows[-1][4]),(n,"2026-12-24",159))
+        self.assertEqual([[r[k] is None for k in (6,7,8)] for r in (rows[8],rows[9],rows[20],rows[49])],[[True]*3,[False,True,True],[False,False,True],[False]*3])
+        self.assertAlmostEqual(rows[-1][8],today.line([100.+i for i in range(n)],50)[-1],places=3)
+
     def test_the_daily_chart_covers_a_year(self):
         stamp = at("2026-12-24","16:01")
         q = dict(open=[10],high=[11],low=[9],close=[11],volume=[100])
@@ -241,8 +253,21 @@ class ServiceTests(unittest.TestCase):
                 finally:
                     conn.close()
             try:
-                for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/mu-review.js","/daily-review.js","/rebound.js","/exits.js","/hybrid.js","/hybrid-results.json","/leverage.js","/practice/","/practice/pools.js","/api/screen"):
+                for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/mu-review.js","/daily-review.js","/rebound.js","/exits.js","/hybrid.js","/hybrid-results.json","/leverage.js","/chart.js","/practice/","/practice/pools.js","/api/screen"):
                     self.assertEqual(request(route)[0],200)
+                with patch.object(market,"years",return_value=[["2026-12-24",1,2,1,2,5,2,2,2]]) as read:
+                    for _ in range(2):
+                        self.assertEqual(json.loads(request("/api/candles?symbol=nvda&frame=1d")[1])["rows"][0][0],"2026-12-24")
+                    self.assertEqual(read.call_count,1)         # once a session for each symbol
+                self.assertEqual([request("/api/candles?"+q)[0] for q in ("symbol=XYZ&frame=1d","symbol=NVDA&frame=1h","symbol=NVDA")],[400,400,400])
+                self.assertEqual(json.loads(request("/api/candles?symbol=NVDA&frame=5m")[1]),{"rows":[]})
+                self.watch.archive = Mock()
+                self.watch.archive.history.return_value=[[1,2,3,1,2,5,0,"2026-12-24"]]
+                self.assertEqual(len(json.loads(request("/api/candles?symbol=NVDA&frame=5m&extended=1")[1])["rows"]),1)
+                self.watch.archive.history.assert_called_once_with("NVDA","5m",True)
+                self.watch.archive = None
+                with patch.object(market,"years",side_effect=market.FeedError("offline")):
+                    self.assertEqual(request("/api/candles?symbol=TSLA&frame=1d")[0],503)
                 self.watch.parallel = Mock(latest={"updated":42})
                 self.watch.mu_review = Mock(latest={"updated":43})
                 self.watch.audit = Mock(latest={"updated":44,"sessions":[]},live={},rebounds={"rows":[]})

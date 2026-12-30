@@ -7,6 +7,7 @@
   <title>美股自选看板 · 看图五步</title>
   <link rel="icon" href="icon-192.png">
   <link rel="stylesheet" href="live.css">
+  <script defer src="chart.js"></script>
   <script defer src="live.js"></script>
   <script defer src="parallel.js"></script>
   <script defer src="mu-review.js"></script>
@@ -699,6 +700,13 @@
                 <button data-span="63" aria-pressed="false">3 个月</button>
                 <button data-span="126" aria-pressed="false">半年</button>
                 <button data-span="252" aria-pressed="false">1 年</button>
+                <button data-span="1260" aria-pressed="false">5 年</button>
+              </div>
+              <div class="tabs" id="zoom" role="group" aria-label="缩放">
+                <button data-zoom="out" title="缩小，也可以滚轮或双指" aria-label="缩小">−</button>
+                <button data-zoom="in" title="放大，也可以滚轮或双指" aria-label="放大">+</button>
+                <button data-zoom="reset" title="回到最新，也可以双击">复位</button>
+                <button data-zoom="tall" aria-pressed="false" title="把图拉高">拉高</button>
               </div>
               <div id="legend"></div>
             </div>
@@ -706,6 +714,7 @@
             <div id="chart">
               <svg id="plot" role="img" aria-label="价格与成交量"></svg>
             </div>
+            <p class="hint" id="chartHint">滚轮或双指缩放，按住拖动看以前的，双击回到最新。拖右边的价格可以拉伸，手机上长按看某一根。</p>
           </section>
           <section id="turns">
             <div class="title"><h2>分钟反转 <small id="turnSession"></small></h2><span id="turnState" class="pill"></span></div>

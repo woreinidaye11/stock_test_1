@@ -46,7 +46,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 50  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 51  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "quarter.js", "quarter-data.js", "night.js", "night-data.js", "watching.js", "watching-data.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -80,6 +80,7 @@ class Watch:
         self.wake = threading.Event()
         self.names = market.DEFAULT.copy()
         self.rows, self.errors = {}, {}
+        self.years = {}         # ten years of days for the chart, read when somebody scrolls back
         self.busy = False
         self.due = self.started = self.saved = 0
         self.failures = {}          # consecutive ones of each symbol, so that one does not hold up the others
@@ -211,6 +212,22 @@ class Watch:
                     basis=extra.get("phase", "extra") if newer else "regular",
                     final=final, late=late, leveraged=row.get("leveraged", False), range=row.get("regularRange"),
                     bars=[(b[0], b[3], b[4], b[6]) for b in row["daily"]])
+
+    def candles(self, name, frame, extended=False):
+        """Older bars for scrolling the chart back. Days come from the source once a session, minutes from the archive on this computer."""
+        with self.lock:
+            if name not in self.names or frame not in ("1d", "5m", "1m"):
+                raise ValueError("只能看自选股的日线、5 分钟和 1 分钟")
+        if frame != "1d":
+            return self.archive.history(name, frame, extended) if self.archive else []
+        day = market.market_clock(time.time())["day"]
+        with self.lock:
+            kept = self.years.get(name)
+        if not kept or kept[0] != day:
+            kept = day, market.years(name)
+            with self.lock:
+                self.years = {**{k: v for k, v in self.years.items() if k in self.names}, name: kept}
+        return kept[1]
 
     def ensure(self, names):
         """Read symbols that have no quote yet, before a plan that depends on them is saved."""
@@ -421,6 +438,15 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.reply({}, status=400)
             return self.reply(report)
+        if path == "/api/candles":
+            query = parse_qs(route.query)
+            try:
+                rows = self.server.watch.candles(query.get("symbol", [""])[0].upper(), query.get("frame", [""])[0], query.get("extended") == ["1"])
+            except ValueError:
+                return self.reply({}, status=400)
+            except market.FeedError as exc:
+                return self.reply({"error": str(exc)}, status=503)
+            return self.reply({"rows": rows})
         if path == "/api/journal":
             query = parse_qs(route.query)
             with self.server.watch.lock:
@@ -493,7 +519,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(result)
         if path == "/":
             name = "live.html"
-        elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
+        elif path in ("/live.js", "/chart.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
                       "/parallel.js", "/mu-review.js", "/daily-review.js", "/rebound.js", "/exits.js", "/watching-results.json", "/fit-results.json", "/execution-results.json",
                       "/hybrid-results.json", "/hybrid.js", "/leverage.js", "/storage.html", "/storage.js", "/storage-cycle.json"):
             name = path[1:]
