@@ -87,6 +87,36 @@ class AccountTests(unittest.TestCase):
             curve, _ = study.account({"A": (plain, fund)}, {DAYS[i]: [.1]}, plain, dict.fromkeys(DAYS, .001), size, first=DAYS[245], last=DAYS[i+2], fee=0)
             self.assertAlmostEqual(curve[-1][1], 1+.1*part)
 
+    def test_in_a_cash_account_a_sale_is_spent_a_session_later(self):
+        plain = {d: (100., 100.) for d in DAYS[:60]}
+        found = {DAYS[i]: [.1, 0.] for i in (40, 41, 42)}
+        run = lambda size, **kw: study.cash_account({"A": (plain, plain)}, found, plain, size, first=DAYS[35], last=DAYS[50], fee=0, **kw)
+        # Two halves on day 40 use everything. Sold at the opening of 41, spent again on 42.
+        curve, note = run(study.CHOICES["cash"])
+        self.assertEqual((note["orders"], note["none"]), (6, 2))
+        self.assertAlmostEqual(curve[-1][1], 1.05**2)
+        curve, note = run(study.CHOICES["cash"], wait=False)
+        self.assertEqual(note["none"], 0)
+        self.assertAlmostEqual(curve[-1][1], 1.05**3)
+        # Two quarters leave the other half for the next evening.
+        curve, note = run(study.CHOICES["calm"])
+        self.assertEqual((note["none"], note["smaller"]), (0, 1))        # the gain of the first evening makes the last quarter too large
+        self.assertGreater(curve[-1][1], 1.07)
+
+    def test_a_cash_account_never_owes(self):
+        dips = {"QQQ": walk(1), "SMH": walk(2)}
+        rng = random.Random(3)
+        found = {d: [rng.gauss(.01, .04) for _ in range(rng.choice((1, 2)))] for d in DAYS[40::2]}
+        for size in (study.CHOICES["cash"], study.Size(1., 1., 1., 1., 9.)):
+            curve, note = study.cash_account(dips, found, dips["QQQ"][0], size, first=DAYS[35])
+            self.assertGreater(min(v for _, v in curve), .2)
+            self.assertGreater(note["none"], 0)
+        # With small orders and money that comes back at once it is the account of the first card without interest.
+        small = study.Size(.25, .25, .25, .25, 1.)
+        curve, _ = study.cash_account(dips, found, dips["QQQ"][0], small, first=DAYS[35], wait=False)
+        old, _ = study.account(dips, found, dips["QQQ"][0], dict.fromkeys(DAYS, .001), small, first=DAYS[35], loan=-.001)
+        self.assertAlmostEqual(curve[-1][1], old[-1][1], places=2)
+
     def test_choices_of_the_page(self):
         self.assertEqual(study.CHOICES["x1"], study.Size(.5, .25, .5, .25, 1.))
         self.assertEqual(study.CHOICES["x1.25"], study.Size(.625, .3125, .625, .3125, 1.25))

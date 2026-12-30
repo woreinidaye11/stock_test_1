@@ -44,7 +44,7 @@
     <div class="usShortcuts">
       <button data-symbol="SOXL" hidden>SOXL <small>+3×</small></button>
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
-      <a href="#gearing">杠杆</a>
+      <a href="#gearing">买多少</a>
       <a href="#double">翻倍单</a>
       <a href="#breakout">突破单</a>
       <a href="#exits">止损止盈</a>
@@ -88,7 +88,7 @@
         <p>突破单都是每只 25%。到 2026 年 12 月 24 日，没过完的第四季度也算，它就是上面最差的那个季度。想少亏，选最后一行：赚钱的季度最多，最差的季度只有第一行的一半不到。</p>
         <p><b>要打折扣看</b>　SOXL 早年的开盘价不准。突破单改用 SMH、XBI 的三倍推算，最后一行变成 52 / 67、+6.3%。突破单每次成本多算 0.2% 到 0.3%，是 50 / 67、+5.7%。没有算早盘顺势、税和换汇。</p>
         <p><b>SGOV 是什么</b>　只买 3 个月以内美国国债的 ETF，几乎不波动，年息跟着美国短期利率走，2026 年 12 月 23 日是 4.0%。IBKR 对每个币种的前 1 万美元现金不付利息，所以小账户的闲钱放着是白放。</p>
-        <p><b>为什么突破单不用先卖 QQQ</b>　突破的那天，QQQ 从开盘到 SOXL 触发平均已经涨了 0.5%，到隔天开盘平均再涨 0.2%。为了买突破单先卖 QQQ，会丢掉后面这一段，还要多付两次买卖成本，一个季度大约少赚 1 个百分点。一开盘就先卖好，会少赚 2 个。用保证金借一晚，利息可以忽略。没开保证金的账户只能先卖一部分。</p>
+        <p><b>为什么突破单不用先卖 QQQ</b>　突破的那天，QQQ 从开盘到 SOXL 触发平均已经涨了 0.5%，到隔天开盘平均再涨 0.2%。为了买突破单先卖 QQQ，会丢掉后面这一段，还要多付两次买卖成本，一个季度大约少赚 1 个百分点。一开盘就先卖好，会少赚 2 个。用保证金借一晚，利息可以忽略。现金账户借不了，卖 QQQ 的钱也要隔天才能用，所以要做突破单，就把那部分钱留成现金。</p>
       </details>
       <details><summary>为什么是这 3 只，不挑最强的股票</summary>
         <div class="tableWrap"><table class="odds"><thead><tr><th>2016 年 12 月以来</th><th>赚钱的季度</th><th>平均每季度</th><th>最差的季度</th><th>最多跌过</th></tr></thead><tbody>
@@ -104,36 +104,45 @@
         </details>
     </section>
     <section id="gearing" aria-labelledby="lvTitle">
-      <div class="title"><h2 id="lvTitle">杠杆和仓位 <small class="hint">点一种做法，下面算股数</small></h2><span class="pill">不改信号，不下单</span></div>
-      <p>先把闲着的现金用满，比借钱划算。只在大盘弱的时候加大，亏得比一直加大少。</p>
+      <div class="title"><h2 id="lvTitle">买多少 <small class="hint">现金账户，不借钱</small></h2><span class="pill">不改信号，不下单</span></div>
+      <p>点一种仓位，首页就按它显示股数，风险提示照样保留。</p>
       <div class="tableWrap" tabindex="0" aria-label="各种仓位的历史结果，可横向滚动"><table class="odds">
-        <thead><tr><th>做法</th><th>赚钱的季度</th><th>平均每季度</th><th>最差的季度</th><th>最多跌过</th><th>被迫减仓</th></tr></thead>
+        <thead><tr><th>仓位</th><th>赚钱的季度</th><th>平均每季度</th><th>最差的季度</th><th>最多跌过</th></tr></thead>
         <tbody id="lvPlans">
-          <tr data-plan="calm"><th><button type="button" aria-pressed="false">每笔 25%</button></th><td>57 / 67</td><td>+7.0%</td><td>−13%</td><td>−27%</td><td>没有</td></tr>
-          <tr data-plan="weak"><th><button type="button" aria-pressed="false">平时 25%，弱市 50%</button></th><td>59 / 67</td><td>+9.4%</td><td>−18%</td><td>−36%</td><td>没有</td></tr>
-          <tr data-plan="weakest"><th><button type="button" aria-pressed="false">平时 25%，弱市借到 1.25 倍</button></th><td>59 / 67</td><td>+10.9%</td><td>−20%</td><td>−39%</td><td>没有</td></tr>
-          <tr data-plan="cash"><th><button type="button" aria-pressed="false">每笔 50%，不借钱</button></th><td>56 / 67</td><td>+12.5%</td><td>−26%</td><td>−48%</td><td>没有</td></tr>
-          <tr data-plan="1"><th><button type="button" aria-pressed="false">原仓位 1 倍</button></th><td>56 / 67</td><td>+8.5%</td><td>−22%</td><td>−35%</td><td>没有</td></tr>
-          <tr data-plan="1.25"><th><button type="button" aria-pressed="false">原仓位 1.25 倍</button></th><td>55 / 67</td><td>+10.6%</td><td>−27%</td><td>−43%</td><td>3 次</td></tr>
-          <tr data-plan="1.5"><th><button type="button" aria-pressed="false">原仓位 1.5 倍</button></th><td>52 / 67</td><td>+11.6%</td><td>−31%</td><td>−49%</td><td>102 次</td></tr>
-          <tr data-plan="2"><th><button type="button" aria-pressed="false">原仓位 2 倍</button></th><td>50 / 67</td><td>+13.1%</td><td>−36%</td><td>−60%</td><td>106 次</td></tr>
+          <tr data-plan="calm"><th><button type="button" aria-pressed="false">每笔 25%</button></th><td>54 / 67</td><td>+6.6%</td><td>−14%</td><td>−28%</td></tr>
+          <tr data-plan="weak"><th><button type="button" aria-pressed="false">平时 25%，弱市 50%</button></th><td>56 / 67</td><td>+8.8%</td><td>−19%</td><td>−36%</td></tr>
+          <tr data-plan="1"><th><button type="button" aria-pressed="false">抄底 50%，突破 25%</button></th><td>54 / 67</td><td>+7.8%</td><td>−22%</td><td>−35%</td></tr>
+          <tr data-plan="cash"><th><button type="button" aria-pressed="false">每笔 50%</button></th><td>52 / 67</td><td>+11.3%</td><td>−24%</td><td>−46%</td></tr>
         </tbody>
       </table></div>
-      <p class="hint">2010 年 4 月到 2026 年 12 月 24 日，急跌反弹加突破单，闲钱放 SGOV。原仓位是抄底每只 50%、突破每只 25%。弱市指 QQQ 在 200 日均线下方，那时每笔都加大。没有一种做法在一个季度里翻倍，最好的是 2 倍那行的 +78% 和借到 1.25 倍那行的 +95%。</p>
+      <p class="hint">2010 年 4 月到 2026 年 12 月 24 日，急跌反弹加突破单。弱市指 QQQ 在 200 日均线下方。卖出的钱按下一个交易日才能再用算，闲钱按没有利息算。没有一种在一个季度里翻倍，最好的是 +71%。</p>
       <div class="dipControls">
         <label>账户（美元） <input id="lvMoney" type="number" min="1" max="1000000000" step="any" inputmode="decimal" placeholder="选填"></label>
-        <label>1 到 2 倍怎么放大 <select id="lvStyle"><option value="scaled">按原仓位放大</option><option value="full">整笔用足</option></select></label>
+        <button type="button" id="lvReset" hidden>不选，用原来的</button>
       </div>
-      <p id="lvLead" role="status" hidden></p>
-      <div class="tableWrap" tabindex="0" aria-label="每张单的股数和借款，可横向滚动"><table class="odds" id="lvOrders">
-        <thead><tr><th>单子</th><th>买多少</th><th>借多少</th><th>跌多少要补钱</th><th>亏的时候平均</th><th>最差一次</th></tr></thead>
+      <p id="lvLead" role="status"></p>
+      <div class="tableWrap" tabindex="0" aria-label="每张单的股数，可横向滚动"><table class="odds" id="lvOrders">
+        <thead><tr><th>单子</th><th>买多少</th><th>亏的时候平均</th><th>最差一次</th></tr></thead>
         <tbody id="lvRows"></tbody>
       </table></div>
       <p id="lvNote" class="hint"></p>
-      <details><summary>2 倍为什么用不满，强平怎么算</summary>
-        <p><a href="https://www.finra.org/rules-guidance/notices/09-53" target="_blank" rel="noopener noreferrer">监管规定</a> 3 倍基金的维持保证金是普通股票的三倍，也就是 75%。1 万美元的账户最多拿约 1.33 万美元的 SOXL、TQQQ 或 LABU。拿 1.25 倍时，基金再跌 20% 就要补钱，拿满 1.33 倍时一跌就要补。补不上，券商会直接卖掉一部分，通常卖在最低的时候。</p>
-        <p>上面的回测按这个上限下单，开盘和收盘各查一次，不够就当场卖到够。盘中没有查，实际被强平的次数会更多。借款利息按短期国债利率加 2% 算，改成加 6% 结果几乎一样，因为多数只借几天。</p>
+      <details><summary>现金账户有什么不一样</summary>
+        <p><b>钱要等一天</b>　美股卖出后<a href="https://www.finra.org/investors/insights/understanding-settlement-cycles" target="_blank" rel="noopener noreferrer">下一个交易日交收</a>，现金账户一般到那时才能再用。昨晚两张突破单都成交的话，今晚可能没有钱。按「平时 25%，弱市 50%」，历史上大约 4% 的单子没钱买，晚一天拿到钱让平均每季度少赚 0.1 个百分点。闲钱留现金就好，先买 SGOV 或 QQQ 的话，要提前一个交易日卖掉才有钱下单。</p>
+        <p><b>不能借钱，做空看类型</b>　下单前以 IBKR 显示的可用资金为准。IBKR 澳洲的现金账户分几种，按它的<a href="https://www.interactivebrokers.com/support/faq/content/short-sell-cash-account-ibkr-73512092" target="_blank" rel="noopener noreferrer">说明</a>只有 Trading 型可以做空，在账户设置的 Account Type 里看自己是哪一种。看跌不用做空，买 SQQQ 或 SOXS 就行。</p>
         <p>“亏的时候平均”和“最差一次”是这类单子自己的记录：SOXL、LABU 突破单从 2018 年算，抄底从 2010 年算。</p>
+      </details>
+      <details><summary>有保证金账户的话，各档杠杆是什么结果</summary>
+        <div class="tableWrap"><table class="odds"><thead><tr><th>闲钱放 SGOV</th><th>赚钱的季度</th><th>平均每季度</th><th>最差的季度</th><th>最多跌过</th><th>被迫减仓</th></tr></thead><tbody>
+          <tr><th>每笔 25%</th><td>57 / 67</td><td>+7.0%</td><td>−13%</td><td>−27%</td><td>没有</td></tr>
+          <tr><th>平时 25%，弱市 50%</th><td>59 / 67</td><td>+9.4%</td><td>−18%</td><td>−36%</td><td>没有</td></tr>
+          <tr><th>平时 25%，弱市借到 1.25 倍</th><td>59 / 67</td><td>+10.9%</td><td>−20%</td><td>−39%</td><td>没有</td></tr>
+          <tr><th>每笔 50%，不借钱</th><td>56 / 67</td><td>+12.5%</td><td>−26%</td><td>−48%</td><td>没有</td></tr>
+          <tr><th>原仓位 1 倍</th><td>56 / 67</td><td>+8.5%</td><td>−22%</td><td>−35%</td><td>没有</td></tr>
+          <tr><th>原仓位 1.25 倍</th><td>55 / 67</td><td>+10.6%</td><td>−27%</td><td>−43%</td><td>3 次</td></tr>
+          <tr><th>原仓位 1.5 倍</th><td>52 / 67</td><td>+11.6%</td><td>−31%</td><td>−49%</td><td>102 次</td></tr>
+          <tr><th>原仓位 2 倍</th><td>50 / 67</td><td>+13.1%</td><td>−36%</td><td>−60%</td><td>106 次</td></tr>
+        </tbody></table></div>
+        <p>原仓位是抄底每只 50%、突破每只 25%。<a href="https://www.finra.org/rules-guidance/notices/09-53" target="_blank" rel="noopener noreferrer">监管规定</a> 3 倍基金要 75% 的保证金，账户最多拿约 1.33 倍，所以 2 倍用不满。拿 1.25 倍时，基金再跌 20% 就要补钱，补不上会被券商卖掉一部分。先用满现金，比借钱划算。</p>
       </details>
       <details><summary>最近一段和去年，各档杠杆是什么结果</summary>
         <div class="tableWrap"><table class="odds"><thead><tr><th>带 v44 风险过滤，按保证金限制</th><th>2026-10-02 至 12-29</th><th>最多跌过</th><th>2025-04 至 2026-03</th><th>最多跌过</th></tr></thead><tbody>
@@ -355,7 +364,7 @@
         <p><b>3:00 要不要撤单</b>　不用。头两个小时以后才触发的也赚钱：2018 年以来 SOXL 130 次，62% 赚，平均 +0.86%，头两小时是 +1.33%。LABU 87 次平均 +0.38%，头两小时是 +0.98%。撤掉就白丢这一部分。</p>
         <p><b>什么时候卖</b>　买到之后的下一个开盘就卖，赚亏都卖，只拿一晚。买到后可以先挂好开盘市价单（MKT、OPG）。</p>
         <p><b>早上醒来亏着，要不要先卖</b>　别卖。收盘时亏着的，隔夜平均补回得更多：SOXL 平均 +0.77%，收盘时赚着的是 +0.44%。亏着就在收盘前卖掉的话，平均每次从 +0.98% 降到 +0.70%。LABU、另外 17 只基金和 2010 年以前的推算都是这样。</p>
-        <p><b>买多少</b>　每只用账户的 25%，钱先给急跌反弹用。闲钱在 QQQ 或 SGOV 里也不用先卖，用保证金借一晚。</p>
+        <p><b>买多少</b>　每只用账户的 25%，钱先给急跌反弹用。保证金账户的闲钱在 QQQ 或 SGOV 里也不用先卖，借一晚就行。现金账户要提前把钱留出来，别的仓位见<a href="#gearing">买多少</a>。</p>
         <p><b>为什么没有止损</b>　用纳指期货十年的分钟线试过：当晚跌回开盘价就卖，每次平均赚的从 +0.43% 降到 +0.23%。隔夜跳空时止损也挡不住，所以靠仓位控制。</p>
         <p><b>触发时没买到</b>　15 分钟内、价格还在触发价附近可以补买，平均少赚一些。再晚就算了。</p>
         <p><b>大盘弱的时候</b>　这条规则反而更好。QQQ 在 200 日均线下方时，SOXL 162 次里 65% 赚钱，平均 +1.93%，上方时是 +0.73%。</p>

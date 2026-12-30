@@ -41,6 +41,21 @@ function remember(key, value) {
   try { localStorage.setItem(key, value); } catch {}
 }
 
+// Parts of the account for a dip and for a breakout, and the same while QQQ is under its 200-day average.
+// The owner picks one in the sizing panel. Without a pick the sizes of the rules stay.
+const SIZES = {calm:[.25,.25,.25,.25], weak:[.25,.25,.5,.5], 1:[.5,.25,.5,.25], cash:[.5,.5,.5,.5]};
+let sizing = null;
+try { const saved = localStorage.getItem('kantu-size'); if (SIZES[saved]) sizing = saved; } catch {}
+function pickSize(plan) {
+  sizing = SIZES[plan] ? plan : null;
+  try { if (sizing) localStorage.setItem('kantu-size',sizing); else localStorage.removeItem('kantu-size'); } catch {}
+}
+function pickedSize() {
+  const p = SIZES[sizing], idle = board?.dips?.idle, weak = idle && !idle.hold;
+  return p ? {dip:p[weak ? 2 : 0], breakout:p[weak ? 3 : 1]} : null;
+}
+const dipDivisor = () => Math.round(1/(pickedSize()?.dip ?? 1/Number($('dipShare').value)));
+
 function groupMinutes(bars, width) {
   if (width === 1) return bars.slice();
   const out = [];
@@ -642,9 +657,9 @@ function renderHot() {
   const h = board?.hot, b = board?.breakout;
   $('hot').hidden = !h || !b;
   if (!h || !b) return;
-  const input = $('dipBudget'), money = input.validity.valid && input.valueAsNumber>0 ? input.valueAsNumber : 0, divisor = Number($('dipShare').value);
+  const input = $('dipBudget'), money = input.validity.valid && input.valueAsNumber>0 ? input.valueAsNumber : 0, divisor = dipDivisor(), part = pickedSize()?.breakout ?? b.share;
   const old = offline || Math.abs(Date.now()/1000-board.now)>90;
-  const used = (h.busy?.funds?.length || 0)/divisor+b.rows.filter(r=>r.step).length*b.share, room = !h.busy?.round && used+h.share<=1+1e-9;
+  const used = (h.busy?.funds?.length || 0)/divisor+b.rows.filter(r=>r.step).length*part, room = !h.busy?.round && used+h.share<=1+1e-9;
   const key = JSON.stringify([{...h,now:0}, board.guards, money, old, room]);
   if (key===hotDrawn) return;
   hotDrawn = key;
@@ -700,15 +715,15 @@ function renderBreakout() {
   $('breakout').hidden = !b;
   if (!b) return;
   const input = $('dipBudget'), money = input.validity.valid && input.valueAsNumber>0 ? input.valueAsNumber : 0;
-  const old = offline || Math.abs(now-board.now)>90, divisor = Number($('dipShare').value);
-  const raw = b.rows.filter(r=>r.step), room = b.busy?.round ? 0 : Math.floor((1-(b.busy?.funds?.length || 0)/divisor)/b.share+1e-9);
+  const old = offline || Math.abs(now-board.now)>90, divisor = dipDivisor(), part = pickedSize()?.breakout ?? b.share;
+  const raw = b.rows.filter(r=>r.step), room = b.busy?.round ? 0 : Math.floor((1-(b.busy?.funds?.length || 0)/divisor)/part+1e-9);
   const guard = r=>hotReplay(r) ? '延迟或补录' : riskNotice('breakout',r.fund,b.day);
   const orders = raw.filter(r=>!guard(r));
   const prices = Object.fromEntries(raw.map(r=>{
     const q = board.quotes.find(q=>q.symbol===r.fund);
     return [r.fund, b.open && q && !q.error && !q.stale ? q.price : r.live?.price ?? null];
   }));
-  const key = JSON.stringify([{...b,now:0}, board.guards, money, prices, old, room, divisor, now>=b.early]);
+  const key = JSON.stringify([{...b,now:0}, board.guards, money, prices, old, room, divisor, part, now>=b.early]);
   if (key===breakDrawn) return;
   breakDrawn = key;
   drawTrials(b, old, now>=b.early);
@@ -741,13 +756,13 @@ function renderBreakout() {
   $('breakTable').hidden = loading && !held.length;
   $('breakRows').replaceChildren(...b.rows.map(r => {
     const tr = document.createElement('tr'), add = (...args)=>studyCell(tr,...args);
-    const h = r.held, price = prices[r.fund], shares = money && valid(r.level) ? Math.floor(money*b.share/r.level) : 0;
+    const h = r.held, price = prices[r.fund], shares = money && valid(r.level) ? Math.floor(money*part/r.level) : 0;
     const last = h ? valid(h.net) ? `上一场按 ${fmt(h.sold)} 回算，${pct(100*h.net)}` : `上一场 ${fmt(h.paid)} 触发，核对持仓` : '';
     add('th', r.fund);
     add('td', fmt(r.close), pct(100*(r.close/r.before-1)));
     add('td', !r.step ? '—' : valid(r.level) ? fmt(r.level) : '开盘价 + '+fmt(r.step), r.step && valid(r.level) ? '开盘 '+fmt(r.opening) : '');
     const use = chosen.includes(r);
-    add('td', use ? Math.round(100*b.share)+'%' : '—', use && money ? cash(money*b.share)+(shares ? ` 约 ${shares} 股` : '') : '');
+    add('td', use ? Math.round(100*part)+'%' : '—', use && money ? cash(money*part)+(shares ? ` 约 ${shares} 股` : '') : '');
     const label = old ? '等待刷新' : r.step && guard(r) ? '风险观察' : r.step && !use && r.state!=='hit' ? (b.busy?.round ? '先不挂' : '闲钱不够，不挂') :
       {loading:'等收盘价', none:'没跌，不做', before:'开盘后挂单', opening:'等开盘价',
         waiting:valid(price) ? (price>=r.level ? '到价了，核对成交' : `还差 ${(100*(r.level/price-1)).toFixed(1)}%`) : '等触发', hit:'已触发'}[r.state];

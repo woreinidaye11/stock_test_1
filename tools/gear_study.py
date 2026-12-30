@@ -81,11 +81,53 @@ def account(dips, found, signal, bills, size, first=SINCE, last="9999", fee=FEE,
     return curve, note
 
 
+def cash_account(dips, found, signal, size, first=SINCE, last="9999", fee=FEE, wait=True):
+    """The same orders in an account that cannot borrow. Idle cash earns nothing.
+
+    wait: the money of a sale can only be spent at the next session, when it has settled. A breakout is worth what was paid
+    for it until it is sold. note counts orders that got less than they should, and those that got nearly nothing.
+    """
+    steps = {name: dict(zip(sorted(plain), bounce.follow([plain[d][1] for d in sorted(plain)]))) for name, (plain, _) in dips.items()}
+    strong = dict(zip(sorted(signal), bounce.rising([signal[d][1] for d in sorted(signal)])))
+    calendar = [d for d in sorted(set(signal).intersection(*(set(f) for _, f in dips.values()))) if first <= d < last]
+    cash, coming, held, night, curve = 1., 0., {}, [], [(calendar[0], 1.)]
+    note = dict(orders=0, smaller=0, none=0)
+
+    def spend(wanted, value):
+        nonlocal cash
+        money = min(wanted, cash)
+        note["orders"] += 1
+        note["smaller"] += money < .98*wanted
+        note["none"] += money < .1*wanted
+        money *= money > account_study.STILL*value
+        cash -= money
+        return money
+    for before, day in zip(calendar, calendar[1:]):
+        price, weak = {n: f[day] for n, (_, f) in dips.items()}, not strong.get(before, False)
+        worth = lambda k: sum(units*price[n][k] for n, units in held.items())
+        cash, coming = cash+coming, sum(money*(1+result) for money, result in night)
+        for name in [n for n in held if steps[n][before][0] == "sell"]:
+            coming += held.pop(name)*price[name][0]*(1-fee)
+        if not wait:
+            cash, coming = cash+coming, 0.
+        value = cash+coming+worth(0)
+        for name in [n for n in dips if n not in held and steps[n][before][0] == "buy"]:
+            money = spend((size.weak_dip if weak else size.dip)*value, value)
+            if money:
+                held[name] = money/(price[name][0]*(1+fee))
+        night = [(spend((size.weak_breakout if weak else size.breakout)*value, value), result) for result in found.get(day, ())]
+        curve.append((day, cash+coming+worth(1)+sum(money for money, _ in night)))
+    return curve, note
+
+
 def load(folder=bounce_study.FOLDER, breaks=breakout_study.FOLDER, last="9999"):
     read = bounce_study.load
     dips = {n: (read(folder, n, signal=True), read(folder, f)) for n, f in bounce.PAIRS.items()}
     return dict(dips=dips, found=account_study.nights(breaks, last=last), signal=read(folder, "QQQ", signal=True),
                 bills={d: v[1]/100 for d, v in read(folder, "IRX").items()})
+
+
+CASH = ("calm", "weak", "x1", "cash")       # choices without a loan
 
 
 def describe(curve, note):
@@ -119,14 +161,19 @@ def report(last="9999"):
     for name, size in CHOICES.items():
         curve, note = account(size=size, last=last, **data)
         rows[name] = describe(curve, note)
-    return dict(first=curve[0][0], last=curve[-1][0], margin=LEVERAGED, rows=rows, odds=odds(last))
+    data.pop("bills")
+    cash = {name: describe(*cash_account(size=CHOICES[name], last=last, **data)) for name in CASH}
+    return dict(first=curve[0][0], last=curve[-1][0], margin=LEVERAGED, rows=rows, cash=cash, odds=odds(last))
 
 
 if __name__ == "__main__":
     result = report()
     for name, row in result["rows"].items():
         print(f"{name:7}", json.dumps(row))
-    print(json.dumps(result["odds"], indent=1))
+    print("In a cash account, sales can be spent a session later")
+    for name, row in result["cash"].items():
+        print(f"{name:7}", json.dumps(row))
+    print(json.dumps(result["odds"]))
     data = load()
     print("the loan costs 6 points over bills", describe(*account(size=CHOICES["x2"], loan=.06, **data)))
     print("the broker asks for 100%", describe(*account(size=CHOICES["x2"], need=1., **data)))

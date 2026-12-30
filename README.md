@@ -152,7 +152,7 @@ While nothing is held, the panel says at which SOXL and TQQQ price the next purc
 
 ### Position size and leverage
 
-The [sizing panel](http://127.0.0.1:8765/#gearing) compares eight ways to size the dip rule and the breakouts since 2010, from 25% an order to twice the usual size on margin, and turns the chosen one into shares, the loan and the fall that triggers a margin call. A 3x fund needs 75% equity, so an account can hold about 1.33 times its worth in them. Using idle cash first gained nearly as much as borrowing to 2x, with a much smaller fall. The choice never changes a signal. The [note in Chinese](docs/leverage.md) also covers five entry ideas that did not hold up: first pullbacks of leaders, gap continuation, shorting failed rallies, 15-minute trends with limit orders, and switching by market direction.
+The [sizing panel](http://127.0.0.1:8765/#gearing) compares four ways to size the dip rule and the breakouts in a cash account since 2010. It never borrows, and money from a sale waits for the next session. Picking one shows shares and typical losses, and the first card uses the same amounts. Risk labels stay, and a pick never changes a signal. A folded table covers margin accounts up to twice the usual size. A 3x fund needs 75% equity, so an account can hold about 1.33 times its worth in them, and using idle cash first gained nearly as much as borrowing to 2x with a much smaller fall. The [note in Chinese](docs/leverage.md) also covers five entry ideas that did not hold up: first pullbacks of leaders, gap continuation, shorting failed rallies, 15-minute trends with limit orders, and switching by market direction.
 
 ### The current round
 

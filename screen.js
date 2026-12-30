@@ -133,6 +133,7 @@
     if (localStorage.getItem('kantu-idle-fund')==='SGOV') waits.value = 'SGOV';
   } catch {}
   share.onchange = () => {
+    pickSize(null);         // the last choice counts
     try { localStorage.setItem('kantu-dip-denominator',share.value); } catch {}
     renderBounce(data?.bounce);
     renderClassic();
@@ -151,7 +152,7 @@
     const c = board?.classic, info = data?.bounce;
     $('classic').hidden = !c;
     if (!c) return;
-    const divisor = Number(share.value), input = budget.validity.valid && budget.valueAsNumber>0 ? budget.valueAsNumber : 0;
+    const divisor = dipDivisor(), input = budget.validity.valid && budget.valueAsNumber>0 ? budget.valueAsNumber : 0;
     const key = JSON.stringify([c, divisor, input, info?.rows, info?.idle, offline, board.clock.open]);
     if (key===classicDrawn) return;
     classicDrawn = key;
@@ -193,10 +194,12 @@
     const b = board?.breakout, t = board?.trend, info = data?.bounce;
     $('focus').hidden = !b || !info?.rows?.length;
     if ($('focus').hidden) return;
-    const divisor = Number(share.value), input = budget.validity.valid && budget.valueAsNumber>0 ? budget.valueAsNumber : 0;
+    const divisor = dipDivisor(), input = budget.validity.valid && budget.valueAsNumber>0 ? budget.valueAsNumber : 0;
     const now = Math.max(Date.now()/1000, board.now), old = offline || Math.abs(Date.now()/1000-board.now)>90;
+    const picked = pickedSize(), part = picked?.breakout ?? b.share;
+    if (picked) share.value = String(divisor);
     const bold = board.double, trade = bold?.trade;            // the bold trade takes the whole account
-    const key = JSON.stringify([b.rows, board.hot?.rows, board.guards, b.day, b.open, b.busy, bold, t?.state, t?.signal, t?.next, info, divisor, input, old, waits.value, Math.floor(now/60)]);
+    const key = JSON.stringify([b.rows, board.hot?.rows, board.guards, b.day, b.open, b.busy, bold, t?.state, t?.signal, t?.next, info, divisor, part, input, old, waits.value, Math.floor(now/60)]);
     if (key===focusDrawn) return;
     focusDrawn = key;
     const dollars = x => x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
@@ -229,18 +232,19 @@
         steps.push([b.start,`核对 ${lot}`]);
       }
       if (x?.step) {
-        const fits = room>=b.share-1e-9 || x.state==='hit';
+        const fits = room>=part-1e-9 || x.state==='hit';
         const guard = hotReplay(x) ? '延迟或补录' : riskNotice('breakout',fund,b.day);
-        if (fits && !guard) room -= b.share;
-        if (guard) { if (x.hit || !keeps) todo(4,'仅观察',`本场突破仅观察。${guard}。${x.hit ? '已触价，请单独核对持仓和止损。' : ''}`); }     // not next to an order of the dip rule
+        if (fits && !guard) room -= part;
+        if (guard) { if (x.hit || !keeps) todo(4,'仅观察',`本场突破仅观察。${guard}。${x.hit ? '已触价，请单独核对持仓和止损。' : picked ?
+          `要做的话，${valid(x.level) ? `触发价 ${fmt(x.level)}` : `开盘价加 ${fmt(x.step)} 是触发价`}，挂买入止损单（STP，当天有效），按你选的仓位用 ${amount(part, valid(x.level) ? x.level : x.close+x.step)}。` : ''}`); }     // not next to an order of the dip rule
         else if (!fits) say.push(trade ? '有突破单，但翻倍单在进行，不挂。' : '有突破单，但闲钱不够，这场不挂。');
         else if (x.state==='hit') {
           todo(3,'已触发',`突破单 ${adelaideTime(x.hit)} 在 ${fmt(x.paid)} 触发。原模型在${later}退出，实际持仓请在券商核对。`);
           steps.push([b.next,`卖 ${lot}`]);
         } else {
           const price = x.live && !old ? `现价 ${fmt(x.live.price)}，${x.live.price>=x.level ? '已经到了，马上核对成交。' : `还差 ${(100*(x.level/x.live.price-1)).toFixed(1)}%。`}` : '';
-          if (valid(x.level)) todo(2,'挂单',`挂买入止损单（STP，当天有效），触发价 ${fmt(x.level)}，用 ${amount(b.share, x.level)}。${price}`);
-          else todo(2,'挂单',`${b.open ? '等开盘价出来' : opening+'价出来后'}，加 ${fmt(x.step)} 就是触发价，挂买入止损单（STP，当天有效），用 ${amount(b.share)}。`);
+          if (valid(x.level)) todo(2,'挂单',`挂买入止损单（STP，当天有效），触发价 ${fmt(x.level)}，用 ${amount(part, x.level)}。${price}`);
+          else todo(2,'挂单',`${b.open ? '等开盘价出来' : opening+'价出来后'}，加 ${fmt(x.step)} 就是触发价，挂买入止损单（STP，当天有效），用 ${amount(part)}。`);
           say.push('整场有效，不用守，也不用撤。');
           resting = true;
           steps.push([b.start,`挂 ${fund}`], [b.next,`卖 ${lot}（买到的话）`]);
@@ -331,8 +335,10 @@
       $('focusBold').replaceChildren(link,s?.wait ? ` · 等待 ${localFull.format(s.look*1000)} 的市场宽度。` :
         risk ? ` · ${risk}，仅观察。` : ' · 长线高风险模型，单独统计。');
     }
-    const [won, mean, worst, deepest] = past[waits.value][divisor];
-    text('focusRisk', `原模型历史数据（未应用风险提醒） · 2010 年以来 67 个季度有 ${won} 个赚钱，平均每季度 +${mean}%，最差 −${worst}%，从高点最多跌过 ${deepest}%${input ? `（现在约合 ${dollars(input*deepest/100)}）` : ''}。`);
+    // With a pick: quarters that made money, mean, worst and deepest fall in a cash account, from tools/gear_study.py
+    const own = {calm:[54,6.6,14,28], weak:[56,8.8,19,36], 1:[54,7.8,22,35], cash:[52,11.3,24,46]}[sizing];
+    const [won, mean, worst, deepest] = own || past[waits.value][divisor];
+    text('focusRisk', `${own ? '你选的仓位，按现金账户算' : '原模型历史数据'}（未应用风险提醒） · 2010 年以来 67 个季度有 ${won} 个赚钱，平均每季度 +${mean}%，最差 −${worst}%，从高点最多跌过 ${deepest}%${input ? `（现在约合 ${dollars(input*deepest/100)}）` : ''}。`);
     const inFund = !weak && waits.value==='QQQ';
     text('focusWeak', (weak ? 'QQQ 在 200 日均线下方。' : 'QQQ 在 200 日均线上方。')+
       `历史模型的闲置资金按 ${inFund ? 'QQQ' : 'SGOV'} 估算。隔夜跳空和杠杆可能扩大亏损，模型仓位仅作对照。`);
@@ -347,7 +353,7 @@
     if ($('bounce').hidden) return;
     const {rows, idle} = info, day = value => value.slice(5).replace('-','/'), last = rows.map(r=>r.day).concat(idle.day).sort()[0];
     const when = value => board?.clock.open && board.clock.day===value ? '今天开盘' : `美东 ${day(value)} 开盘`;
-    const divisor = Number(share.value), input = budget.validity.valid && budget.valueAsNumber>0 ? budget.valueAsNumber : 0;
+    const divisor = dipDivisor(), input = budget.validity.valid && budget.valueAsNumber>0 ? budget.valueAsNumber : 0;
     const dollars = x => x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
     const part = n => Math.round(100*n/divisor)+'%'+(input ? `（${dollars(input*n/divisor)}）` : '');
     const active = rows.filter(r=>r.action==='buy' || r.action==='hold');
