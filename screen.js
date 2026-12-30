@@ -6,7 +6,7 @@
   let data, filter = '', theme = '', page = 0, timer, pending;
   function matches(row, key) {
     if (key==='luk') return !!row.signal || !!data?.latest?.strategy?.plan.candidates[row.symbol];
-    return key==='all' || row.pick===key;
+    return key==='all' || row.pick===key && (key!=='near' || row.fall>=-10);
   }
   // The deepest fall first, then the one that is nearest to its price.
   const order = {dip:(a,b)=>a.rsi-b.rsi, near:(a,b)=>b.fall-a.fall, pop:(a,b)=>b.rsi-a.rsi};
@@ -534,8 +534,9 @@
       }
       cell(row.symbol);
       const item = last.strategy?.plan.candidates[row.symbol];
-      const back = {look:'已回升',soon:'待回升'}[row.signal], label = filter==='luk' ? back || '次日观察' : tabs[row.pick] || (back ? '回踩 · '+back : '—');
-      const status = cell(label+((row.pick || back) && !row.confirmed ? ' · 暂估' : ''),row.pick==='dip'?'up':row.pick==='pop'?'down':back || item?'e10':'');
+      const back = {look:'已回升',soon:'待回升'}[row.signal], kind = row.pick==='near' && row.fall<-10 ? '强势' : tabs[row.pick];
+      const label = filter==='luk' ? back || '次日观察' : filter!=='all' ? '' : kind || (back ? '回踩 · '+back : '—');
+      const status = cell([label,(row.pick || back) && (row.confirmed ? !label && '已收盘' : '暂估')].filter(Boolean).join(' · '),row.pick==='dip'?'up':row.pick==='pop'?'down':back || item?'e10':'');
       if (item && filter==='luk') {
         const note = document.createElement('small');
         note.className = 'levels';
@@ -543,9 +544,9 @@
         status.append(note);
       }
       cell(fmt(row.price));
-      cell(pct(row.change),direction(row.change));
-      cell(fmt(row.buyAt));
+      cell(fmt(row.buyAt),row.pick==='dip'?'up':'');
       cell(!valid(row.fall) ? '—' : row.pick==='dip' ? '已到' : pct(row.fall));
+      cell(pct(row.change),direction(row.change));
       cell(valid(row.rsi) ? row.rsi.toFixed(1) : '—');
       cell(pct(row.half),direction(row.half));
       cell(pct(row.fifty));
