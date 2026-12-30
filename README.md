@@ -99,6 +99,8 @@ The dashboard marks backfilled trial signals as review only. The [LABU and ANT r
 
 [v42 multi-timeframe research](http://127.0.0.1:8765/#parallel) tracks the original v41 breakouts alongside simulated pullback limits. It also records separate long and short setups, with completed candles, sector comparisons, failure reasons and fill rates. The [method and replay results](docs/v42.md) explain why the new filters remain observational. The watchlist chart now includes 15-minute candles.
 
+The [v43 MU and MUU closing review](http://127.0.0.1:8765/#muReview) compares the last two completed sessions. Select a rejected MU setup to compare a delayed short with a resting limit, or enter a MUU reference price to check the first touch and subsequent rebound. See the [519-session study](docs/mu-review.md).
+
 ### Opening gaps, overnight context and longer horizons
 
 [开盘与长线](http://127.0.0.1:8765/#opening), folded under 研究记录 at the end of the page, compares recent US opens, gaps, first half-hours and regular-session returns. The fixed 20:00–01:00 ET NQ window is a futures proxy. Direct overnight ETF samples stay separate. The dashboard adds the actual open when available and a separate SOXL estimate after 10:00. Missing inputs and synthetic overnight prices never substitute for observed prices.

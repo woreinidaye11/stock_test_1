@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="live.css">
   <script defer src="live.js"></script>
   <script defer src="parallel.js"></script>
+  <script defer src="mu-review.js"></script>
   <script defer src="opening.js"></script>
   <script defer src="double.js"></script>
   <script defer src="screen.js"></script>
@@ -41,6 +42,7 @@
       <a href="#double">翻倍单</a>
       <a href="#breakout">突破单</a>
       <a href="#parallel">多周期 · v42</a>
+      <a href="#muReview">MU 复盘</a>
       <a href="#intraday">早盘顺势</a>
       <a href="#bounce">急跌反弹</a>
       <a href="#turns">分钟反转</a>
@@ -257,6 +259,40 @@
         <p>对照只用 v41 两只基金和排名第一的热门股实际触发价。首次 5 分钟确认最早 09:45，失守触发价或 VWAP 就放弃。条件满足后留出 5 分钟，以突破位模拟限价，15 分钟有效，穿过至少 0.01 美元才算成交。区间两端是 VWAP 与模拟限价。真实交易可能排不到或只成交一部分。</p>
         <p>统一在下一交易日开盘退出，按投入金额扣往返成本，SOXL 为 0.10%，其余 0.20%。未计借券费、分红、税费和拆并股影响。每次机会均值把放弃和到期未成交计为零。行情缺失、补录和未结算不进入已完成对照。统计覆盖全部本机记录，独立扫描单列，未套用账户可用资金。</p>
       </details>
+    </section>
+    <section id="muReview" aria-labelledby="mrTitle">
+      <div class="title">
+        <h2 id="mrTitle">MU 与 MUU 收盘复盘 <small class="hint">v43 · 仅回放</small></h2>
+        <div class="studyFilters"><select id="mrDay" aria-label="复盘美东交易日" hidden></select><span class="pill" id="mrStatus">正在读取收盘行情</span></div>
+      </div>
+      <div id="mrContent" hidden>
+        <div class="mrGrid">
+          <div>
+            <div class="title"><strong id="mrStock"></strong><span class="hint" id="mrStockNote"></span></div>
+            <svg id="mrStockChart" role="img" aria-label="MU 五分钟收盘价与所选信号位置"></svg>
+          </div>
+          <div>
+            <div class="title"><strong id="mrFund"></strong><label class="hint">回放跌至 <input id="mrLevel" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="填价格" autocomplete="off"></label></div>
+            <svg id="mrFundChart" role="img" aria-label="MUU 分钟收盘价与首次触及参考价的位置"></svg>
+          </div>
+        </div>
+        <p id="mrStop" role="status"></p>
+        <h3>空方 75 分 · 只差日线</h3>
+        <p id="mrHint" class="hint"></p>
+        <div id="mrOptions" role="group" aria-label="选择 75 分出现的美东时间"></div>
+        <div id="mrResults" class="mrGrid"></div>
+        <p id="mrNote" class="hint"></p>
+        <details><summary>这类信号有多少次赚钱？</summary>
+          <p>2024 年 5 月至 2026 年 12 月 24 日共 519 个可用交易日，历史有缺月，不含 12 月 29 日。每组每天取首次，等 5 分钟模拟做空 MU，收盘前 5 分钟平仓，往返扣 0.20%。</p>
+          <div class="tableWrap"><table class="odds"><thead><tr><th>日线条件</th><th>盈利 / 成交</th><th>胜率</th><th>每笔均值</th></tr></thead><tbody>
+            <tr><th>只差日线</th><td>45 / 128</td><td>35.16%</td><td>−0.14%</td></tr>
+            <tr><th>日线分歧</th><td>15 / 30</td><td>50.00%</td><td>+0.33%</td></tr>
+            <tr><th>前收低于 EMA21 且 EMA10 更高</th><td>7 / 13</td><td>53.85%</td><td>+0.59%</td></tr>
+          </tbody></table></div>
+          <p>最后一组中位数仅 +0.04%。等反弹限价只成交 6 笔，3 胜、均值 +0.51%。样本小，不能把分数当胜率。以上组别重叠，未计借券费和券源限制。</p>
+        </details>
+        <p class="hint">美东常规盘 · Yahoo Finance · 收盘 15 分钟后更新。触价按分钟最低价核对，不能确认 IBKR 是否成交。回放不发单，不计入实时胜率。</p>
+      </div>
     </section>
     <section id="intraday" hidden>
       <div id="trend" hidden>

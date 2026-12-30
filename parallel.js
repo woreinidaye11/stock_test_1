@@ -116,7 +116,8 @@
       btn.type='button';
       btn.dataset.symbol=r.symbol;
       btn.setAttribute('aria-pressed',String(r===row));
-      const signal=r.long?.limit?'多确认':r.short?.limit?'空确认':null;
+      const veto=r.short?.score===75 && r.short.why.length===1 && r.short.why[0]==='日线方向不符';
+      const signal=r.long?.limit?'多确认':r.short?.limit?'空确认':veto?'日线拦截':null;
       const failure=['failed','lost'].includes(r.long?.status)?'冲高失守':['failed','lost'].includes(r.short?.status)?'下破收回':'观察中';
       btn.append(element('b',r.symbol),element('small',grade(r.daily.bias),'hint'),
         element('span',r.long?.score ?? '—','up'),element('span',r.short?.score ?? '—','down'),
