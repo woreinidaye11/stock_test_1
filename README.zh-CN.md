@@ -256,6 +256,8 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 
 **阿德莱德每天 03:00 起静音，07:00 恢复。** 项目命令跳过信号、断线、恢复、启动和测试推送。运行中的观察仍记录去重，醒来不补推。这个设置只管 Kantu 项目发起的通知。看板、分钟存档和已有信号跟踪照常运行。`python tools/claude_alerts.py --can-push` 只查当前时段，不发消息。
 
+**每晚一条今晚做什么。** `python tools/tonight.py` 按看板算好的结果写一句话：开盘卖什么、SOXL 突破单的触发价怎么算、买多少股、抄底要等的价。`--open` 在开盘后给出准确的触发价。账户金额和仓位写在本机的 `.kantu-local/push.json`，例如 `{"account": 10000, "size": "weak"}`，不会提交。脚本自己不发消息，由 Claude Code 会话定时运行后推送，会话关闭就停。只跟 SOXL 和 TQQQ，LABU 从 2024 年起几乎没有多赚，还让最深的一次跌得更深，所以不推。
+
 这是一个手动启动的可选提醒。电脑端看板独立运行。Claude Mem 只保存项目记忆。推送由 Claude Code 会话发出，可能消耗账号额度。首次使用前请确认你愿意把触发提醒的股票代码、方向、美元价格和美东时间交给 Claude，这些信息也可能显示在锁屏上。
 
 1. 在已登录的 Claude Desktop 中打开 **Code**，用本仓库文件夹新建**本地**会话。电脑和手机的 Claude 使用同一个账号和组织，iPhone 允许通知。Windows 需要 Git Bash 和 Python。
@@ -323,6 +325,7 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 | `tools/ways_study.py`、`tools/sprint_study.py`、`tools/holding_study.py` | 两种打法、旧名单与持有时间的离线研究 |
 | `tools/setups.py`、`tools/journal.py`、`journal.js`、`tools/replay_signals.py` | 多空扫描、分钟反转、主题排名与本机信号追踪 |
 | `tools/watch_bars.py` | 自选行情存档、补录、查询与历史指标 |
+| `tools/tonight.py` | 每晚推送用的一句话：今晚卖什么、买什么、触发价和股数 |
 | `tools/claude_alerts.py`、`.claude/skills/kantu-alerts/` | 自选股提醒数据和手动启动的 Claude Code 命令 |
 | `index.html` | 页面、画笔、对错的算法 |
 | `outside.js` | 记录、GPT 和 Claude 的点评、设置 |

@@ -1,0 +1,95 @@
+"""The daily line for the phone. Made-up boards, no network access."""
+import io
+import json
+import re
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+
+import market
+import tonight
+
+DAY, NEXT = "2026-12-30", "2026-12-31"
+START, THEN = market.session(date.fromisoformat(DAY))[0], market.session(date.fromisoformat(NEXT))[0]
+OWNER = {"account": 10000, "size": "weak"}
+
+
+def board(action="wait", weak=True, fund=None, **changes):
+    row = dict(fund="SOXL", day=DAY, close=37.2, before=39.64, step=1.21, state="before", held=None)
+    row.update(changes)
+    dips = [dict(index="QQQ", fund="TQQQ", next=DAY, action="wait", close=674.72, price=53.01, buyAt=655.23),
+            dict(index="SMH", fund="SOXL", next=DAY, action=action, close=444.03, price=37.2, buyAt=420.53 if action == "wait" else None)]
+    return dict(breakout=dict(day=DAY, start=START, next=THEN, rows=[dict(fund="LABU", day=DAY, step=5.4, state="before", close=222., held=dict(hit=1, paid=228.))]+([row] if fund is None else [])),
+                dips=dict(rows=dips, idle=dict(hold=not weak)), guards={})
+
+
+class LineTests(unittest.TestCase):
+    def plan(self, *args, owner=OWNER, now=START-3*3600, **kw):
+        text = tonight.plan(board(*args, **kw), owner, now)
+        self.assertLessEqual(len(text), tonight.MOST)
+        self.assertNotIn("LABU", text)
+        return text
+
+    def test_an_evening_with_an_order(self):
+        text = self.plan()
+        self.assertTrue(text.startswith("周四 1:00开盘：SOXL涨到开盘价+1.21才买，50%约130股，周五 1:00开盘卖。"))
+        self.assertIn("SOXL约31.3(SMH收≤420.53)", text)
+        self.assertIn("TQQQ约48.4(QQQ收≤655.23)", text)
+        self.assertIn("25%约65股", self.plan(weak=False))
+        self.assertIn("50%，", self.plan(owner={}))                 # no account: only the part, in the usual size
+        flagged = board()
+        flagged["guards"]["breakout|SOXL|long|"] = dict(why=["前收低于两条均线"])
+        self.assertIn("(有风险提示)", tonight.plan(flagged, OWNER, START-60))
+
+    def test_the_dip_rule_comes_first(self):
+        bought = self.plan("buy")
+        self.assertTrue(bought.startswith("周四 1:00开盘：开盘买SOXL 50%约134股，SMH跌到恐慌价了；SOXL涨到"))
+        self.assertIn("抄底的SOXL开盘卖；", self.plan("sell"))
+        self.assertIn("抄底的SOXL继续拿；", self.plan("hold"))
+        self.assertIn("昨晚的SOXL买到了就开盘卖；", self.plan(held=dict(hit=1, paid=38.)))
+        self.assertNotIn("昨晚的SOXL", self.plan(held=dict(hit=1, paid=38., net=.01)))
+
+    def test_nothing_to_do_and_nothing_known(self):
+        self.assertIn("SOXL昨天没跌，不挂突破单。抄底等", self.plan(step=None, state="none"))
+        self.assertIn("还没算出来", self.plan(step=None, state="loading"))
+        self.assertEqual(self.plan(now=START-3*86400), "今晚美股休市，不用看盘。下一场周四 1:00开盘。")
+        self.assertEqual(tonight.plan({}, OWNER, START), tonight.DOWN)
+        stale = board()
+        stale["dips"]["rows"][1]["next"] = "2026-12-29"
+        self.assertIn("SOXL抄底价还没更新。", tonight.plan(stale, OWNER, START-60))
+
+    def test_the_exact_order_after_the_opening(self):
+        after = lambda now=START+90, **kw: tonight.opening(board(**kw), OWNER, now)
+        self.assertEqual(after(level=39.01, opening=37.8, state="waiting"),
+                         "SOXL开37.80，触发价39.01：挂买入STP，50%约128股，当天有效，挂好可以睡。先看可用资金。周五 1:00开盘卖。")
+        self.assertIn("还没读到", after())
+        self.assertIn("没挂就别追", after(level=39.01, opening=37.8, state="hit"))
+        self.assertEqual([after(step=None), after(now=START-60, level=39.01), tonight.opening({}, OWNER, START)], ["", "", ""])
+
+    def test_the_sizes_are_those_of_the_page(self):
+        page = (Path(tonight.__file__).resolve().parents[1]/"live.js").read_text(encoding="utf-8")
+        found = re.search(r"const SIZES = \{(.*?)\};", page).group(1)
+        shown = {k: tuple(float(x) for x in v.split(",")) for k, v in re.findall(r"(\w+):\[([^\]]+)\]", found)}
+        self.assertEqual(shown, tonight.SIZES)
+
+    def test_the_command_survives_a_missing_service_and_file(self):
+        def run(*argv, **kw):
+            out = io.StringIO()
+            out.reconfigure = lambda **_: None
+            with patch("sys.argv", ["tonight.py", *argv]), patch.object(tonight.claude_alerts, "get_board", **kw), patch("time.sleep"), \
+                    patch("time.time", side_effect=[START+20*i for i in range(1, 90)]), redirect_stdout(out):
+                tonight.main()
+            return out.getvalue().strip()
+        with tempfile.TemporaryDirectory() as folder, patch.object(tonight, "SETTINGS", Path(folder)/"push.json"):
+            self.assertEqual(run(side_effect=OSError), tonight.DOWN)
+            tonight.SETTINGS.write_text(json.dumps(OWNER))
+            ready = board(level=39.01, opening=37.8, state="waiting")
+            self.assertIn("128股", run("--open", side_effect=[board(), ready]))
+            self.assertEqual(run("--open", return_value=board(step=None)), "")
+
+
+if __name__ == "__main__":
+    unittest.main()
