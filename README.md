@@ -150,6 +150,10 @@ From April 2010 through Dec 24, 2026, 70% of 210 historical trades made money af
 
 While nothing is held, the panel says at which SOXL and TQQQ price the next purchase would come, and how a 1% fall in this session moves that level. With QQQ under its 200-day average the rule bought 56 times since 2010, 77% won, with a mean of +6.0%. The [price level note in Chinese](docs/rebound.md) compares resting limits at several depths, buying at the first touch, single chip stocks and same-day reversals. None of those beat waiting for the close.
 
+### Position size and leverage
+
+The [sizing panel](http://127.0.0.1:8765/#gearing) compares eight ways to size the dip rule and the breakouts since 2010, from 25% an order to twice the usual size on margin, and turns the chosen one into shares, the loan and the fall that triggers a margin call. A 3x fund needs 75% equity, so an account can hold about 1.33 times its worth in them. Using idle cash first gained nearly as much as borrowing to 2x, with a much smaller fall. The choice never changes a signal. The [note in Chinese](docs/leverage.md) also covers five entry ideas that did not hold up: first pullbacks of leaders, gap continuation, shorting failed rallies, 15-minute trends with limit orders, and switching by market direction.
+
 ### The current round
 
 **本轮计划**, above the watchlist, turns fixed rules into orders a person can place. Choose **开始第一轮**, pick one of two ways, and enter the net liquidation value shown by the broker. Equity, share counts and prices stay in `.kantu-local/plan.json`, shared by the PC and the phone. Only ticker symbols go to the data provider. The service still has no broker connection and places no orders.

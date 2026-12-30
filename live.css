@@ -443,7 +443,7 @@ td button {color: var(--blue); padding: 3px 10px}
 .focusRow small {display: block; color: var(--soft); font-size: 11px}
 .focusRow p {margin: 0; max-width: 78ch}
 .focusRow .pill {justify-self: start; white-space: nowrap}
-#exits,#dailyReview,#hybrid {font-variant-numeric: tabular-nums; scroll-margin-top: 14px; margin-bottom: 18px; padding: 16px 20px}
+#exits,#dailyReview,#hybrid,#gearing {font-variant-numeric: tabular-nums; scroll-margin-top: 14px; margin-bottom: 18px; padding: 16px 20px}
 #hybrid select {font:inherit; color:var(--ink); background:var(--card); padding:6px 9px; border:1px solid var(--line); border-radius:7px; max-width:100%}
 .hyChoices {display:flex; flex-wrap:wrap; gap:6px}
 #hyLead {font-weight:600; margin:10px 0}
@@ -452,9 +452,15 @@ td button {color: var(--blue); padding: 3px 10px}
 #hybrid summary {color:var(--blue)}
 #hySource {margin:8px 0}
 #hybrid table {font-size:13px}
-#hyRows button {border-color:transparent; font-weight:600}
-#hyRows tr.selected,#hyRows tr.selected td:first-child {background:var(--accent)}
-#hyRows button[aria-pressed=true] {color:var(--blue);border-color:var(--blue)}
+#hyRows button,#lvPlans button {border-color:transparent; font-weight:600}
+#hyRows tr.selected,#hyRows tr.selected td:first-child,#lvPlans tr.selected,#lvPlans tr.selected th {background:var(--accent)}
+#hyRows button[aria-pressed=true],#lvPlans button[aria-pressed=true] {color:var(--blue);border-color:var(--blue)}
+#lvPlans button {padding:3px 8px; text-align:left; white-space:normal}
+#lvPlans th {min-width:136px}
+#gearing .odds {font-size:13px}
+#gearing .odds th small,#gearing .odds td small {display:block; color:var(--soft); font-size:11px; font-weight:400}
+#gearing .dipControls {margin-top:14px}
+#gearing details {margin-top:8px}
 #hyMonths {display:grid;grid-template-columns:repeat(auto-fit,minmax(236px,1fr));gap:8px 24px;max-height:324px;overflow:auto}
 .hyMonth {display:grid;grid-template-columns:62px 1fr 62px;align-items:center;gap:2px 6px;font-size:12px}
 .hyMonth span {grid-row:span 2}

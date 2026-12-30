@@ -177,6 +177,10 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 
 没有信号时，面板会写出 SOXL 和 TQQQ 大约要跌到什么价才值得接，以及这一场再跌 1% 的话，下一场的门槛变成多少。为什么跌一点不接、为什么不用单只股票搏，见[反弹价位](docs/rebound.md)。
 
+### 杠杆和仓位
+
+[杠杆和仓位](http://127.0.0.1:8765/#gearing)比较八种加仓位的做法，从每笔 25% 到原仓位的 2 倍，写出 2010 年以来的季度成绩。点一种做法，填账户金额，就会算出每张单的股数、要借多少、跌多少要补钱。金额只留在页面里。3 倍基金要 75% 的保证金，账户最多拿约 1.33 倍。先用满现金，再考虑借钱。选哪一种都不改信号，也不下单。五类新入场的测试结果在同一栏，见[做法、数字和局限](docs/leverage.md)。
+
 ### 本轮计划
 
 自选列表上方的「本轮计划」把规则变成可以照着做的单子。点「开始第一轮」，选一种打法，填 IBKR 的总净值（Net Liquidation Value）。净值、股数和价格只存在本机的 `.kantu-local/plan.json`，电脑和手机共用，只有股票代码会用来查行情。看板仍然不连接券商，也不下单。
@@ -309,6 +313,8 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 | `plan.js`、`tools/plan.py`、`tools/sprint.py` | 本轮计划的页面、本机记录和规则 |
 | `tools/bounce.py`、`tools/bounce_study.py`、`tools/depth_study.py` | 急跌反弹的规则、回测和买入价位对照 |
 | `rebound.js`、`tools/rebound.py`、`tools/rebound_study.py` | 个股收复昨收的观察和分钟回放 |
+| `leverage.js`、`tools/gear_study.py`、`tools/leverage.py` | 仓位和借款的试算、2010 年以来的账户回测、v47 时段的压力测试 |
+| `tools/entry_lab.py`、`tools/entry_lab_study.py`、`tools/entry_years.py` | 五种日内入场的条件，近期和多年的回放 |
 | `double.js`、`tools/double.py`、`tools/breadth.py`、`tools/double_study.py` | SOXL 翻倍单的页面、规则、普涨信号和回测 |
 | `tools/hot.py`、`tools/hot_study.py` | 热门强股突破的选股、跟踪和回测 |
 | `storage.html`、`storage.js`、`tools/storage_cycle.py`、`tools/storage_history.py` | 存储板块复盘的页面、快照和 1990 年以来的对照 |

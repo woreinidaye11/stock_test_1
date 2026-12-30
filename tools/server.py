@@ -46,7 +46,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 48  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 49  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "quarter.js", "quarter-data.js", "night.js", "night-data.js", "watching.js", "watching-data.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -485,6 +485,7 @@ class Handler(BaseHTTPRequestHandler):
                 result["classic"] = self.server.classic.view(result["now"])
             if getattr(self.server, "double", None):
                 result["double"] = self.server.double.view(result["now"])
+            result["dips"] = self.server.screen.bounce
             result["observation"] = self.server.screen.focus(result["detail"], result["clock"], result["now"])
             result["behind"] = self.server.screen.behind(result["detail"])
             if getattr(self.server, "mobile_url", None):
@@ -494,7 +495,7 @@ class Handler(BaseHTTPRequestHandler):
             name = "live.html"
         elif path in ("/live.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
                       "/parallel.js", "/mu-review.js", "/daily-review.js", "/rebound.js", "/exits.js", "/watching-results.json", "/fit-results.json", "/execution-results.json",
-                      "/hybrid-results.json", "/hybrid.js", "/storage.html", "/storage.js", "/storage-cycle.json"):
+                      "/hybrid-results.json", "/hybrid.js", "/leverage.js", "/storage.html", "/storage.js", "/storage-cycle.json"):
             name = path[1:]
         elif path == "/practice/":
             name = "index.html"

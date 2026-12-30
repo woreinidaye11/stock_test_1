@@ -13,6 +13,7 @@
   <script defer src="daily-review.js"></script>
   <script defer src="exits.js"></script>
   <script defer src="hybrid.js"></script>
+  <script defer src="leverage.js"></script>
   <script defer src="rebound.js"></script>
   <script defer src="opening.js"></script>
   <script defer src="double.js"></script>
@@ -43,6 +44,7 @@
     <div class="usShortcuts">
       <button data-symbol="SOXL" hidden>SOXL <small>+3×</small></button>
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
+      <a href="#gearing">杠杆</a>
       <a href="#double">翻倍单</a>
       <a href="#breakout">突破单</a>
       <a href="#exits">止损止盈</a>
@@ -100,6 +102,63 @@
         <p>单只股票一夜就可能跌掉一半，这 3 只是一篮子公司，没有这个问题。但它们都是 3 倍，隔夜跳空仍然可能亏掉一两成，所以每只只用一部分钱。</p>
           <p><b>热门强股是例外</b>　只拿一晚、按触发价买的时候，涨得最猛的大成交股成绩不错，正在<a href="#hot">试用</a>。符合条件的晚上，这里会多出一行。</p>
         </details>
+    </section>
+    <section id="gearing" aria-labelledby="lvTitle">
+      <div class="title"><h2 id="lvTitle">杠杆和仓位 <small class="hint">点一种做法，下面算股数</small></h2><span class="pill">不改信号，不下单</span></div>
+      <p>先把闲着的现金用满，比借钱划算。只在大盘弱的时候加大，亏得比一直加大少。</p>
+      <div class="tableWrap" tabindex="0" aria-label="各种仓位的历史结果，可横向滚动"><table class="odds">
+        <thead><tr><th>做法</th><th>赚钱的季度</th><th>平均每季度</th><th>最差的季度</th><th>最多跌过</th><th>被迫减仓</th></tr></thead>
+        <tbody id="lvPlans">
+          <tr data-plan="calm"><th><button type="button" aria-pressed="false">每笔 25%</button></th><td>57 / 67</td><td>+7.0%</td><td>−13%</td><td>−27%</td><td>没有</td></tr>
+          <tr data-plan="weak"><th><button type="button" aria-pressed="false">平时 25%，弱市 50%</button></th><td>59 / 67</td><td>+9.4%</td><td>−18%</td><td>−36%</td><td>没有</td></tr>
+          <tr data-plan="weakest"><th><button type="button" aria-pressed="false">平时 25%，弱市借到 1.25 倍</button></th><td>59 / 67</td><td>+10.9%</td><td>−20%</td><td>−39%</td><td>没有</td></tr>
+          <tr data-plan="cash"><th><button type="button" aria-pressed="false">每笔 50%，不借钱</button></th><td>56 / 67</td><td>+12.5%</td><td>−26%</td><td>−48%</td><td>没有</td></tr>
+          <tr data-plan="1"><th><button type="button" aria-pressed="false">原仓位 1 倍</button></th><td>56 / 67</td><td>+8.5%</td><td>−22%</td><td>−35%</td><td>没有</td></tr>
+          <tr data-plan="1.25"><th><button type="button" aria-pressed="false">原仓位 1.25 倍</button></th><td>55 / 67</td><td>+10.6%</td><td>−27%</td><td>−43%</td><td>3 次</td></tr>
+          <tr data-plan="1.5"><th><button type="button" aria-pressed="false">原仓位 1.5 倍</button></th><td>52 / 67</td><td>+11.6%</td><td>−31%</td><td>−49%</td><td>102 次</td></tr>
+          <tr data-plan="2"><th><button type="button" aria-pressed="false">原仓位 2 倍</button></th><td>50 / 67</td><td>+13.1%</td><td>−36%</td><td>−60%</td><td>106 次</td></tr>
+        </tbody>
+      </table></div>
+      <p class="hint">2010 年 4 月到 2026 年 12 月 24 日，急跌反弹加突破单，闲钱放 SGOV。原仓位是抄底每只 50%、突破每只 25%。弱市指 QQQ 在 200 日均线下方，那时每笔都加大。没有一种做法在一个季度里翻倍，最好的是 2 倍那行的 +78% 和借到 1.25 倍那行的 +95%。</p>
+      <div class="dipControls">
+        <label>账户（美元） <input id="lvMoney" type="number" min="1" max="1000000000" step="any" inputmode="decimal" placeholder="选填"></label>
+        <label>1 到 2 倍怎么放大 <select id="lvStyle"><option value="scaled">按原仓位放大</option><option value="full">整笔用足</option></select></label>
+      </div>
+      <p id="lvLead" role="status" hidden></p>
+      <div class="tableWrap" tabindex="0" aria-label="每张单的股数和借款，可横向滚动"><table class="odds" id="lvOrders">
+        <thead><tr><th>单子</th><th>买多少</th><th>借多少</th><th>跌多少要补钱</th><th>亏的时候平均</th><th>最差一次</th></tr></thead>
+        <tbody id="lvRows"></tbody>
+      </table></div>
+      <p id="lvNote" class="hint"></p>
+      <details><summary>2 倍为什么用不满，强平怎么算</summary>
+        <p><a href="https://www.finra.org/rules-guidance/notices/09-53" target="_blank" rel="noopener noreferrer">监管规定</a> 3 倍基金的维持保证金是普通股票的三倍，也就是 75%。1 万美元的账户最多拿约 1.33 万美元的 SOXL、TQQQ 或 LABU。拿 1.25 倍时，基金再跌 20% 就要补钱，拿满 1.33 倍时一跌就要补。补不上，券商会直接卖掉一部分，通常卖在最低的时候。</p>
+        <p>上面的回测按这个上限下单，开盘和收盘各查一次，不够就当场卖到够。盘中没有查，实际被强平的次数会更多。借款利息按短期国债利率加 2% 算，改成加 6% 结果几乎一样，因为多数只借几天。</p>
+        <p>“亏的时候平均”和“最差一次”是这类单子自己的记录：SOXL、LABU 突破单从 2018 年算，抄底从 2010 年算。</p>
+      </details>
+      <details><summary>最近一段和去年，各档杠杆是什么结果</summary>
+        <div class="tableWrap"><table class="odds"><thead><tr><th>带 v44 风险过滤，按保证金限制</th><th>2026-10-02 至 12-29</th><th>最多跌过</th><th>2025-04 至 2026-03</th><th>最多跌过</th></tr></thead><tbody>
+          <tr><th>原仓位 1 倍</th><td>−16.6%</td><td>−23%</td><td>+84%</td><td>−12%</td></tr>
+          <tr><th>1.25 倍</th><td>−19.7%</td><td>−29%</td><td>+111%</td><td>−14%</td></tr>
+          <tr><th>1.5 倍</th><td>−22.9%</td><td>−34%</td><td>+125%</td><td>−14%</td></tr>
+          <tr><th>2 倍</th><td>−28.3%</td><td>−43%</td><td>+137%</td><td>−17%</td></tr>
+          <tr><th>整笔用足，1 倍</th><td>−27.2%</td><td>−42%</td><td>+140%</td><td>−20%</td></tr>
+          <tr><th>整笔用足，1.5 或 2 倍</th><td>−36.2%</td><td>−54%</td><td>+210%</td><td>−26%</td></tr>
+        </tbody></table></div>
+        <p>同一套规则，去年放大的是赚，最近三个月放大的是亏。杠杆不会让不赚钱的时候变得赚钱。</p>
+      </details>
+      <details><summary>五类新入场测过了，都不如现有规则</summary>
+        <div class="tableWrap"><table class="odds"><thead><tr><th>想法</th><th>怎么测的</th><th>次数</th><th>赚钱</th><th>平均每次</th></tr></thead><tbody>
+          <tr><th>强势龙头首次回踩 10 日线</th><td>十年，拿 10 天</td><td>1,433</td><td>53%</td><td>+0.9%，和拿 QQQ 一样</td></tr>
+          <tr><th>　同上，QQQ 在 200 日均线下方</th><td></td><td>174</td><td>47%</td><td>−0.7%</td></tr>
+          <tr><th>放量跳空 8% 以上，追</th><td>全部美股，拿 5 天</td><td>1,171</td><td>42%</td><td>−0.6%</td></tr>
+          <tr><th>高开 1.5% 后突破开盘高点</th><td>3 倍基金，拿 1 小时</td><td>384</td><td>44%</td><td>−0.16%</td></tr>
+          <tr><th>弱势股反弹失败，做空</th><td>全部美股，拿 5 天</td><td>1,154</td><td>42%</td><td>−0.7%</td></tr>
+          <tr><th>　同上，日内</th><td>3 倍基金，拿 1 小时</td><td>706</td><td>38%</td><td>−0.26%</td></tr>
+          <tr><th>15 分钟趋势，5 分钟限价</th><td>3 倍基金，拿 1 小时</td><td>709</td><td>34%</td><td>−0.19%</td></tr>
+          <tr><th>看 QQQ 方向切换做多做空</th><td>3 倍基金，拿 1 小时</td><td>1,256</td><td>39%</td><td>−0.19%</td></tr>
+        </tbody></table></div>
+        <p>都扣了成本。按大盘强弱换做法，用在日内入场上没有用，用在仓位上有用，就是上面第二、三行。<a href="https://github.com/woreinidaye11/stock_test_1/blob/main/docs/leverage.md" target="_blank" rel="noopener noreferrer">全部数字和局限</a></p>
+      </details>
     </section>
     <details id="marketNews">
       <summary><b>新闻与策略</b> <span id="newsTopics"></span> <span class="pill" id="newsStatus">读取中</span></summary>

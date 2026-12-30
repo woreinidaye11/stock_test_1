@@ -211,17 +211,21 @@ class Lot:
     hit: int = None
 
 
-def account(calendar,books,rule,guard=True,extra=0.,dip_share=.5):
+def account(calendar,books,rule,guard=True,extra=0.,dip_share=.5,financing=None):
     """Close-to-close portfolio. Keep proceeds reserved until the original signal exits.
 
     Early sales stay in cash, with no interest. Reserve cash at the open for all
-    eligible breakout orders, not just ones later known to fill. No borrowing.
+    eligible breakout orders, not just ones later known to fill. The original
+    report never borrows. Only a separate, explicit financing study can do so.
     """
     value = cash = 1.
     lots,curve,settled = [],[],[]
     for day in calendar:
         rows = {s:books[s][day] for s in books}
         prior = value
+        if financing:
+            cash -= financing.accrue(day)
+            financing.inspect(day,cash,lots,rows,"open")
         active = []
         for lot in lots:
             s,p = rows[lot.symbol],lot.p
@@ -233,35 +237,52 @@ def account(calendar,books,rule,guard=True,extra=0.,dip_share=.5):
             else:
                 active.append(lot)
         lots = active
+        multiplier = financing.multiple if financing else 1.
+        full = financing and financing.full
+        available = financing.capacity(prior,cash,lots,rows) if financing else cash
+        if full and lots:
+            available = 0.  # no stacking another full allocation before the original expiry
         # Deduct entry costs through the marked return, not again from the allocation.
         wanted = [name for name in INDICES if name in rows and rows[name].action=="buy" and
                   not any(x.symbol==name for x in lots)]
-        budget = min(prior*dip_share,cash/len(wanted)) if wanted else 0.
+        budget = (available/len(wanted) if full else
+                  min(prior*dip_share*multiplier,available/len(wanted))) if wanted else 0.
         for name in wanted:
             s = rows[name]
             if budget>1e-10:
                 lots.append(Lot(name,"bounce",budget,s,hybrid.Position(rule,s.opening,s.atr,s.opening)))
                 cash -= budget
+                available -= budget
         # Use only prior-day risk labels, not the later performance of a signal.
         orders = [n for n in breakout.FUNDS if n in rows and rows[n].trigger and not (guard and rows[n].guard)]
         room = int((1-len(lots)*dip_share+1e-9)/breakout.SHARE)
         orders = orders[:max(0,room)]
-        each = min(prior*breakout.SHARE,cash/len(orders)) if orders else 0.
+        if full:
+            # First trigger wins; fixed order resolves ties in the same source bar.
+            hits = [n for n in orders if rows[n].fill]
+            orders = sorted(hits,key=lambda n:rows[n].fill[0])[:1] if not lots else []
+        each = (available if full else min(prior*breakout.SHARE*multiplier,available/len(orders))) if orders else 0.
         for name in orders:
             s = rows[name]
             if s.fill and each>1e-10:
                 t,entry = s.fill
                 lots.append(Lot(name,"breakout",each,s,hybrid.Position(rule,entry,s.atr,s.trigger),t))
                 cash -= each
-        if cash< -1e-9:
+        if financing:
+            financing.inspect(day,cash,lots,rows,"entry")
+        elif cash< -1e-9:
             raise AssertionError("unfunded allocation")
-        value = max(0.,cash)
+        value = cash if financing else max(0.,cash)
         for lot in lots:
             s,p = rows[lot.symbol],lot.p
             play(p,s,lot.initial,lot.hit)
             net = p.mark(s.close,s.adj/lot.initial.adj,FEE[lot.symbol]+extra)
             value += lot.money*(1+net)
         curve.append((day,value/prior-1))
+        if financing:
+            financing.inspect(day,cash,lots,rows,"close")
+            if value<=0:
+                break
     # Close marks include everything. Trade stats only include matched original exits.
     return curve,settled,len(lots)
 
