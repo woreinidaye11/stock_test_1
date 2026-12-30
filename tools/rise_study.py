@@ -1,4 +1,5 @@
 """After a sharp rise of SOXL or TQQQ: chase it that day, buy it a day later, or buy the inverse fund. See docs/surge.md.
+At the end the short side of the dip rule: SQQQ after a jump of QQQ in a weak market, docs/bounce.md.
 
 python tools/rise_study.py --fetch      reads the public daily bars again, without it the kept ones are used
 """
@@ -46,6 +47,29 @@ def later(rows, inverse, up):
             yield last[0], after[1]*after[5]/(day[1]*day[5])-1-COST, b[1]*b[5]/(a[1]*a[5])-1-COST
 
 
+def jumps(rows, fund=None):
+    """The rule of bounce.short: (day bought, day sold, net return). Without the inverse fund its price is made from QQQ."""
+    closes = [r[4] for r in rows]
+    values, over, held, bought = bounce.rsi(closes), bounce.rising(closes), 0, 0
+    real = {r[0]: r[1]*r[5] for r in fund or ()}
+    for i in range(bounce.TREND-1, len(rows)-1):
+        average = mean(closes[i-bounce.MEAN+1:i+1])
+        if held and (closes[i] < average or held >= bounce.MOST):
+            a, z, held = bought, i+1, 0
+            if not fund:
+                paid = [rows[a][1]*rows[a][5], *(r[4]*r[5] for r in rows[a:z]), rows[z][1]*rows[z][5]]
+                value = 1.
+                for x, y in zip(paid, paid[1:]):
+                    value *= max(.01, 1-3*(y/x-1))
+                yield rows[a][0], rows[z][0], value-1-COST
+            elif rows[a][0] in real and rows[z][0] in real:
+                yield rows[a][0], rows[z][0], real[rows[z][0]]/real[rows[a][0]]-1-COST
+        elif held:
+            held += 1
+        elif values[i] > bounce.HIGH and closes[i] >= average and not over[i]:
+            bought, held = i+1, 1
+
+
 def line(values):
     values = list(values)
     return (f"{len(values):5} won {100*sum(x > 0 for x in values)/len(values):3.0f}% mean {100*mean(values):+.2f}% worst {100*min(values):.0f}%"
@@ -78,6 +102,9 @@ def main():
             pairs = list(later(bars[fund], bars[inverse], up))
             show(f"bought at the opening after a close of +{up:.0%}", ((d, x) for d, x, _ in pairs))
             show(f"{inverse} instead", ((d, x) for d, _, x in pairs))
+    print("SQQQ after a jump of QQQ under its 200-day average")
+    print("  made from QQQ since 1999 ", line(x for *_, x in jumps(bars["QQQ"])))
+    print("  the real SQQQ since 2010 ", line(x for *_, x in jumps(bars["QQQ"], bars["SQQQ"])))
 
 
 if __name__ == "__main__":

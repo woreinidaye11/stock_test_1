@@ -1,10 +1,11 @@
-"""Larry Williams' volatility breakout on two fast 3x funds, one night at a time.
+"""Larry Williams' volatility breakout on fast 3x funds, one night at a time.
 
 Only after a close under the close before. At the next session a buy stop waits at the opening price plus half of the
 last session's range, until the close. If the fund trades there it is bought, and it is sold at the following opening,
 whatever it stands at. The entry is the one of his 1999 book, Long-Term Secrets to Short-Term Trading. Waiting for a
 lower close is the only thing added. A quarter of the account per fund, from money the dip rule of tools/bounce.py leaves
 free. There is no stop: on ten years of minutes a stop on the first evening cost more than it saved.
+TQQQ joins with half of that while QQQ is not over its 200-day average. Only then did it earn enough (docs/breakout.md).
 
 The order needs nobody at the screen. Breakouts after the first two hours earned less than the early ones but still
 earned, so it is not taken back when the owner goes to bed (docs/improve.md). Three other conditions are only watched,
@@ -17,6 +18,7 @@ import math
 import threading
 import time
 
+import bounce
 import entry_timing
 import market
 import strategy
@@ -24,9 +26,10 @@ import today
 from updates import Updates
 
 FUNDS = ("SOXL", "LABU")
+EXTRA = ("TQQQ",)            # only in a weak market, and with half of the share
 PART = .5                   # of the last session's range, on top of the opening price
 SHARE = .25                 # of the account in each fund
-COST = {"SOXL": .001}       # buying and selling together
+COST = {"SOXL": .001, "TQQQ": .001}     # buying and selling together
 WIDER = .002                # for a fund with less trading
 WINDOW = 120                # minutes from the opening in which the three other conditions are watched
 TRIALS = ("hold5", "range15", "reclaim")
@@ -47,6 +50,30 @@ def distance(before, high, low, close):
 def level(opening, step):
     """Stop price of the order in whole cents, never under the rule's."""
     return math.ceil(round(100*(opening+step), 4))/100
+
+
+def sessions(symbol, last, period):
+    """{day: (high, low, close)}, with the last finished session and the one before it."""
+    data = market.fetch(symbol, "1d", period)
+    meta = data["meta"]
+    rows = {str(market.day_of(b[0])): b[2:5] for b in market.candles(data)}
+    stamp, prices = meta.get("regularMarketTime"), [meta.get(k) for k in ("regularMarketDayHigh", "regularMarketDayLow", "regularMarketPrice")]
+    # In the evening the source leaves the last daily bar empty. The quote still has it.
+    if last not in rows and market.positive(stamp) and str(market.day_of(stamp)) == last and all(map(market.positive, prices)) \
+            and stamp >= market.session(date.fromisoformat(last))[1] and prices[1] <= prices[2] <= prices[0]:
+        rows[last] = prices
+    if last not in rows or strategy.previous(last) not in rows:
+        raise market.FeedError(f"缺少 {symbol} 最近两次收盘的价格")
+    return rows
+
+
+def weak(last):
+    """Was QQQ not over its 200-day average at this close?"""
+    rows = sessions(bounce.IDLE, last, "1y")
+    closes = [rows[d][2] for d in sorted(rows) if d <= last]
+    if len(closes) < bounce.TREND:
+        raise market.FeedError(f"缺少 {bounce.IDLE} 的 200 日均线")
+    return not bounce.rising(closes)[-1]
 
 
 def reached(bars, price):
@@ -118,8 +145,8 @@ def due(item, now):
 
 
 class Breakout:
-    """Reads the two funds by itself: the plan after a close, the opening price and the breakout while a session runs."""
-    funds, trials, share, cost = FUNDS, TRIALS, SHARE, staticmethod(cost)
+    """Reads its funds by itself: the plan after a close, the opening price and the breakout while a session runs."""
+    funds, trials, share, cost = (FUNDS[0], *EXTRA, *FUNDS[1:]), TRIALS, SHARE, staticmethod(cost)
 
     def __init__(self, path, updates=None):
         self.path = path
@@ -148,23 +175,14 @@ class Breakout:
 
     def prepare(self, fund, last, now):
         """The order for the session after this close."""
-        data = market.fetch(fund, "1d", "1mo")
-        meta = data["meta"]
-        rows = {str(market.day_of(b[0])): b[2:5] for b in market.candles(data)}
-        stamp, prices = meta.get("regularMarketTime"), [meta.get(k) for k in ("regularMarketDayHigh", "regularMarketDayLow", "regularMarketPrice")]
-        # In the evening the source leaves the last daily bar empty. The quote still has it.
-        if last not in rows and market.positive(stamp) and str(market.day_of(stamp)) == last and all(map(market.positive, prices)) \
-                and stamp >= market.session(date.fromisoformat(last))[1] and prices[1] <= prices[2] <= prices[0]:
-            rows[last] = prices
-        before = strategy.previous(last)
-        if last not in rows or before not in rows:
-            raise market.FeedError(f"缺少 {fund} 最近两次收盘的价格")
+        rows, before = sessions(fund, last, "1mo"), strategy.previous(last)
         high, low, close = rows[last]
         step, days, day = distance(rows[before][2], high, low, close), 0, last
         while strategy.previous(day) in rows and rows[day][2] < rows[strategy.previous(day)][2]:
             days, day = days+1, strategy.previous(day)
+        calm = bool(step) and fund in EXTRA and not weak(last)
         return dict(fund=fund, day=str(today.after(date.fromisoformat(last))), last=last, close=round(close, 4), before=round(rows[before][2], 4),
-                    step=step and round(step, 4), fell=days, seen=now)
+                    step=None if calm else step and round(step, 4), fell=days, seen=now, **(dict(calm=True) if calm else {}))
 
     def watch_window(self, item, start, now, prints):
         """The order works until the close, the other conditions for two hours. A late restart may reconstruct a breakout, never a new order."""
@@ -297,7 +315,7 @@ class Breakout:
                      "before" if now < start else "opening" if "level" not in item else "waiting")
             held = next((x for x in items[fund].values() if sale(x) == day and "hit" in x), None)
             live = self.running.get(fund)
-            rows.append(dict(item or dict(fund=fund), state=state, late=bool(item) and item["seen"] >= start, held=held,
+            rows.append(dict(item or dict(fund=fund), half=fund in EXTRA, state=state, late=bool(item) and item["seen"] >= start, held=held,
                              live=live if live and live["day"] == day and 0 <= now-live["time"] <= FRESH else None))
         past, study = [], {}
         for f in items:
@@ -317,7 +335,7 @@ class Breakout:
         account = 1.
         returns = {}
         for x in past:
-            returns[x["day"]] = returns.get(x["day"], 0)+self.share*x["net"]
+            returns[x["day"]] = returns.get(x["day"], 0)+self.share*x["net"]/(2 if x["fund"] in EXTRA else 1)
         for net in returns.values():
             account *= 1+net
         return dict(day=day, open=clock["open"], start=start, early=start+WINDOW*60, close=close, sale=sale(dict(day=day)),

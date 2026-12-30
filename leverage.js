@@ -4,6 +4,7 @@
   // Shares for the size the owner picks. A pick also changes the amounts on the first card, never a signal, and nothing is sent to a broker.
   // Trades, share won, mean loss and worst loss of one order, from tools/gear_study.py
   const ODDS={'breakout|SOXL':[416,.618,-.0387,-.1925], 'breakout|LABU':[425,.593,-.0317,-.153],
+    'breakout|TQQQ':[166,.627,-.0336,-.1414], 'short|SQQQ':[44,.705,-.094,-.302],
     'bounce|SOXL':[105,.686,-.0745,-.2755], 'bounce|TQQQ':[105,.714,-.0494,-.1915]};
   const table=$('lvPlans'), money=$('lvMoney'), top=$('dipBudget'), reset=$('lvReset');
   let drawn;
@@ -14,15 +15,18 @@
   function orders(parts) {
     const b=board.breakout, found=[];
     for (const x of b?.rows||[]) {
-      const flagged=x.step && !hotReplay(x) && riskNotice('breakout',x.fund,b.day);
-      found.push({key:'breakout|'+x.fund, name:x.fund+' 突破单', part:parts.breakout, price:valid(x.level)?x.level:x.close+(x.step||0),
-        note:!x.step?'今晚没有这张单':flagged?'今晚有，但标了风险':'今晚可以挂'});
+      const flagged=x.step && caution('breakout',x.fund,b.day);
+      found.push({key:'breakout|'+x.fund, name:x.fund+' 突破单', part:breakPart(x,parts.breakout), price:valid(x.level)?x.level:x.close+(x.step||0),
+        note:!x.step?(x.calm?'只在弱市做':'今晚没有这张单'):missed(x)?'触发过了，别追':flagged?'今晚可以挂，有风险提示':'今晚可以挂'});
     }
     for (const r of board.dips?.rows||[]) {
       const level=r.action==='wait' && valid(r.buyAt) && valid(r.price) ? r.price*(1+3*(r.buyAt/r.close-1)) : r.price;
       found.push({key:'bounce|'+r.fund, name:r.fund+' 抄底', part:parts.dip, price:level,
         note:{buy:'下一个开盘买',hold:'拿着',sell:'要卖'}[r.action]||'还没跌到'});
     }
+    const s=board.dips?.short;
+    if (s && (s.weak || s.action!=='wait')) found.push({key:'short|SQQQ', name:'SQQQ 做空', part:.25, price:s.price,
+      note:{buy:'下一个开盘买',hold:'拿着',sell:'要卖'}[s.action]||'等 QQQ 急涨'});
     return found;
   }
   function render() {

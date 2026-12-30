@@ -52,6 +52,25 @@ class LineTests(unittest.TestCase):
         self.assertIn("昨晚的SOXL买到了就开盘卖；", self.plan(held=dict(hit=1, paid=38.)))
         self.assertNotIn("昨晚的SOXL", self.plan(held=dict(hit=1, paid=38., net=.01)))
 
+    def test_a_weak_market_has_a_second_breakout_and_a_short_side(self):
+        both = board()
+        both["breakout"]["rows"].append(dict(fund="TQQQ", day=DAY, close=53.01, step=.73, state="before", half=True))
+        text = tonight.plan(both, OWNER, START-60)
+        self.assertIn("SOXL涨到开盘价+1.21才买，50%约130股，TQQQ涨到开盘价+0.73才买，25%约46股，周五 1:00开盘卖", text)
+        self.assertLessEqual(len(text), tonight.MOST)
+        both["breakout"]["rows"][1].update(level=39.08, opening=37.86, state="waiting")
+        both["breakout"]["rows"][2].update(level=54.12, opening=53.39, state="waiting")
+        self.assertEqual(tonight.opening(both, OWNER, START+90), "SOXL开37.86，触发价39.08，50%约127股；TQQQ开53.39，触发价54.12，25%约46股。"
+                         "挂买入STP，当天有效，挂好可以睡。先看可用资金。周五 1:00开盘卖。")
+        both["breakout"]["rows"][1]["state"] = "hit"
+        self.assertIn("SOXL已经碰到触发价39.08，挂了单的去看成交，没挂就别追；TQQQ开53.39", tonight.opening(both, OWNER, START+90))
+        both["breakout"]["rows"][1].update(step=None, state="none")         # only TQQQ closed lower
+        self.assertTrue(tonight.opening(both, OWNER, START+90).startswith("TQQQ开"))
+        for action, said in (("buy", "开盘买SQQQ 25%约63股，QQQ在弱市急涨了；"), ("sell", "SQQQ开盘卖；"), ("hold", "SQQQ继续拿；"), ("wait", "")):
+            both["dips"]["short"] = dict(action=action, next=DAY, price=39.16)
+            self.assertIn(said, tonight.plan(both, OWNER, START-60))
+        self.assertNotIn("SQQQ", tonight.plan(both, OWNER, START-60))
+
     def test_the_watched_fund_is_only_named_when_the_rule_acts(self):
         def text(action, day=DAY, dips="wait"):
             return tonight.plan(dict(board(dips), watched=dict(action=action, close=100., next=day)), OWNER, START-60)
@@ -85,11 +104,11 @@ class LineTests(unittest.TestCase):
     def test_the_exact_order_after_the_opening(self):
         after = lambda now=START+90, **kw: tonight.opening(board(**kw), OWNER, now)
         self.assertEqual(after(level=39.01, opening=37.8, state="waiting"),
-                         "SOXL开37.80，触发价39.01：挂买入STP，50%约128股，当天有效，挂好可以睡。先看可用资金。周五 1:00开盘卖。")
+                         "SOXL开37.80，触发价39.01，50%约128股。挂买入STP，当天有效，挂好可以睡。先看可用资金。周五 1:00开盘卖。")
         self.assertIn("还没读到", after())
         spare = board()
         spare["detail"] = dict(symbol="SOXL", day=DAY, daily=[["2026-12-29", 1, 1, 1, 1], [DAY, 37.86, 38.1, 37.5, 37.9]])
-        self.assertIn("SOXL开37.86，触发价39.07：", tonight.opening(spare, OWNER, START+90))
+        self.assertIn("SOXL开37.86，触发价39.07，", tonight.opening(spare, OWNER, START+90))
         spare["detail"]["day"] = "2026-12-29"
         self.assertIn("还没读到", tonight.opening(spare, OWNER, START+90))
         self.assertIn("没挂就别追", after(level=39.01, opening=37.8, state="hit"))

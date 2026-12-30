@@ -47,7 +47,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 56  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 58  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "quarter.js", "quarter-data.js", "night.js", "night-data.js", "watching.js", "watching-data.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",

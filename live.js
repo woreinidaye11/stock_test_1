@@ -54,6 +54,8 @@ function pickedSize() {
   const p = SIZES[sizing], idle = board?.dips?.idle, weak = idle && !idle.hold;
   return p ? {dip:p[weak ? 2 : 0], breakout:p[weak ? 3 : 1]} : null;
 }
+// TQQQ gets half of what the other breakouts get.
+const breakPart = (row, part) => row?.half ? part/2 : part;
 const dipDivisor = () => Math.round(1/(pickedSize()?.dip ?? 1/Number($('dipShare').value)));
 
 function groupMinutes(bars, width) {
@@ -237,12 +239,47 @@ function renderSessions(d) {
   text('sessionNote',notes.join(' '));
 }
 
+// Everything that has a price tonight, for the reader of a stock that has none. LABU is left out while the owner pauses it.
+function signals() {
+  const found = [], s = board?.dips?.short;
+  for (const r of board?.breakout?.rows || []) if (r.step && r.fund!=='LABU')
+    found.push(r.state==='hit' ? `${r.fund} 突破已触发` : `${r.fund} 突破 ${valid(r.level) ? fmt(r.level) : '开盘价加 '+fmt(r.step)}`);
+  for (const r of board?.dips?.rows || []) if (r.action==='buy') found.push(`${r.fund} 急跌，下一个开盘买`);
+    else if (r.action==='wait' && valid(r.buyAt)) found.push(`${r.fund} 抄底，等 ${r.index} 收在 ${fmt(r.buyAt)} 或更低`);
+  if (s?.action==='buy') found.push('SQQQ 做空，下一个开盘买');
+  else if (s?.action==='wait' && valid(s.buyAt)) found.push(`SQQQ 做空，等 QQQ 收在 ${fmt(s.buyAt)} 或更高`);
+  return found;
+}
+// What to do with a stock in this state, long and short. The odds are those of ten years of tech stocks, docs/scan.md.
+function verdict(d) {
+  const s = d.scan, p = d.check, idle = board?.dips?.idle, weak = idle && !idle.hold;
+  if (!s || !p) return null;
+  const up = s.fifty>0 && s.long>0 && p.g[2]>=30, down = s.fifty<0 && s.long<0 && p.g[2]<=-30, hot = up && p.ago===0 && p.g[0]>=25;
+  const long = s.pick==='dip' ? ['跌到价了。',weak ? '但 QQQ 在 200 日均线下方，先看，钱留给 SOXL 和 TQQQ。' : '收盘确认后，下一个开盘买，每只最多一成，跌 20% 就卖。66% 赚钱，平均 +1.06%。'] :
+    s.pick==='near' ? ['不追，等便宜。',`收盘跌到 ${fmt(s.buyAt)} 或更低，才是急跌买点，还差 ${Math.abs(s.fall).toFixed(1)}%。`] :
+    up ? ['没有买点。','强势，但平时波动太小，或跌到买点时已经破了均线。'] : ['不买。','不是强势股，这里测不出优势。'];
+  const short = s.pick==='pop' ? ['只看。','弱势股反抽后做空，66% 赚钱，但按天平均只有 +0.18%，最差一笔亏 87%。'] :
+    hot ? ['不做。','一个月涨 25% 以上又在新高的，做空 5 天 2,244 次，赚亏各半，平均 −0.54%，最差一笔亏 115%。'] :
+    ['不做。',`${up?'强势股':down?'弱势股':'这类股票'}做空 5 天，平均 ${up?'−0.56%':down?'−0.57%':'−0.50%'}。`];
+  return {long, short, pill:s.pick==='dip' ? '跌到价' : s.pick==='pop' ? '只看' : hot ? '不追也不空' : s.pick==='near' ? '等便宜' : '不动'};
+}
 function analysis(d, provisional) {
   const p = d.check, b = d.daily.at(-1);
   const flag = !p ? '日线不足' : d.side==='short' ? '偏空 · 反弹失败' :
     d.signal === 'look' ? '偏多 · 回踩回升' : d.signal === 'soon' ? '反弹待确认' : '未满足';
-  text('signal', (provisional ? '暂估 · ' : '') + flag);
-  $('signal').className = 'pill' + (d.side || d.signal ? ' match' : '');
+  const view = labels[d.symbol] || board.behind ? null : verdict(d);
+  text('signal', (provisional ? '暂估 · ' : '') + (view ? view.pill : flag));
+  $('signal').className = 'pill' + (view ? d.scan.pick==='dip' ? ' match' : '' : d.side || d.signal ? ' match' : '');
+  const live = view && d.scan.pick!=='dip' ? signals() : [];
+  $('verdict').replaceChildren(...(view ? [['做多',view.long],['做空',view.short],...(live.length ? [['信号',['现在有信号的：',live.join('；')+'。']]] : [])] : []).map(([side,[head,why]]) => {
+    const row = document.createElement('div'), name = document.createElement('b'), say = document.createElement('span'), strong = document.createElement('strong');
+    name.textContent = side;
+    strong.textContent = head;
+    say.append(strong,why);
+    row.append(name,say);
+    return row;
+  }));
+  text('lukState',`原来的回踩条件 · ${flag}`+(p ? `（5 项过 ${[p.strong,p.trend,p.touch,p.rebound,p.liquid].filter(Boolean).length} 项）` : ''));
   const m = d.levels;
   text('bearCheck',valid(m?.ema9) ? `偏空 · ${m.bearTrend?'空头排列':'未呈空头排列'}，EMA9 ${fmt(m.ema9)}，距低点 ${m.troughAge} 天，1 / 3 / 6 月最低涨幅 ${pct(m.worst)}。` : '');
   $('longTerm').hidden = !valid(d.ma200) || !!board.behind || !!labels[d.symbol];
@@ -563,20 +600,27 @@ function hotReplay(row) {
     && et.format(row.seen*1000)>='09:30';
 }
 
+// A fund or stock that is stretched, deep down or under its averages swings more, its breakouts do not earn less (docs/breakout.md).
+// So the order stands and the warning goes with it. Only a trigger that was noticed too late is no order.
+const missed = row => hotReplay(row) && valid(row.hit);
+function caution(source, symbol, day) {
+  const row = board?.guards?.[[source,symbol,'long',''].join('|')];
+  return row?.day===day ? row.why.filter(w=>w!=='延迟或补录').join('、') : '';
+}
+
 function renderHot() {
   const h = board?.hot, b = board?.breakout;
   $('hot').hidden = !h || !b;
   if (!h || !b) return;
   const input = $('dipBudget'), money = input.validity.valid && input.valueAsNumber>0 ? input.valueAsNumber : 0, divisor = dipDivisor(), part = pickedSize()?.breakout ?? b.share;
   const old = offline || Math.abs(Date.now()/1000-board.now)>90;
-  const used = (h.busy?.funds?.length || 0)/divisor+b.rows.filter(r=>r.step).length*part, room = !h.busy?.round && used+h.share<=1+1e-9;
+  const used = (h.busy?.funds?.length || 0)/divisor+b.rows.filter(r=>r.step).reduce((sum, r)=>sum+breakPart(r,part),0), room = !h.busy?.round && used+h.share<=1+1e-9;
   const key = JSON.stringify([{...h,now:0}, board.guards, money, old, room]);
   if (key===hotDrawn) return;
   hotDrawn = key;
   const day = value => value.slice(5).replace('-','/'), next = `美东 ${day(h.sale)} 开盘（阿德莱德 ${adelaideTime(h.next)}）`;
   const first = h.rows.find(r=>r.step && !r.rank), selling = h.rows.map(r=>r.held).filter(x=>x && !valid(x.net)), hit = first?.state==='hit';
-  const replay = hotReplay(first);
-  const guard = first && riskNotice('hot',first.fund,h.day);
+  const replay = missed(first), risk = first && caution('hot',first.fund,h.day);
   text('hotState', old ? '等待更新' : selling.length ? '开盘核对' : !first ? h.ready ? '这场没有' : '读取中' : replay ? first.fund+' 仅复盘' : !room ? '没有闲钱' : hit ? first.fund+' 已触发' : first.fund+' 等触发');
   $('hotState').className = 'pill'+(old || selling.length || replay ? ' warn' : first && room ? hit ? ' up' : ' match' : '');
   const lines = [];
@@ -589,22 +633,18 @@ function renderHot() {
     const trigger = hit ? `美东 ${et.format(first.hit*1000)} 触及 ${fmt(first.paid)}，` : '';
     lines.push(`${first.fund} ${trigger}${valid(seen) ? '美东 '+etSeconds.format(seen*1000)+' 才记录。' : '开盘后才补录。'}仅供复盘，不计入成绩，不按历史价追单。实际成交以券商记录为准。`);
   }
-  else if (guard) {
-    text('hotState',first.fund+' 仅观察');
-    $('hotState').className='pill warn';
-    lines.push(`${first.fund} ${guard}。原始突破只作观察，不提示追单。`);
-  }
   else if (!room) lines.push(`${first.fund} 符合条件，但钱先给别的规则用，这场不做。`);
   else {
     lines.push(`${first.fund} 一个月涨了 ${Math.round(100*first.gain)}%，上一场收跌。`);
     if (hit) lines.push(`${adelaideTime(first.hit)} 在 ${fmt(first.paid)} 触发，买到的在${next}卖，赚亏都卖。`);
     else lines.push(`${valid(first.level) ? '' : '开盘价出来后，'}按触发价挂买入止损单，当天有效，用账户的 ${100*h.share}%，挂好就可以去睡。`);
+    if (risk) lines.push(`风险提示：${risk}。`);
   }
   if (h.warning) lines.push(`行情读取有问题（${h.warning}），正在重试。`);
   text('hotLead', lines.join(''));
   $('hotTable').hidden = !h.rows.length;
   $('hotRows').replaceChildren(...h.rows.map(r => {
-    const tr = document.createElement('tr'), add = (...args)=>studyCell(tr,...args), x = r.held, use = r===first && room && !replay && !old && !guard;
+    const tr = document.createElement('tr'), add = (...args)=>studyCell(tr,...args), x = r.held, use = r===first && room && !replay && !old;
     const last = x ? valid(x.net) ? `上一场按 ${fmt(x.sold)} 回算，${pct(100*x.net)}` : `上一场 ${fmt(x.paid)} 触价，核对实际持仓` : '';
     const shares = money && valid(r.level) ? Math.floor(money*h.share/r.level) : 0, price = !old && r.live ? r.live.price : null;
     add('th', r.fund);
@@ -612,7 +652,7 @@ function renderHot() {
     add('td', !r.step ? '—' : valid(r.level) ? fmt(r.level) : '开盘价 + '+fmt(r.step), r.step && valid(r.level) ? '开盘 '+fmt(r.opening) : '');
     add('td', use ? (100*h.share)+'%' : '—', use && shares ? `约 ${shares} 股` : '');
     const now = valid(price) ? `现价 ${fmt(price)}` : '';
-    add('td', old ? '等待刷新' : !r.step ? '核对持仓' : r.rank ? '备选，不做' : replay ? '补录，仅复盘' : guard ? '风险观察' : !room ? '闲钱不够，不做' : {before:'开盘后挂单', opening:'等开盘价', waiting:'等触发', hit:'已触发'}[r.state],
+    add('td', old ? '等待刷新' : !r.step ? '核对持仓' : r.rank ? '备选，不做' : replay ? '补录，仅复盘' : !room ? '闲钱不够，不做' : {before:'开盘后挂单', opening:'等开盘价', waiting:'等触发', hit:'已触发'}[r.state],
       [r.state==='hit' ? `阿德莱德 ${adelaideTime(r.hit)}，${fmt(r.paid)}` : '', now, last].filter(Boolean).join('，'), use && hit && !old ? 'up' : '');
     return tr;
   }));
@@ -626,9 +666,11 @@ function renderBreakout() {
   if (!b) return;
   const input = $('dipBudget'), money = input.validity.valid && input.valueAsNumber>0 ? input.valueAsNumber : 0;
   const old = offline || Math.abs(now-board.now)>90, divisor = dipDivisor(), part = pickedSize()?.breakout ?? b.share;
-  const raw = b.rows.filter(r=>r.step), room = b.busy?.round ? 0 : Math.floor((1-(b.busy?.funds?.length || 0)/divisor)/part+1e-9);
-  const guard = r=>hotReplay(r) ? '延迟或补录' : riskNotice('breakout',r.fund,b.day);
-  const orders = raw.filter(r=>!guard(r));
+  const raw = b.rows.filter(r=>r.step);
+  const orders = raw.filter(r=>!missed(r)), fits = [], risks = raw.map(r=>[r.fund,caution('breakout',r.fund,b.day)]).filter(x=>x[1]);
+  let left = b.busy?.round ? 0 : 1-(b.busy?.funds?.length || 0)/divisor;
+  for (const r of orders) if (breakPart(r,part)<=left+1e-9) { fits.push(r); left -= breakPart(r,part); }
+  const room = fits.length;
   const prices = Object.fromEntries(raw.map(r=>{
     const q = board.quotes.find(q=>q.symbol===r.fund);
     return [r.fund, b.open && q && !q.error && !q.stale ? q.price : r.live?.price ?? null];
@@ -647,36 +689,37 @@ function renderBreakout() {
     !orders.length ? raw.length ? '仅观察' : '这场不做' : orders.some(r=>valid(r.level)) ? '等触发' : b.open ? '等开盘价' : '开盘后挂单';
   text('breakState', state);
   $('breakState').className = 'pill'+(old || selling.length ? ' warn' : hits.length && room ? ' up' : orders.length && room ? ' match' : '');
-  const lines = [], chosen = old ? [] : orders.slice(0, room);
+  const lines = [], chosen = old ? [] : fits;
   if (old) lines.push('页面没有更新，请先核对行情。');
   if (selling.length) lines.push(`上一场 ${selling.map(h=>h.fund).join('、')} 有触价记录。若确实持有，原规则退出时间为 ${opens}，请核对券商成交。`);
-  for (const r of raw) if (guard(r)) lines.push(`${r.fund} ${guard(r)}。本场只作观察。`);
+  for (const r of raw) if (missed(r)) lines.push(`${r.fund} 触发时没有及时看到，别追。`);
   if (loading) lines.push('收盘 15 分钟后算出下一场的触发价。');
   else if (!raw.length) lines.push(`${names(b.rows)} 上一场都没有收跌，这场没有突破单。`);
-  else if (!orders.length) lines.push('不显示新单仓位。');
+  else if (!orders.length) lines.push('这场没有新单。');
   else if (!room) lines.push(b.busy?.double ? 'SOXL 翻倍单在进行，突破单先不做。' : b.busy?.round ? '本轮计划有持仓或没核对的单，突破单先不做。' : `钱都给急跌反弹的 ${b.busy.funds.join('、')} 用了，这场不挂。`);
   else {
     if (waiting.length) lines.push(waiting.some(r=>valid(r.level)) ? `${names(waiting)} 挂买入止损单，碰到触发价才买。整场有效，不用守，没碰到会自动作废。` :
       `${names(waiting)} 上一场收跌。${b.open ? '开盘价出来后' : opens+'后'}，按下面的触发价挂买入止损单，当天有效，挂好就可以去睡。`);
     if (hits.length) lines.push(`${names(hits)} 已经触价。原模型退出为${next}，实际持仓与风险请在券商核对。`);
-    if (orders.length>room) lines.push(`闲钱只够 ${room} 只，先做 ${chosen[0]?.fund ?? orders[0].fund}。`);
+    if (orders.length>room) lines.push(`闲钱只够 ${room} 只，先做 ${names(fits)}。`);
+    if (risks.length) lines.push(`风险提示：${risks.map(([fund,why])=>`${fund} ${why}`).join('；')}。SOXL 带提示的单 2018 年以来 293 次，60% 赚钱，平均 +1.20%，不比没提示的差，只是一成的单会亏 5% 以上，没提示的是半成。`);
   }
   if (b.warning) lines.push(`行情读取有问题（${b.warning}），正在重试。`);
   text('breakLead', lines.join(''));
   $('breakTable').hidden = loading && !held.length;
   $('breakRows').replaceChildren(...b.rows.map(r => {
     const tr = document.createElement('tr'), add = (...args)=>studyCell(tr,...args);
-    const h = r.held, price = prices[r.fund], shares = money && valid(r.level) ? Math.floor(money*part/r.level) : 0;
+    const h = r.held, price = prices[r.fund], mine = breakPart(r,part), shares = money && valid(r.level) ? Math.floor(money*mine/r.level) : 0;
     const last = h ? valid(h.net) ? `上一场按 ${fmt(h.sold)} 回算，${pct(100*h.net)}` : `上一场 ${fmt(h.paid)} 触发，核对持仓` : '';
     add('th', r.fund);
     add('td', fmt(r.close), pct(100*(r.close/r.before-1)));
     add('td', !r.step ? '—' : valid(r.level) ? fmt(r.level) : '开盘价 + '+fmt(r.step), r.step && valid(r.level) ? '开盘 '+fmt(r.opening) : '');
     const use = chosen.includes(r);
-    add('td', use ? Math.round(100*part)+'%' : '—', use && money ? cash(money*part)+(shares ? ` 约 ${shares} 股` : '') : '');
-    const label = old ? '等待刷新' : r.step && guard(r) ? '风险观察' : r.step && !use && r.state!=='hit' ? (b.busy?.round ? '先不挂' : '闲钱不够，不挂') :
-      {loading:'等收盘价', none:'没跌，不做', before:'开盘后挂单', opening:'等开盘价',
+    add('td', use ? +(100*mine).toFixed(1)+'%' : '—', use && money ? cash(money*mine)+(shares ? ` 约 ${shares} 股` : '') : '');
+    const label = old ? '等待刷新' : r.step && missed(r) ? '触发过了，别追' : r.step && !use && r.state!=='hit' ? (b.busy?.round ? '先不挂' : '闲钱不够，不挂') :
+      {loading:'等收盘价', none:r.calm ? '只在弱市做' : '没跌，不做', before:'开盘后挂单', opening:'等开盘价',
         waiting:valid(price) ? (price>=r.level ? '到价了，核对成交' : `还差 ${(100*(r.level/price-1)).toFixed(1)}%`) : '等触发', hit:'已触发'}[r.state];
-    add('td', label, r.state==='hit' ? `阿德莱德 ${adelaideTime(r.hit)}，${fmt(r.paid)}`+(last ? '。'+last : '') : last, r.state==='hit' && !old && !guard(r) ? 'up' : '');
+    add('td', label, r.state==='hit' ? `阿德莱德 ${adelaideTime(r.hit)}，${fmt(r.paid)}`+(last ? '。'+last : '') : last, r.state==='hit' && !old && !missed(r) ? 'up' : '');
     return tr;
   }));
   const r = b.record;

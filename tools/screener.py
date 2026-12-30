@@ -65,7 +65,7 @@ class Screener:
                         and clock["phase"] == self.latest.get("phase") == "closed"
                         and self.latest["day"] == clock["day"] and all("pick" in r for r in self.latest["rows"])):
                     self.due = clock["boundary"] + 60
-                if self.fresh(clock) and all("price" in r for r in self.bounce["rows"]):     # an older version left the price out
+                if self.fresh(clock) and "short" in self.bounce and all("price" in r for r in self.bounce["rows"]):     # an older version left them out
                     self.again = math.inf
             except (KeyError, ValueError, OSError, TypeError, AttributeError):
                 self.latest = self.bounce = None
@@ -130,8 +130,8 @@ class Screener:
 
     def dips(self, clock, before):
         """The rule of tools/bounce.py after the last confirmed close. Without fresh data an index keeps its last, dated result."""
-        day, result, read = clock["day"], {k: v for k, v in (before or {}).items() if k in ("rows", "idle")}, {}
-        rows, waiting = {r["index"]: r for r in result.get("rows", [])}, result.get("idle")
+        day, result, read = clock["day"], {k: v for k, v in (before or {}).items() if k in ("rows", "idle", "short")}, {}
+        rows, waiting, short = {r["index"]: r for r in result.get("rows", [])}, result.get("idle"), result.get("short")
         for index in bounce.PAIRS:
             time.sleep(.3)
             try:
@@ -165,7 +165,8 @@ class Screener:
             rows[index]["price"] = self.last(fund, day, days[-1])
             if index == bounce.IDLE:
                 waiting = bounce.idle(days, closes)
-        return dict(rows=[rows[i] for i in bounce.PAIRS if i in rows], idle=waiting)
+                short = dict(bounce.short(days, closes), next=rows[index]["next"], price=self.last(bounce.INVERSE, day, days[-1]))
+        return dict(rows=[rows[i] for i in bounce.PAIRS if i in rows], idle=waiting, short=short)
 
     def last(self, fund, day, wanted):
         """The close of the 3x fund on the day of the signal, only to say the level in a price the owner sees. The rule works without it."""

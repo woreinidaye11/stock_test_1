@@ -218,7 +218,7 @@
     let room = b.busy?.round ? 0 : 1-used;
     const rows = [['SOXL','半导体 3 倍'],['TQQQ','纳指 3 倍'],['LABU','生物科技 3 倍']].map(([fund, what]) => {
       const say = [], steps = [], dip = dips.find(r=>r.fund===fund), x = b.rows.find(r=>r.fund===fund), late = dip && dip.next!==b.day;
-      const keeps = dip && !late && (dip.action==='buy' || dip.action==='hold'), lot = keeps ? `${fund} 的突破单` : fund;     // the dip rule's own part stays
+      const mine = breakPart(x,part), keeps = dip && !late && (dip.action==='buy' || dip.action==='hold'), lot = keeps ? `${fund} 的突破单` : fund;     // the dip rule's own part stays
       let rank = 9, tag = '不做', resting = false;
       const todo = (level, label, line) => { if (level<rank) { rank = level; tag = label; } say.push(line); };
       if (trade && fund===bold.fund) {
@@ -241,20 +241,19 @@
         steps.push([b.start,`核对 ${lot}`]);
       }
       if (x?.step) {
-        const fits = room>=part-1e-9 || x.state==='hit';
-        const guard = hotReplay(x) ? '延迟或补录' : riskNotice('breakout',fund,b.day);
-        if (fits && !guard) room -= part;
-        if (guard) { if (x.hit || !keeps) todo(4,'仅观察',`本场突破仅观察。${guard}。${x.hit ? '已触价，请单独核对持仓和止损。' : picked ?
-          `要做的话，${valid(x.level) ? `触发价 ${fmt(x.level)}` : `开盘价加 ${fmt(x.step)} 是触发价`}，挂买入止损单（STP，当天有效），按你选的仓位用 ${amount(part, valid(x.level) ? x.level : x.close+x.step)}。` : ''}`); }     // not next to an order of the dip rule
+        const fits = room>=mine-1e-9 || x.state==='hit';
+        const guard = missed(x), risk = caution('breakout',fund,b.day);
+        if (fits && !guard) room -= mine;
+        if (guard) todo(4,'别追','突破在页面看到之前就触发了，没挂单就别追。挂了的话去 IBKR 看成交。');
         else if (!fits) say.push(trade ? '有突破单，但翻倍单在进行，不挂。' : '有突破单，但闲钱不够，这场不挂。');
         else if (x.state==='hit') {
           todo(3,'已触发',`突破单 ${adelaideTime(x.hit)} 在 ${fmt(x.paid)} 触发。原模型在${later}退出，实际持仓请在券商核对。`);
           steps.push([b.next,`卖 ${lot}`]);
         } else {
           const price = x.live && !old ? `现价 ${fmt(x.live.price)}，${x.live.price>=x.level ? '已经到了，马上核对成交。' : `还差 ${(100*(x.level/x.live.price-1)).toFixed(1)}%。`}` : '';
-          if (valid(x.level)) todo(2,'挂单',`挂买入止损单（STP，当天有效），触发价 ${fmt(x.level)}，用 ${amount(part, x.level)}。${price}`);
-          else todo(2,'挂单',`${b.open ? '等开盘价出来' : opening+'价出来后'}，加 ${fmt(x.step)} 就是触发价，挂买入止损单（STP，当天有效），用 ${amount(part)}。`);
-          say.push('整场有效，不用守，也不用撤。');
+          if (valid(x.level)) todo(2,'挂单',`挂买入止损单（STP，当天有效），触发价 ${fmt(x.level)}，用 ${amount(mine, x.level)}。${price}`);
+          else todo(2,'挂单',`${b.open ? '等开盘价出来' : opening+'价出来后'}，加 ${fmt(x.step)} 就是触发价，挂买入止损单（STP，当天有效），用 ${amount(mine)}。`);
+          say.push('整场有效，不用守，也不用撤。'+(risk ? `风险提示：${risk}。` : ''));
           resting = true;
           steps.push([b.start,`挂 ${fund}`], [b.next,`卖 ${lot}（买到的话）`]);
           const signs = fund==='SOXL' && [x.fell>=2 && `连跌 ${x.fell} 天`, valid(x.opening) && x.opening<=.97*x.close && `低开 ${(100*(1-x.opening/x.close)).toFixed(1)}%`].filter(Boolean);
@@ -276,18 +275,24 @@
         else say.push(t.state==='short' ? '今天提前收盘，早盘顺势不做。' : '早盘顺势今晚没有触发。');
       }
       if (dip && !late && dip.action==='wait' && valid(dip.buyAt)) say.push(`${valid(dip.price) ? `想搏反弹，等 ${fund} 跌到约 ${dipLevel(dip).toFixed(1)}：` : ''}${dip.index} 收在 ${fmt(dip.buyAt)} 或更低，下一个开盘才买。`);
-      if (!say.length) say.push(x ? '上一场没有收跌，今晚不挂突破单。' : '今晚没有要做的。');
+      if (!say.length) say.push(x?.calm ? '突破单只在弱市做，现在大盘强。' : x ? '上一场没有收跌，今晚不挂突破单。' : '今晚没有要做的。');
       return {fund, what, rank, tag, steps, resting, say:say.join(''), name:rank===1 && t?.state==='signal' && fund==='TQQQ' ? t.signal.fund : fund};
     });
+    // The short side: the inverse fund after a jump of QQQ, only in a weak market.
+    const s = info.short;
+    if (s && s.next===b.day && !trade && (s.weak || s.action!=='wait')) {
+      const say = {buy:`${opening}买，用 ${amount(.25, s.price)}。QQQ 在弱市里急涨，之后回落的多。QQQ 收盘跌回 5 日均线下方，再下一个开盘卖，最多拿 10 天。`,
+        hold:`拿着，第 ${s.held} 天。QQQ 收盘低于 ${fmt(s.sellBelow)}，再下一个开盘卖。`, sell:`${opening}卖掉。`}[s.action] ||
+        (valid(s.buyAt) ? `QQQ 收在 ${fmt(s.buyAt)} 或更高，还要再涨 ${s.rise}%，下一个开盘才买。` : '等 QQQ 急涨。它这一场涨多少都还不够。');
+      rows.push({fund:s.fund, what:'做空纳指 3 倍', rank:{sell:0,buy:1,hold:4}[s.action] ?? 9, tag:{sell:'要卖',buy:'要买',hold:'拿着'}[s.action] || '等价位',
+        steps:s.action==='sell' ? [[b.start,'卖 '+s.fund]] : s.action==='buy' ? [[b.start,'买 '+s.fund]] : [], resting:false, name:s.fund, say});
+    }
     // The stock of the trial rule, only on evenings that have one. Its money comes last.
     const candidate = trade || b.busy?.round ? null : board.hot?.rows.find(r=>r.step && !r.rank);
-    const guard = candidate && !hotReplay(candidate) && riskNotice('hot',candidate.fund,b.day);
-    const runner = hotReplay(candidate) || guard ? null : candidate;
+    const risk = candidate && caution('hot',candidate.fund,b.day), runner = missed(candidate) ? null : candidate;
     const priorHot = board.hot?.rows.find(r=>r.held && !valid(r.held.net));
     const sold = hotReplay(priorHot?.held) ? null : priorHot;
-    if (guard) rows.push({fund:candidate.fund,what:'热门强股',rank:4,tag:'仅观察',steps:[],resting:false,name:candidate.fund,
-      say:guard+'。继续记录原始触价和后续走势，不提示追单。'+(priorHot===candidate && !sold ? '上一场有补录触价，请核对实际持仓。' : '')});
-    else if (candidate && !runner) rows.push({fund:candidate.fund, what:'热门强股 · 补录', rank:4,
+    if (candidate && !runner) rows.push({fund:candidate.fund, what:'热门强股 · 补录', rank:4,
       tag:'仅复盘', steps:[], resting:false, name:candidate.fund,
       say:'开盘后才记录或行情延迟，不按历史触发价追单。若已自行成交，请在券商核对持仓。'});
     if (priorHot && !sold && priorHot!==candidate) rows.push({fund:priorHot.fund, what:'上一场补录', rank:4,
@@ -302,7 +307,7 @@
       rows.push({fund:runner.fund, what:'热门强股 · 试用', rank:twice ? 0 : hit ? 3 : 2, tag:twice ? '开盘卖' : hit ? '已触发' : '挂单', resting:!hit, name:runner.fund,
         steps:[...begin, ...(hit ? [[b.next,`卖 ${runner.fund}`]] : [[b.start,`挂 ${runner.fund}`],[b.next,`卖 ${runner.fund}（买到的话）`]])],
         say:more+(hit ? `${adelaideTime(runner.hit)} 在 ${fmt(runner.paid)} 触发。${price}买到的在${later}卖，赚亏都卖。` :
-          `一个月涨了 ${Math.round(100*runner.gain)}%。${valid(runner.level) ? `挂买入止损单，触发价 ${fmt(runner.level)}` : `开盘价加 ${fmt(runner.step)} 是触发价，挂买入止损单`}，用 ${use}。${price}`)});
+          `一个月涨了 ${Math.round(100*runner.gain)}%。${valid(runner.level) ? `挂买入止损单，触发价 ${fmt(runner.level)}` : `开盘价加 ${fmt(runner.step)} 是触发价，挂买入止损单`}，用 ${use}。${price}${risk ? `风险提示：${risk}。` : ''}`)});
     }
     rows.sort((a, c)=>a.rank-c.rank);
     const hot = rows.filter(r=>r.rank<=2), check = rows.some(r=>r.rank===5) && t.checks.find(c=>!c.quiet && c.time>=board.now), weak = info.idle && !info.idle.hold;
@@ -386,6 +391,12 @@
     $('bounceNext').hidden = !waiting.length;
     text('bounceOdds', old ? '' : idle.hold ? 'QQQ 在 200 日均线上方时，2010 年以来这样买过 154 次，68% 赚，平均 +1.4%，亏的平均 −6.2%，最差 −28%。' :
       'QQQ 在 200 日均线下方时，2010 年以来这样买过 56 次，77% 赚，平均 +6.0%，亏的平均 −6.5%，最差 −17%。平均三周多才来一次。2026 年 11 月的三笔是赚 8.8%、亏 11.7%、亏 7.1%。');
+    const s = info.short;
+    text('bounceShort', old || !s || !s.weak && s.action==='wait' ? '' : `弱市也做反向：QQQ 两日 RSI 冲过 95，下一个开盘买 SQQQ。`+
+      ({buy:'现在符合，下一个开盘买。',hold:`正在拿着，第 ${s.held} 天。QQQ 收盘低于 ${fmt(s.sellBelow)} 就在下一个开盘卖。`,sell:'下一个开盘卖。'}[s.action] ||
+        (valid(s.buyAt) ? `下一次要等 QQQ 收在 ${fmt(s.buyAt)} 或更高（再涨 ${s.rise}%）。` : '现在离得还远。'))+
+      '1999 年以来 44 次，70% 赚，平均 +2.5%，最差 −30%。真实的 SQQQ 从 2010 年起 17 次，76% 赚，平均 +2.0%，最差 −11%。');
+    $('bounceShort').hidden = !$('bounceShort').textContent;
     if (old) { $('bounceRows').replaceChildren(); return; }
     const row = (title, note, cells) => {
       const box = element('div','','planRow'), name = element('div','');

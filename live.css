@@ -206,7 +206,11 @@ h1 {font-size: 26px}
 .title {margin-bottom: 12px; gap: 6px; flex-wrap: wrap}
 .pill {background: var(--bg); color: var(--soft); font-size: 12px; padding: 3px 9px; border-radius: 6px; font-weight: 600}
 .pill.match {background: var(--accent); color: var(--blue)}
-#checks {display: grid; gap: 6px}
+#checks,#verdict {display: grid; gap: 6px}
+#verdict {gap: 10px; margin: 10px 0}
+#verdict div {display: grid; grid-template-columns: 2.6em 1fr; gap: 8px; font-size: 14px; line-height: 1.6}
+#verdict > div > b {color: var(--soft)}
+#verdict strong {margin-right: 6px}
 #checks div {display: grid; grid-template-columns: 6.2em 1fr; gap: 5px; font-size: 13px}
 #checks b {font-weight: 600}
 #checks span {color: var(--soft)}

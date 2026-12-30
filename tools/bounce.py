@@ -11,6 +11,8 @@ import math
 
 PAIRS = {"QQQ": "TQQQ", "SMH": "SOXL"}
 LOW = 5             # RSI(2) under this buys
+HIGH = 95           # and over this, while QQQ is under its 200-day average, the inverse fund is bought
+INVERSE = "SQQQ"
 MEAN = 5            # sessions in the average that ends a trade
 MOST = 10           # sessions a trade may last
 SHARE = .5          # of the money, for each of the two
@@ -105,6 +107,30 @@ def state(days, closes):
         result["sellAbove"] = round(sum(closes[-MEAN+1:])/(MEAN-1), 2)
     if action == "hold" or action == "sell":
         result["bought"] = days[-held]
+    return result
+
+
+def short(days, closes):
+    """The mirror for a weak market. QQQ jumps while it is under its 200-day average: its inverse 3x fund is bought at the next
+    open, and sold at the open after QQQ has closed under its 5-day average, after 10 sessions at the latest (docs/bounce.md)."""
+    values, over, held, step = rsi(closes), rising(closes), 0, ("wait", 0)
+    for i in range(TREND-1, len(closes)):
+        average = sum(closes[i-MEAN+1:i+1])/MEAN
+        if held:
+            step = "sell" if closes[i] < average or held >= MOST else "hold", held
+        else:
+            step = "buy" if values[i] > HIGH and closes[i] >= average and not over[i] else "wait", 0
+        held = step[1]+1 if step[0] in ("buy", "hold") else 0
+    result = dict(index=IDLE, fund=INVERSE, day=days[-1], close=round(closes[-1], 2), action=step[0], held=step[1], weak=not over[-1])
+    if step[0] == "wait" and result["weak"]:
+        up = down = 0.
+        for a, b in zip(closes, closes[1:]):
+            up, down = (up+max(b-a, 0))/2, (down+max(a-b, 0))/2
+        level = max(closes[-1]+max(0, down*HIGH/(100-HIGH)-up), sum(closes[-MEAN+1:])/(MEAN-1))
+        if level < sum(closes[-TREND+1:])/(TREND-1):        # higher up the market would no longer be weak
+            result.update(buyAt=math.floor(100*level+1)/100, rise=round(100*(level/closes[-1]-1), 1))
+    elif step[0] in ("buy", "hold"):
+        result["sellBelow"] = round(sum(closes[-MEAN+1:])/(MEAN-1), 2)
     return result
 
 

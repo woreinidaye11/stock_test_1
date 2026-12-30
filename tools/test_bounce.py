@@ -90,6 +90,41 @@ class RuleTests(unittest.TestCase):
         self.assertNotIn("buyAt", bounce.state(DAYS[:len(huge_gain)], huge_gain))
 
 
+class ShortTests(unittest.TestCase):
+    """The inverse fund after a jump in a weak market."""
+    FALL = [300-i*.5 for i in range(230)]           # far under its 200-day average
+    DAYS = [str(i) for i in range(400)]
+
+    def read(self, closes):
+        return bounce.short(self.DAYS[:len(closes)], closes)
+
+    def test_a_jump_buys_and_a_close_under_the_average_sells(self):
+        jump = [*self.FALL, 187, 188.5, 194]
+        self.assertEqual([self.read(jump[:n])["action"] for n in (231, 232, 233)], ["wait", "wait", "buy"])
+        bought = self.read(jump)
+        self.assertEqual((bought["fund"], bought["held"], bought["sellBelow"]), ("SQQQ", 0, round(sum(jump[-4:])/4, 2)))
+        kept = self.read([*jump, 195])
+        self.assertEqual((kept["action"], kept["held"]), ("hold", 1))
+        self.assertEqual(self.read([*jump, 195, 180])["action"], "sell")
+        self.assertEqual(self.read([*jump, 195, 180, 179])["action"], "wait")
+        steady = [*jump, *(195+i*.2 for i in range(bounce.MOST))]
+        self.assertEqual((self.read(steady)["action"], self.read(steady[:-1])["action"]), ("sell", "hold"))
+
+    def test_the_level_is_the_first_close_that_buys(self):
+        closes = [*self.FALL, 187, 188.5]
+        level = self.read(closes)["buyAt"]
+        self.assertEqual([self.read([*closes, x])["action"] for x in (level, level-.02)], ["buy", "wait"])
+        self.assertGreater(self.read(closes)["rise"], 0)
+
+    def test_nothing_in_a_strong_market(self):
+        rise = [100+i*.5+(i % 2) for i in range(230)]
+        for closes in (rise, [*rise, 240, 250]):
+            view = self.read(closes)
+            self.assertEqual((view["action"], view["weak"], "buyAt" in view), ("wait", False, False))
+        near = [*self.FALL[:225], *(self.FALL[224]+i for i in range(1, 4))]
+        self.assertNotIn("buyAt", self.read([*near, 150]))         # what it would take ends the weak market
+
+
 class ReplayTests(unittest.TestCase):
     def test_soxs_regular_open_uses_last_close_and_only_observed_exit_days(self):
         prices = {"a": (99, 100), "b": (107, 110), "c": (121, 100), "d": (108, 109)}
@@ -273,8 +308,8 @@ class PageTests(unittest.TestCase):
             self.assertEqual([r["price"] for r in early["rows"]], [FLAT[-1]]*2)     # of the same day as the level, not the newest
             self.assertLess(early["rows"][0]["day"], day)
             with patch.object(screen, "daily", side_effect=market.FeedError("offline")), self.assertLogs(level="WARNING"):
-                self.assertEqual(screen.dips(clock, shown), dict(rows=shown["rows"], idle=shown["idle"]))
-                self.assertEqual(screen.dips(clock, None), dict(rows=[], idle=None))
+                self.assertEqual(screen.dips(clock, shown), dict(rows=shown["rows"], idle=shown["idle"], short=shown["short"]))
+                self.assertEqual(screen.dips(clock, None), dict(rows=[], idle=None, short=None))
 
     def feed(self, closes, stamp=None, day="2026-12-24", drop=()):
         """Daily bars ending with 24 December on real sessions. closes: symbol -> values, drop: (symbol, day) that came back empty."""
@@ -305,7 +340,7 @@ class PageTests(unittest.TestCase):
             shown = self.screen.dips(self.clock, None)
         self.assertEqual([r["index"] for r in shown["rows"]], ["QQQ"])
         self.assertIn("SMH: no bar for 2026-12-22", said.output[0])
-        self.assertEqual(list(self.screen.history), ["QQQ", "TQQQ"])        # the next try reads the whole year again
+        self.assertEqual(list(self.screen.history), ["QQQ", "TQQQ", "SQQQ"])        # the next try reads the whole year again
         # Both lack the same day and no stock has been read, as after a restart. The calendar knows better.
         for lost in ("2026-12-22", "2026-12-23", "2026-12-10"):
             days, daily = self.feed(self.calm, self.clock["close"], drop=[(n, lost) for n in self.calm])

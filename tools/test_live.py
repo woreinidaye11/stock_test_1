@@ -150,6 +150,21 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(result["change"],20)
         self.assertIsNone(result["check"])
 
+    def test_a_stock_gets_the_reading_of_the_scan_and_a_fund_does_not(self):
+        stamp = at("2026-12-24","15:00")
+        n = 160
+        rises = [100+i*.8+(i % 3)*.5 for i in range(n)]
+        hist = [(stamp-86400*(n-i),x,x*1.03,x*.99,x,2_000_000) for i,x in enumerate(rises)]
+        q = {k:[rises[-1]] for k in ("open","high","low","close")}
+        def read(kind):
+            doc = {"timestamp":[stamp-60],"indicators":{"quote":[dict(q,volume=[900])]},
+                   "meta":{"regularMarketTime":stamp,"regularMarketPrice":rises[-1],"previousClose":rises[-1],"instrumentType":kind}}
+            return market.analyze("TEST",doc,hist)["scan"]
+        stock = read("EQUITY")
+        self.assertEqual(stock["pick"],"near")
+        self.assertAlmostEqual(stock["buyAt"],market.scan_rules.needed(rises),places=2)        # while the session runs the level of the evening before counts
+        self.assertIsNone(read("ETF"))
+
     def test_ten_years_carry_their_averages(self):
         stamp = at("2026-12-24","09:30")
         n = 60

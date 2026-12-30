@@ -36,6 +36,16 @@ class RiseTests(unittest.TestCase):
         self.close(inverse, 44/40-1)
         self.assertEqual(list(study.later(self.ROWS, other[:3], .05)), [])
 
+    def test_the_short_side_follows_the_rule_of_the_page(self):
+        fall = [300-i*.5 for i in range(230)]
+        closes = [*fall, 187, 188.5, 194, 195, 180, 179]
+        rows = [(str(i), c, c, c, c, 1.) for i, c in enumerate(closes)]
+        (bought, sold, result), = study.jumps(rows)
+        self.assertEqual((bought, sold), ("233", "235"))            # the jump is day 232, the close under the average day 234
+        self.assertAlmostEqual(result, (1-3*(180/195-1))*(1-3*(179/180-1))-1-study.COST, places=9)
+        fund = [(str(i), 40+i/10, 0, 0, 0, 1.) for i in range(len(closes))]
+        self.close(next(study.jumps(rows, fund))[2], (40+23.5)/(40+23.3)-1)
+
     def test_the_summary(self):
         self.assertEqual(study.line([.02, -.01]).split(), ["2", "won", "50%", "mean", "+0.50%", "worst", "-1%"])
         self.assertEqual(study.line([]).strip(), "0")

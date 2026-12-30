@@ -53,9 +53,44 @@ class ServiceTests(unittest.TestCase):
                       "LABU": {DAYS[0]: (200, 205, 199, 204), DAYS[1]: (203, 204, 196, 200), DAYS[2]: (201, 203, 198, 199), DAYS[3]: (199, 200, 190, 191)}}
         self.path_of = {"SOXL": {DAYS[2]: {0: 40, 40: 41.6, 300: 42}, DAYS[3]: {0: 43}}, "LABU": {DAYS[2]: {0: 201, 100: 203}, DAYS[3]: {0: 199}}}
         self.blank, self.calls, self.now = set(), [], 0
-        patcher = patch.object(market, "fetch", self.fetch)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (patch.object(market, "fetch", self.fetch), patch.object(breakout.Breakout, "funds", breakout.FUNDS)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_tqqq_only_joins_in_a_weak_market(self):
+        self.daily["TQQQ"] = self.daily["SOXL"]
+        self.path_of["TQQQ"] = self.path_of["SOXL"]
+        evening = CLOSE[DAYS[1]]+1000
+        for weak, state, step in ((True, "before", 1.5), (False, "none", None)):
+            with patch.object(breakout.Breakout, "funds", ("SOXL", "TQQQ", "LABU")), patch.object(breakout, "weak", return_value=weak) as asked:
+                rule = breakout.Breakout(self.path.with_name(f"extra-{weak}"))
+                self.at(rule, evening)
+                asked.assert_called_once_with(DAYS[1])
+                rows = rule.view(evening)["rows"]
+                self.assertEqual([(r["fund"], r["half"]) for r in rows], [("SOXL", False), ("TQQQ", True), ("LABU", False)])
+                self.assertEqual((rows[1]["state"], rows[1]["step"], rows[1].get("calm", False)), (state, step, not weak))
+                if weak:
+                    for now in (OPEN[DAYS[2]]+41*60, CLOSE[DAYS[2]]+901, OPEN[DAYS[3]]+20):
+                        self.at(rule, now)
+                    view = rule.view(OPEN[DAYS[3]]+20)
+                    net = view["rows"][1]["held"]["net"]
+                    self.assertAlmostEqual(view["record"]["account"], (breakout.SHARE+breakout.SHARE/2)*net, 6)     # both bought at the same price here
+
+    def test_what_a_weak_market_is(self):
+        first = date.fromisoformat(DAYS[1])
+        days = [first-timedelta(n) for n in range(330) if not today.shut(first-timedelta(n))][::-1]
+        def answer(last):
+            closes = [100.]*(len(days)-1)+[last]
+            stamps = [market.session(d)[0] for d in days]
+            return dict(meta=dict(regularMarketTime=CLOSE[DAYS[1]], regularMarketPrice=last), timestamp=stamps,
+                        indicators=dict(quote=[{k: closes for k in ("open", "high", "low", "close", "volume")}]))
+        for last, weak in ((99., True), (101., False)):
+            with patch.object(market, "fetch", return_value=answer(last)) as fetch:
+                self.assertIs(breakout.weak(DAYS[1]), weak)
+                fetch.assert_called_once_with("QQQ", "1d", "1y")
+        days = days[-50:]
+        with patch.object(market, "fetch", return_value=answer(99.)), self.assertRaises(market.FeedError):
+            breakout.weak(DAYS[1])
 
     def fetch(self, name, interval, period=None, extended=False):
         self.calls.append((name, interval, period))

@@ -178,6 +178,7 @@
         </tbody></table></div>
         <p>最强按半年涨幅排，名单里补回了后来跌没的公司。拿着的那两种，QQQ 在 50 日均线上方才买，跌破自己的 20 日均线就换，每次只有三成多赚钱。急跌才买的那种，QQQ 在 200 日均线上方才做。头两行是急跌反弹每只 50% 加突破单每只 25%，没有算早盘顺势。</p>
         <p>单只股票一夜就可能跌掉一半，这 3 只是一篮子公司，没有这个问题。但它们都是 3 倍，隔夜跳空仍然可能亏掉一两成，所以每只只用一部分钱。</p>
+          <p><b>弱市会多两种信号</b>　QQQ 不在 200 日均线上方时，TQQQ 也挂突破单，QQQ 急涨后买反向的 SQQQ。成绩写在<a href="#breakout">突破单</a>和<a href="#bounce">急跌反弹</a>里。</p>
           <p><b>热门强股是例外</b>　只拿一晚、按触发价买的时候，涨得最猛的大成交股成绩不错，正在<a href="#hot">试用</a>。符合条件的晚上，这里会多出一行。</p>
         </details>
     </section>
@@ -462,6 +463,7 @@
         <p><b>买多少</b>　每只用账户的 25%，钱先给急跌反弹用。保证金账户的闲钱在 QQQ 或 SGOV 里也不用先卖，借一晚就行。现金账户要提前把钱留出来，别的仓位见<a href="#gearing">买多少</a>。</p>
         <p><b>为什么没有止损</b>　用纳指期货十年的分钟线试过：当晚跌回开盘价就卖，每次平均赚的从 +0.43% 降到 +0.23%。隔夜跳空时止损也挡不住，所以靠仓位控制。</p>
         <p><b>触发时没买到</b>　15 分钟内、价格还在触发价附近可以补买，平均少赚一些。再晚就算了。</p>
+        <p><b>弱市多一只 TQQQ</b>　QQQ 不在 200 日均线上方时，TQQQ 也这样挂单，仓位减半。2010 年以来这种时候 166 次，63% 赚钱，平均 +1.25%，最差 −14%。大盘强时平均只有 +0.1%，不做。两只同一晚都触发的 111 次，SOXL 72% 赚钱，平均 +2.8%。</p>
         <p><b>大盘弱的时候</b>　这条规则反而更好。QQQ 在 200 日均线下方时，SOXL 162 次里 65% 赚钱，平均 +1.93%，上方时是 +0.73%。</p>
         <p><b>从哪来的</b>　Larry Williams 1999 年书里的波动突破，他在 1987 年的期货实盘比赛一年赚了 11,376%。开盘价加上一场波幅的一部分是他的做法，这里用一半。「上一场收跌才做」是看板加的：19 只 2 倍或 3 倍 ETF 里有 18 只，这样做比收涨后做更好。2010 年以前的 6 个市场也都是这样。各家高手的打法和实测见仓库里的 docs/masters.md。</p>
       </details>
@@ -653,6 +655,7 @@
     <section id="bounce" hidden>
       <div class="title"><h2>急跌反弹 <small class="hint" id="bounceDay"></small></h2><span class="pill" id="bounceState" role="status"></span></div>
       <p id="bounceNext" hidden></p>
+      <p id="bounceShort" hidden></p>
       <p id="bounceOdds" class="hint"></p>
       <p id="bounceLead"></p>
       <p id="bounceStress" class="hint"></p>
@@ -870,11 +873,13 @@
           <div class="analysis">
             <section>
               <div class="title"><h2>常规盘日线 · 多空</h2><span class="pill" id="signal"></span></div>
+              <div id="verdict"></div>
               <p id="longTerm" class="hint" hidden></p>
-              <p id="bearCheck" class="hint"></p>
-              <h3 class="hint">偏多 · 回踩条件</h3>
-              <div id="checks"></div>
-              <details><summary>查看筛选条件</summary><p id="rule"></p></details>
+              <details><summary id="lukState">原来的回踩条件</summary>
+                <div id="checks"></div>
+                <p id="bearCheck" class="hint"></p>
+                <p id="rule" class="hint"></p>
+              </details>
               <details><summary>长线怎么用 200 日均线</summary>
                 <p>长线拿指数或正股，不拿 2 倍、3 倍单日 ETF。它们每天重置，来回波动会一直损耗。2026 年 1 月 27 日到 12 月 24 日，LITE 涨 71%，它的 2 倍 ETF LITX 把分红算回去仍亏约 4%。</p>
                 <p>规则是收盘高于 200 日均线，次日才持有，低于就空仓。QQQ 从 2006 年起一直拿着，年化 15.2%，中途最多跌 53%。按这条规则，年化降到 11.6%，最多跌 25%。它用来减小回撤，不会多赚。</p>

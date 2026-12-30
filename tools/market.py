@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import today
 import overnight
+import scan_rules
 import setups
 
 
@@ -248,12 +249,15 @@ def analyze(symbol, minute, history):
     test = today.pullback(study, len(daily)-1)
     match = today.fit(study, len(daily)-1)
     levels = setups.metrics(study, len(daily)-1) if test else {}
+    # The odds behind it are those of single stocks. Funds have rules of their own.
+    scan = scan_rules.reading([b[4] for b in daily], test["turnover"], [b[2]/b[3]-1 for b in daily[-5:]],
+                              stamp < session(day_of(stamp))[1]) if test and m.get("instrumentType") != "ETF" else None
     chart = [[bar[0], *(round(v, 4) for v in bar[1:]), *(round(s[i], 4) if i+1 >= n else None
               for s, n in zip(study[2:], (10, 21, 50)))] for i, bar in enumerate(daily)]
     return dict(symbol=symbol, day=day, asOf=int(stamp), price=round(price, 4), prev=yesterday,
                 name=str(m.get("shortName") or m.get("longName") or symbol)[:70],
                 change=round(100*(price/yesterday-1), 3) if positive(yesterday) else None,
-                check=test, signal=match["k"] if match else None, daily=chart[-YEAR:], regularRange=[high, low],
+                check=test, scan=scan, signal=match["k"] if match else None, daily=chart[-YEAR:], regularRange=[high, low],
                 side=levels.get("side"), levels=levels,
                 leveraged=leveraged(m), ma200=round(sum(study[1][-200:])/200, 4) if len(daily) >= 200 else None,
                 fetched=int(time.time()), **minute_info)
