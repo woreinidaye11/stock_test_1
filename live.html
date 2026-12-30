@@ -62,7 +62,7 @@
       <a href="storage.html">存储复盘 ↗</a>
       <a href="#semis">半导体方向</a>
       <a href="#research">研究记录</a>
-      <a href="#top" id="toTop" title="回到顶部" aria-label="回到顶部">↑<span> 顶部</span></a>
+      <span id="barEnd"><button type="button" id="pick" aria-haspopup="dialog">选栏目</button><a href="#top" id="toTop" title="回到顶部" aria-label="回到顶部">↑<span> 顶部</span></a></span>
     </div>
     <section id="leaders" aria-labelledby="lsTitle">
       <div class="title"><h2 id="lsTitle">跨板块选股 <small class="hint" id="lsTime"></small></h2><span id="lsCount" class="pill" role="status">正在读取</span></div>
@@ -1084,10 +1084,18 @@
       <div class="actions"><button type="button" id="accountCancel">取消</button><button id="accountSave">保存</button></div>
     </form>
   </dialog>
+  <dialog id="picker" aria-labelledby="pickTitle">
+    <form method="dialog">
+      <h2 id="pickTitle">选栏目</h2>
+      <p>关掉的栏目，上面的链接和下面的内容一起隐藏。「今晚关注」和自选图一直显示。</p>
+      <div id="pickRows"></div>
+      <div class="actions"><button type="button" id="pickUsual">只留常用</button><button type="button" id="pickAll">全部显示</button><button id="pickDone">完成</button></div>
+    </form>
+  </dialog>
   <dialog id="editor">
     <form id="form">
       <h2>编辑自选股</h2>
-      <label for="symbols">每行或用逗号分隔，最多 20 只。更改保存在本机。</label>
+      <label for="symbols">每行或用逗号分隔，最多 24 只。更改保存在本机。</label>
       <textarea id="symbols" rows="6" spellcheck="false" required maxlength="480" placeholder="NVDA, TSLA, NASDAQ:AAPL"></textarea>
       <p>支持粘贴 TradingView 格式，如 NASDAQ:NVDA。也可以输入 BRK.B。</p>
       <p id="invalid" role="alert"></p>

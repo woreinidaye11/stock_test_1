@@ -100,9 +100,14 @@ h1 {font-size: 26px}
 #feedStatus[data-state=retry],#feedStatus[data-state=offline] {color: var(--warn)}
 #usStatus {font-size: 12px}
 .usShortcuts {display: flex; gap: 14px; align-items: center; margin: 0 0 8px; padding: 6px 0; font-size: 13px;
-  position: sticky; top: var(--bar,56px); z-index: 19; background: var(--bg); box-shadow: 0 1px var(--line)}
+  position: sticky; top: var(--bar,56px); z-index: 19; background: var(--bg); box-shadow: 0 1px var(--line); overflow-x: auto; scrollbar-width: none}
 .usShortcuts > * {flex: none; white-space: nowrap}
-#toTop {margin-left: auto}
+.off {display: none !important}
+#barEnd {margin-left: auto; display: flex; align-items: center; gap: 12px; position: sticky; right: 0; padding-left: 10px; background: var(--bg)}
+#picker {width: min(520px, 92vw)}
+#pickRows {display: grid; grid-template-columns: repeat(auto-fill,minmax(140px,1fr)); gap: 2px 14px; margin: 14px 0 18px}
+#pickRows label {display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 0; cursor: pointer}
+#pickRows input {width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--blue)}
 .usShortcuts button {padding: 5px 12px; color: var(--ink); font-weight: 700}
 .usShortcuts button[aria-pressed=true] {background: var(--accent); color: var(--blue); border-color: var(--blue)}
 .usShortcuts small {color: var(--soft); font-weight: 500}
@@ -146,10 +151,11 @@ h1 {font-size: 26px}
 #korea > summary {font-weight: 600; padding-block: 6px}
 #korea .title {margin-top: 10px}
 @media(max-width: 540px) {
-  .usShortcuts {gap: 8px; font-size: 12px; overflow-x: auto; scrollbar-width: none}
+  .usShortcuts {gap: 8px; font-size: 12px}
   .usShortcuts button {padding: 5px 6px; font-size: 12px}
   .usShortcuts small,#toTop span {display: none}
-  #toTop {position: sticky; right: 0; padding: 5px 4px 5px 8px; font-size: 15px; background: var(--bg)}
+  #barEnd {gap: 6px; padding-left: 8px}
+  #toTop {padding: 5px 4px; font-size: 15px}
 }
 #phone {overflow-wrap: anywhere}
 #phone p {padding-block: 3px}

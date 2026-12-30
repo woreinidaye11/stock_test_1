@@ -81,7 +81,7 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(len(names), 12)
         self.assertTrue({"SOXL", "SOXS", "QQQ", "SPY"} <= set(names))
         self.assertEqual(market.symbols([" nasdaq:nvda", "BRK.B", "NVDA"]), ["NVDA", "BRK-B"])
-        for invalid in ([], ["bad/name"], ["AA?x"], [1], ["A"]*21):
+        for invalid in ([], ["bad/name"], ["AA?x"], [1], ["A"]*(market.MAX_SYMBOLS+1)):
             with self.assertRaises(ValueError):
                 market.symbols(invalid)
 

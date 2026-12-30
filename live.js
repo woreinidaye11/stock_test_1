@@ -139,7 +139,7 @@ function renderList() {
   const phase = board.clock.phase, outside = !['regular','closed'].includes(phase);
   const current = [];
   text('priceLabel',outside ? sessions[phase]+' / 常规' : '常规价');
-  for (const button of document.querySelectorAll('.usShortcuts button')) {
+  for (const button of document.querySelectorAll('.usShortcuts button[data-symbol]')) {
     button.hidden = !board.quotes.some(q=>q.symbol===button.dataset.symbol);
     button.setAttribute('aria-pressed',button.dataset.symbol===selected);
   }
@@ -758,7 +758,7 @@ function markPlace() {
   const end = root.scrollTop+root.clientHeight>=root.scrollHeight-2;
   let here = links[0], top = -Infinity;
   parts.forEach((part, i) => {
-    const y = part.hidden ? Infinity : part.getBoundingClientRect().top;
+    const y = part.getClientRects().length ? part.getBoundingClientRect().top : Infinity;
     if (y>top && (y<=line || end && y<root.clientHeight)) { here = links[i]; top = y; }
   });
   for (const a of links) {
@@ -768,9 +768,52 @@ function markPlace() {
 }
 addEventListener('scroll', () => { looking ||= requestAnimationFrame(markPlace); }, {passive:true});
 
+// The owner picks the parts of the page. One that is off takes its link in the row with it. The parts that are off are
+// stored, so that a new one shows up by itself. The card of tonight and the chart are not in the list, they always stay.
+const USUAL = ['#leaders','#gearing','#double','#breakout','#bounce'];
+const links = ['.usShortcuts a:not(#toTop)','nav a[href="#screen"],nav a[href="#journal"]'].flatMap(s => [...document.querySelectorAll(s)]);
+const partOf = a => a.getAttribute('href')[0]==='#' ? document.querySelector(a.hash) : null;
+let off = new Set();
+try { off = new Set(JSON.parse(localStorage.getItem('kantu-off')) || []); } catch {}
+function showParts() {
+  for (const a of links) partOf(a)?.classList.toggle('off',off.has(a.getAttribute('href')));
+  let gone = 0;
+  for (const a of links) {
+    const away = off.has(a.getAttribute('href')) || !!partOf(a)?.closest('.off');       // also inside a part that is off
+    a.classList.toggle('off',away);
+    gone += away;
+  }
+  text('pick',gone ? '选栏目 · 已隐藏 '+gone : '选栏目');
+  for (const box of $('pickRows').querySelectorAll('input')) box.checked = !links[box.value].classList.contains('off');
+}
+function keepParts(next) {
+  off = new Set(next);
+  remember('kantu-off',JSON.stringify([...off]));
+  showParts();
+}
+$('pickRows').append(...links.map((a, i) => {
+  const label = document.createElement('label'), box = document.createElement('input');
+  box.type = 'checkbox';
+  box.value = i;
+  label.append(box,a.textContent.replace(/ [·↗].*/,''));
+  return label;
+}));
+$('pickRows').onchange = e => {
+  const a = links[e.target.value], next = new Set(off);
+  if (!e.target.checked) next.add(a.getAttribute('href'));
+  else for (const b of links) if (b===a || partOf(b)?.contains(partOf(a))) next.delete(b.getAttribute('href'));
+  keepParts(next);
+};
+$('pickUsual').onclick = () => keepParts(links.map(a => a.getAttribute('href')).filter(h => !USUAL.includes(h)));
+$('pickAll').onclick = () => keepParts([]);
+$('pick').onclick = () => $('picker').showModal();
+showParts();
+
 // A link to something that is folded away opens it first. The browser only does so for what is inside a closed part.
+// A part that the owner switched off comes back until the page is loaded again.
 function unfold(hash) {
   const part = hash.length>1 && document.getElementById(decodeURIComponent(hash.slice(1))), box = part && part.closest('details');
+  for (let el = part; el; el = el.parentElement) el.classList.remove('off');
   if (box) box.open = true;
   return box && part;
 }
@@ -1049,7 +1092,7 @@ document.addEventListener('kantu:board', () => {
 });
 
 $('list').onclick = document.querySelector('.usShortcuts').onclick = e => {
-  const b = e.target.closest('button');
+  const b = e.target.closest('button[data-symbol]');
   if (!b) return;
   selected = b.dataset.symbol;
   if (b.closest('.usShortcuts')) {
