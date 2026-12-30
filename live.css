@@ -780,7 +780,15 @@ td button {color: var(--blue); padding: 3px 10px}
 .lsLine select,.lsLine input {min-height:35px; max-width:100%; padding:6px 8px; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:6px}
 .lsLine input {width:115px}
 #lsWarning,#lcStress {color:var(--warn)}
-#lsPicks {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px}
+#lsPicks,#spRows {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px}
+#surge {margin:14px 0; border-top:1px solid var(--line); padding-top:12px; scroll-margin-top:20px}
+#surge h3 {margin:0; font-size:16px}
+#spAll,#spExpand {border:1px solid var(--line); border-radius:6px; color:var(--blue); background:var(--card); padding:6px 10px; font-size:13px}
+#spExpand {margin-top:8px}
+#spVerdict {color:var(--ink); background:var(--bg); padding:8px 10px; border-radius:6px; line-height:1.6}
+#spStudy th,#spStudy td,#spLog td {white-space:nowrap}
+#spRows .lsSub:last-child {color:var(--soft)}
+#spSummary {font-size:13px; color:var(--soft)}
 .lsCard {padding:12px 14px; border:1px solid var(--line); border-radius:10px; font-size:13px; line-height:1.75; font-variant-numeric:tabular-nums}
 .lsHead,.lsChart {display:flex; align-items:center; gap:12px}
 .lsHead {font-size:17px}
@@ -797,9 +805,9 @@ td button {color: var(--blue); padding: 3px 10px}
 #lsRows td,#lsRows th {white-space:nowrap}
 #lsRows td:last-child {text-align:left}
 #lsMissing {overflow-wrap:anywhere}
-@media(max-width:1050px) {#lsPicks {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1050px) {#lsPicks,#spRows {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:690px) {
-  #lsPicks {grid-template-columns:1fr}
+  #lsPicks,#spRows {grid-template-columns:1fr}
   #leaders {padding:14px}
   #leaders .title {flex-wrap:wrap; gap:6px}
   #leaders .lsLine {gap:8px}

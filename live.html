@@ -72,6 +72,31 @@
       <div id="lsPicks"></div>
       <p class="hint" id="lsInfo"></p>
       <p class="hint" id="lsSince" hidden></p>
+      <div id="surge">
+        <div class="title"><h3>急涨后怎么看</h3><button type="button" id="spAll">全部急涨股</button></div>
+        <p id="spSummary" role="status">等待完整分钟线</p>
+        <div id="spRows"></div>
+        <button type="button" id="spExpand" aria-expanded="false" hidden>更多分钟分析</button>
+        <p id="spVerdict" class="hint"></p>
+        <p class="hint">日高较昨收涨过 5% 就跟踪，跌回线下仍保留。多空标签描述已收线的走势。上冲时不自动追买，跌破均价也不自动做空。</p>
+        <details><summary>多空规则与扣费回放</summary>
+          <p>强势延续要求涨幅仍有 5%，收在常规盘 VWAP 上方，距离日高不超过 1%，最近已收的 5 分钟和 15 分钟线都上涨。冲高转弱要求从日高回落至少 2%，跌到 VWAP 下方，两个周期都下跌。其余情况等待，收盘前最后 10 分钟只观察。</p>
+          <div class="lsLine">
+            <label>日内回放 <select id="spPeriod"><option value="full">全部样本</option><option value="early">10 至 11 月</option><option value="later">12 月</option></select></label>
+            <label>往返成本 <select id="spCost"><option value="avg">0.20%</option><option value="stress">0.40%</option></select></label>
+          </div>
+          <p id="spSource" class="hint"></p>
+          <div class="tableWrap" tabindex="0" aria-label="两种方向的历史表现">
+            <table class="odds"><thead><tr><th>每股每天首次</th><th>笔数 / 天数</th><th>多胜率</th><th>多均值</th><th>空胜率</th><th>空均值</th><th>按日期等权 · 多 / 空</th></tr></thead><tbody id="spStudy"></tbody></table>
+          </div>
+          <p class="hint">开盘指前 60 分钟，尾盘从收盘前 30 分钟开始，盘中为两者之间。每段每种形态分别统计，样本重叠。按日期等权先平均同一天各股结果，再平均各天，减少同日板块齐涨的影响。量比条件为至少 1.2 倍。</p>
+          <p>回放在信号之后等一根完整 5 分钟线，按下一根开盘价计算，持有 30 分钟或在收盘前 5 分钟退出。两边都扣往返 0.20%，空头未扣借券费，未验证可借。空头损失可能超过本金。</p>
+        </details>
+        <details><summary id="spRecord">本场首次观察记录</summary>
+          <p>开盘、盘中、尾盘每只股票每种形态首次出现时记一笔。两种方向共用进出价格。记录可以重叠，只比较假设盈亏，未向券商下单。</p>
+          <div class="tableWrap"><table class="odds"><thead><tr><th>标的</th><th>形态</th><th>收线 · 美东</th><th>进出</th><th>模拟多</th><th>模拟空</th></tr></thead><tbody id="spLog"></tbody></table></div>
+        </details>
+      </div>
       <details id="lsReview" hidden><summary>本场候选复盘 · 从首次入选到本轮</summary>
         <p class="hint">按首次入选时的报价比较，同一代码只列一次，先看跌得最多的。未计交易成本，缺少有效价格时留空。这是观察结果，不计作交易收益。</p>
         <div class="tableWrap" tabindex="0" aria-label="首次入选后的走势">
@@ -99,7 +124,7 @@
         <p>跨行业美股名单加当日活跃、涨幅、跌幅榜和自选。榜单覆盖有合格常规盘报价的股票，ETF 只在自选里查看。报价在采样时滞后超过 120 秒的另列。行业相对强度用股票涨幅减同行业中位数，少于 5 只不比较。</p>
         <p>盘中急跌翻红指今天最低价曾比昨收低至少 2%，本轮重新高于昨收。即使上一场没有下跌，也能独立进入候选。</p>
         <p>个股当日跌幅达 2% 或连续三天下跌就列入观察。候选从自选股或 63 日平均日成交额至少 5,000 万美元的股票中挑，优先看前一场急跌后翻红的两只、前两场急跌后连续回升的一只，再看领涨和跌幅靠前的股票。跌幅达 2% 的股票中，给日均成交额至少 10 亿美元的单留一席。每组按当日表现选，同一行业通常最多两只。下跌中的股票也会显示，供下一场核对。</p>
-        <p>每 5 分钟复核最多 24 只，包括本轮、上次收盘候选和部分昨跌股。涨跌按最近一根完整常规盘 K 线的开收价算，量比为最近一根 5 分钟的量除以前六根均量。VWAP 用典型价和成交量估算。回升失守 VWAP 时转弱，再破观察低点时原反弹假设失效。收复、撤单、成交均为规则回看，含首次发现前的走势，不是实盘成交。<a href="#bounce">ETF 急跌反弹</a>单独执行原规则，个股不套用它的胜率。</p>
+        <p>每 5 分钟复核最多 24 只原候选，另外核对最多 8 只急涨股和未完成的记录。涨跌按最近一根完整常规盘 K 线的开收价算，量比为最近一根 5 分钟的量除以前六根均量。VWAP 用典型价和成交量估算。回升失守 VWAP 时转弱，再破观察低点时原反弹假设失效。收复、撤单、成交均为规则回看，含首次发现前的走势，不是实盘成交。<a href="#bounce">ETF 急跌反弹</a>单独执行原规则，个股不套用它的胜率。</p>
       </details>
     </section>
     <section id="focus" hidden>

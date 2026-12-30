@@ -18,6 +18,7 @@ import market
 import multiframe
 import rebound
 import strategy
+import surge
 import today
 import universe
 
@@ -231,7 +232,8 @@ def rank(rows, watch):
     sectors = [dict(name=k, n=len(v), up=sum(x>0 for x in v), median=medians.get(k),
                     leader=first(strong,k), reversal=first(rebounds,k), selloff=first(drops,k))
                for k,v in sorted(groups.items(),key=lambda x:-median(x[1]))]
-    return dict(picks=picks, sectors=sectors,
+    return dict(picks=picks, sectors=sectors, spikes=surge.select(rows),
+                spikeCount=sum(surge.high_move(r) for r in stocks),
                 leaders=[r["symbol"] for r in stocks if r["change"]>0][:10],
                 recovered=[r["symbol"] for r in stocks if r["recovered"]][:10],
                 reversals=[r["symbol"] for r in stocks if r["priorDrop"] and r["change"]>0][:10],
@@ -271,7 +273,8 @@ def shortlist(report):
     chosen += [p["symbol"] for p in report.get("carry",[]) if p["symbol"] in stocks]
     eligible = [r for r in stocks.values() if r["priorDrop"]]
     chosen += [r["symbol"] for r in sorted(eligible,key=lambda r:(not r["watch"],-r["turnover"],r["symbol"]))]
-    return [stocks[s] for s in dict.fromkeys(chosen)][:CHECK]
+    base = list(dict.fromkeys(chosen))[:CHECK]
+    return [stocks[s] for s in dict.fromkeys(base+surge.select(report["rows"]))]
 
 
 def inspect_bars(row, bars, day, through):
@@ -291,6 +294,7 @@ def inspect_bars(row, bars, day, through):
     if complete:
         rec["quarterEnd"] = start+complete*300
         rec["quarter"] = round(100*(series[complete-1][3]/series[complete-3][0]-1),3)
+    rec["surge"] = surge.classify(row.get("close"),rec,start,end)
     if not row["priorDrop"]:
         return rec
     prior = strategy.previous(day)
@@ -306,14 +310,16 @@ def inspect_bars(row, bars, day, through):
     return dict(rec, plan=plan, decision=decision.get("decision"), **status)
 
 
-def check(row, day, now):
+def check(row, day, now, book):
     try:
         time.sleep(.20)
         raw = market.fetch(row["symbol"], "5m", "5d")
         data = multiframe.closed(raw, int(time.time()))
         through = min(now,market.session(date.fromisoformat(day))[1])//300*300
         if data["stamp"]>=through:
-            return inspect_bars(row, data["bars"], day, through)
+            bar = inspect_bars(row, data["bars"], day, through)
+            surge.update(book,row["symbol"],bar,data["bars"],int(time.time()))
+            return bar
     except market.RateLimited:
         raise
     except (market.FeedError, OSError, LookupError, TypeError, ValueError):
@@ -321,16 +327,26 @@ def check(row, day, now):
     return dict(state="missing")
 
 
-def examine(report, now):
+def examine(report, now, folder):
     rows = shortlist(report)
+    path = folder/("surge-"+report["day"]+".json")
+    book = read(path,[])
+    pending = {r["symbol"] for r in book if r["status"]=="pending"}
+    remaining = pending-{r["symbol"] for r in rows}
+    rows += [r for r in report["rows"] if r["symbol"] in remaining]
     review = {}
     for r in rows:
         try:
-            review[r["symbol"]] = check(r, report["day"], now)
+            review[r["symbol"]] = check(r, report["day"], now, book)
         except market.RateLimited:
             break
+    if now>=market.session(date.fromisoformat(report["day"]))[1]+900:
+        for item in book:
+            if item["status"]=="pending":
+                item["status"]="missing"
+    save(path,book)
     return dict(day=report["day"], slot=report["slot"], checked=now, examined=int(time.time()), review=review,
-                planned=len(rows), complete=sum("end" in v for v in review.values()))
+                surgeLog=book, planned=len(rows), complete=sum("end" in v for v in review.values()))
 
 
 def summary(report):
@@ -411,6 +427,8 @@ class Scanner:
     def brief(self, now):
         data = self.snapshot(now)
         names = {p["symbol"] for p in data.get("picks",[])}
+        names.update(data.get("spikes",[]))
+        names.update(s for s,q in data.get("review",{}).items() if q.get("surge"))
         data["rows"] = [r for r in data.get("rows",[]) if r["symbol"] in names]
         data["history"] = data["history"][:2]
         data["missing"] = len(data.get("missing",[]))
@@ -428,8 +446,8 @@ class Scanner:
             self.record(report)
         # Watch the same names between scans, without recalculating the hourly ranking.
         checked = self.detail.get("checked",self.detail.get("examined",0))
-        if fresh or self.detail.get("slot")!=slot or (now<close and now//300>checked//300 and now%300>=35):
-            data = examine(self.latest, int(time.time()))
+        if fresh or self.detail.get("slot")!=slot or "surgeLog" not in self.detail or (now<close and now//300>checked//300 and now%300>=35):
+            data = examine(self.latest, int(time.time()), self.root)
             if fresh:
                 saved = dict(self.latest,checks=data)
                 save(self.path(slot), saved)

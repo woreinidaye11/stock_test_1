@@ -160,7 +160,7 @@ class Archive(unittest.TestCase):
 
     def test_scan_once_and_only_refresh_minutes_between_slots(self):
         with patch.object(s,"scan",return_value=snapshot(DAY,OPEN+300,251)) as scan, \
-             patch.object(s,"examine",return_value=dict(slot=OPEN+300,examined=OPEN+350,review={})) as check:
+             patch.object(s,"examine",return_value=dict(slot=OPEN+300,examined=OPEN+350,review={},surgeLog=[])) as check:
             self.job.step(self.watch,OPEN+300)
             self.job.step(self.watch,OPEN+360)
             self.job.step(self.watch,OPEN+636)

@@ -256,6 +256,7 @@ class ServiceTests(unittest.TestCase):
                 for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/mu-review.js","/daily-review.js","/rebound.js","/exits.js","/hybrid.js","/hybrid-results.json","/leverage.js","/chart.js","/practice/","/practice/pools.js","/api/screen","/strength.js","/api/strength"):
                     self.assertEqual(request(route)[0],200)
                 self.assertEqual(request("/api/strength?slot=invalid")[0],400)
+                self.assertEqual(request("/surge-results.json")[0],200)
                 with patch.object(market,"years",return_value=[["2026-12-24",1,2,1,2,5,2,2,2]]) as read:
                     for _ in range(2):
                         self.assertEqual(json.loads(request("/api/candles?symbol=nvda&frame=1d")[1])["rows"][0][0],"2026-12-24")

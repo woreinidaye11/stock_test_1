@@ -2,6 +2,8 @@
 
 [中文说明](README.zh-CN.md)
 
+[Surge analysis](http://127.0.0.1:8765/#surge) follows stocks that trade at least 5% above the prior close, including those that subsequently fade. It compares long and short returns at identical entry and exit prices. [Study design and limitations](docs/surge.md) cover costs, sample selection and the risk of shorting.
+
 [Cross-sector watch](http://127.0.0.1:8765/#leaders) scans US equities after the open, hourly during the session, near the close and after settlement of the daily bar. Compare up to six selloffs, rebounds and leaders, browse every covered sector, and review first-seen prices against later snapshots. [Method and limits](docs/strength.md) cover delayed prices, missed runs and the Moderna replay.
 
 The [position calculator](http://127.0.0.1:8765/#lvCalc) compares 1×, 1.25×, 1.5× and 2× sizing with editable margin and financing assumptions. It leaves cash positions and manual order entry untouched.

@@ -16,6 +16,83 @@
   };
   const filter=$('lsFilter'), search=$('lsSearch'), history=$('lsHistory');
   let data, version, sector='', limit=30, loading=false, retry=0, ticket=0;
+  const patterns={trend:'强势延续',failed:'冲高转弱',mixed:'方向未明',forming:'等待 15 分钟线'};
+  let study, expanded=false;
+  const precision=x=>valid(x)?(x>0?'+':'')+x.toFixed(3)+'%':'—';
+  function showStudy() {
+    if (!study) return;
+    const period=$('spPeriod').value, cost=$('spCost').value, r=study.records;
+    const baseline=r['all.chase'].full, tail=r['tail.chase'].full.short;
+    text('spVerdict',`先观察。5 分钟收线首次较昨收涨至少 5% 后，扣 0.20% 的 ${baseline.n} 笔回放，追多平均 ${precision(baseline.long.avg)}，做空 ${precision(baseline.short.avg)}。尾盘做空逐笔 ${precision(tail.avg)}，按日期等权 ${precision(tail.daily)}。`);
+    text('spSource',`${study.first} 至 ${study.last} · ${study.read} 只固定样本，${study.days} 个交易日。表内均为同价进出的单笔收益，不代表单只股票或账户表现。`);
+    const labels={'all.chase':'5 分收涨 ≥5%','all.trend':'强势延续','all.failed':'冲高转弱',
+      'all.volume':'强势延续且放量','all.reclaim':'收回均价并破前高','all.reject':'跌破均价并破前低',
+      'open.chase':'开盘 · 收涨 ≥5%','day.chase':'盘中 · 收涨 ≥5%','tail.chase':'尾盘 · 收涨 ≥5%',
+      'open.failed':'开盘 · 冲高转弱','day.failed':'盘中 · 冲高转弱','tail.failed':'尾盘 · 冲高转弱'};
+    $('spStudy').replaceChildren(...Object.entries(labels).map(([k,label])=>{
+      const x=r[k][period], row=node('tr',''), extra=cost==='stress' ? .2 : 0;
+      row.append(node('th',label),node('td',x.n+' / '+(x.days||0)));
+      for (const side of [x.long,x.short]) {
+        row.append(node('td',side?fmt(extra?side.stressWin:side.win)+'%':'—'),
+          node('td',precision(side?.[cost]),direction(side?.[cost])));
+      }
+      row.append(node('td',x.n?precision(x.long.daily-extra)+' / '+precision(x.short.daily-extra):'—'));
+      return row;
+    }));
+  }
+  $('spPeriod').onchange=showStudy;
+  $('spCost').onchange=showStudy;
+  fetch('/surge-results.json').then(response=>response.json()).then(x=>{study=x;showStudy();})
+    .catch(()=>text('spVerdict','历史回放暂不可用，先观察。'));
+  $('spExpand').onclick=()=>{
+    expanded=!expanded;
+    showSurges(new Map(data.rows.map(r=>[r.symbol,r])));
+  };
+  const jumped=r=>r.high&&r.close&&r.high>=r.close*1.05-1e-8;
+  filter.add(new Option('急涨和冲高回落','spike'));
+  $('spAll').onclick=()=>{
+    $('lsBrowse').open=true;
+    sector=''; search.value=''; limit=30; filter.value='spike';
+    sectors(); browse();
+    filter.scrollIntoView({block:'center'});
+  };
+  function showSurges(rows) {
+    const review=data.review||{}, book=data.surgeLog||[];
+    const spikes=Object.entries(review).filter(([,q])=>q.surge)
+      .sort((a,b)=>b[1].surge.change-a[1].surge.change);
+    const count=data.rows.filter(r=>r.stock&&!r.lag&&jumped(r)).length;
+    text('spSummary',`扫描时 ${count} 只触及 5% · ${spikes.length} 只已核对分钟走势 · 美东 ${clock(data.examined)}`);
+    const top=new Map();
+    for (const kind of ['trend','failed','mixed','forming']) {
+      const first=spikes.find(([,q])=>q.surge.pattern===kind);
+      if (first) top.set(...first);
+    }
+    for (const [sym,q] of spikes) top.set(sym,q);
+    $('spExpand').hidden=top.size<=3;
+    $('spExpand').setAttribute('aria-expanded',String(expanded));
+    text('spExpand',expanded?'收起':'查看全部 '+top.size+' 只分钟分析');
+    $('spRows').replaceChildren(...Array.from(top).slice(0,expanded?top.size:3).map(([sym,q])=>{
+      const s=q.surge, box=node('article','','lsCard'), head=node('div','','lsHead');
+      const late=s.section==='late';
+      head.append(node('b',sym),node('span',patterns[s.pattern],'lsReason'),node('strong',pct(s.change),direction(s.change)));
+      const sub=node('div',`${rows.get(sym)?.sector||''} · ${clock(s.end)} 收 ${fmt(q.last)} · VWAP ${fmt(q.vwap)}`,'lsSub');
+      const setup=node('div',`日高 ${fmt(q.high)}（${pct(s.peak)}）· 回撤 ${pct(s.retreat)}`);
+      const chart=node('div','','lsChart');
+      chart.append(node('span','5 分 '+pct(q.five),direction(q.five)),node('span','15 分 '+pct(q.quarter),direction(q.quarter)),
+        node('span',valid(q.volume)?'量 '+fmt(q.volume)+'×':'量比待定'));
+      const note=late?'临近或已经收市，只观察':s.pattern==='trend'?'走势偏多 · 跌回均价下方需重评':s.pattern==='failed'?'走势偏空 · 收回均价需重评':'等待量价确认';
+      box.append(head,sub,setup,chart,node('div',note,'lsSub'));
+      return box;
+    }));
+    text('spRecord',`首次观察 ${book.length} 条 · 已完成 ${book.filter(x=>x.status==='done').length} 条`);
+    $('spLog').replaceChildren(...book.map(x=>{
+      const tr=node('tr','');
+      tr.append(node('th',x.symbol),node('td',patterns[x.pattern]),node('td',clock(x.end)),
+        node('td',clock(x.entry)+'–'+clock(x.exit)));
+      for (const v of [x.long,x.short]) tr.append(node('td',x.status==='done'?pct(v):x.status==='missing'?'缺数据':'等待',direction(v)));
+      return tr;
+    }));
+  }
 
   function planNote(q) {
     if (!q) return '';
@@ -62,7 +139,7 @@
     const key=filter.value, query=search.value.trim().toUpperCase().replace('.','-');
     const tests={
       rebound:r=>r.priorDrop&&r.change>0, second:r=>r.second&&r.change>0,
-      drop:r=>r.drop, intraday:r=>r.recovered, review:r=>data.review?.[r.symbol],
+      drop:r=>r.drop, intraday:r=>r.recovered, review:r=>data.review?.[r.symbol], spike:jumped,
       week:r=>valid(r.week), edge:r=>valid(r.edge), watch:r=>r.watch, lag:r=>r.lag
     };
     const sort=r=>key==='week'||key==='edge'?r[key]:key==='drop'?-r.change:r.change;
@@ -81,7 +158,8 @@
       tr.append(name,price,...[r.change,r.dayLow,r.previous,r.week].map(v=>node('td',pct(v),direction(v))),
         ...[r.edge,r.vsQQQ].map(v=>node('td',signed(v),direction(v))));
       const label=r.lag?'延迟，不排名':r.drop?'急跌观察':r.priorDrop&&r.change>0?'跌后回升':r.second&&r.change>0?'回升延续':'—';
-      tr.append(node('td',planNote(data.review?.[r.symbol])||label));
+      const s=data.review?.[r.symbol]?.surge;
+      tr.append(node('td',s?patterns[s.pattern]:key==='spike'?'日高 '+fmt(r.high)+' · 待核对':planNote(data.review?.[r.symbol])||label));
       return tr;
     }));
     $('lsMore').hidden=rows.length<=limit;
@@ -123,6 +201,7 @@
     const reclaimed=data.recovered?.length?'　|　盘中翻红 '+data.recovered.slice(0,4).join('、'):'';
     text('lsStatus',`急跌观察 ${data.drops} 只 · 跌后回升 ${data.recovery} 只${reclaimed}　|　领涨 ${data.leaders.slice(0,5).join('、')||'暂无'}`);
     const rows=new Map(data.rows.map(r=>[r.symbol,r]));
+    showSurges(rows);
     $('lsGroups').replaceChildren(...data.sectors.map(g=>{
       const tr=node('tr','');
       tr.append(node('th',g.name),node('td',g.up+' / '+g.n),node('td',pct(g.median),direction(g.median)));
