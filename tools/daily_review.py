@@ -7,6 +7,7 @@ import time
 
 import breakout
 import exit_rules
+import hybrid
 import market
 import multiframe as mt
 import parallel
@@ -424,7 +425,8 @@ class Book:
                 path = row.get("path") or {}
                 if (not row.get("daily") or day<=settled and
                         (not path.get("close") or not path.get("coverage") or path.get("gaps")
-                         or (exit_rules.study_mode(row) and "exitStudy" not in path))):
+                         or (exit_rules.study_mode(row) and "exitStudy" not in path)
+                         or (row["source"]=="breakout" and row.get("hit") and "hybrid" not in path))):
                     pending.setdefault(row["symbol"],[]).append(row)
         for name, rows in pending.items():
             if now<self.blocked:
@@ -449,6 +451,9 @@ class Book:
                     path = replay(r,tapes[day])
                     if exit_rules.study_mode(r):
                         path["exitStudy"] = exit_rules.replay(r,history,tapes[day])
+                    if r["source"]=="breakout" and r.get("hit"):
+                        series = [(k,*history[k][1:]) for k in sorted(history) if k<day]
+                        path["hybrid"] = hybrid.review(r,series,tapes[day]["five"],parallel.session(day)[1])
                     old = r.get("path") or {}
                     if (not old or path.get("close") and path["coverage"]>=old["coverage"] and path["gaps"]<=old["gaps"]):
                         r["path"] = path
@@ -474,6 +479,8 @@ class Book:
                 study = r.get("path",{}).get("exitStudy")
                 if study:
                     r["exitComparison"] = exit_rules.comparison(r,study)
+                if r.get("path",{}).get("hybrid"):
+                    r["hybridGross"] = hybrid.outcome(r,r["path"]["hybrid"])
             rows.sort(key=lambda x:(x.get("late",False),x.get("decision") or x.get("hit") or 0,x["symbol"]))
             missing = sum(not r.get("daily") or not (r.get("path") or {}).get("close")
                           or not (r.get("path") or {}).get("coverage") or bool((r.get("path") or {}).get("gaps")) for r in rows)

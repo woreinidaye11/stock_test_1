@@ -230,6 +230,10 @@ class Archive(unittest.TestCase):
             self.assertEqual(after["rows"][0]["path"],before["rows"][0]["path"])
             self.assertEqual(before["rows"][0]["exitComparison"],{})
             self.assertEqual(after["rows"][0]["exitComparison"],dict(baseGross=-.02,gross=-.02))
+            # First complete close 101 lifts the ATR(14)=2 stop to 99. The
+            # following low hits 99 before the original sale at the next open.
+            self.assertEqual(before["rows"][0]["hybridGross"],-.01)
+            self.assertEqual(after["rows"][0]["hybridGross"],-.01)
             self.assertEqual(feed.call_count,1)
             s.breakout.items = {}
             book.step(s,parallel.session(AFTER)[0]+600)

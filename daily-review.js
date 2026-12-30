@@ -65,6 +65,16 @@
           '　差 '+signed(100*(cmp.gross-cmp.baseGross))+' 个百分点':'　尚未全部结算'));
       if (r.source==='breakout'||r.source==='hot') line('只对照入场日，触价所在的 5 分钟线跳过，未计算之后几天的移动止损。');
     }
+    const trial=p.hybrid;
+    if (trial) {
+      if (trial.error||trial.gaps) line('v47 · '+(trial.error||'5 分钟行情不完整，不计结果'),'auditWarn');
+      else {
+        const events=trial.events.map(t=>time(t.at)+' '+t.reason+' '+fmt(t.price));
+        if (trial.left) events.push(trial.pending||'余量按原退出');
+        line('v47 混合 · ATR '+fmt(trial.atr)+' · '+events.join(' · ')+
+          (valid(r.hybridGross)?' · 毛收益 '+percent(r.hybridGross):' · 等待下一场开盘'),'auditExit');
+      }
+    }
     if (r.decision && p.before) line(checkpoint('信号收线',p.before));
     if (p.first) line(checkpoint('首次复查',p.first));
     if (r.late && valid(p.nextPrice)) line('补录后 '+time(p.nextMinute)+' 开盘 '+fmt(p.nextPrice)+'，至收盘 '+percent(p.afterNotice)+'。');

@@ -230,7 +230,7 @@ class ServiceTests(unittest.TestCase):
                 finally:
                     conn.close()
             try:
-                for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/mu-review.js","/daily-review.js","/rebound.js","/exits.js","/practice/","/practice/pools.js","/api/screen"):
+                for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/mu-review.js","/daily-review.js","/rebound.js","/exits.js","/hybrid.js","/hybrid-results.json","/practice/","/practice/pools.js","/api/screen"):
                     self.assertEqual(request(route)[0],200)
                 self.watch.parallel = Mock(latest={"updated":42})
                 self.watch.mu_review = Mock(latest={"updated":43})

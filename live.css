@@ -443,7 +443,33 @@ td button {color: var(--blue); padding: 3px 10px}
 .focusRow small {display: block; color: var(--soft); font-size: 11px}
 .focusRow p {margin: 0; max-width: 78ch}
 .focusRow .pill {justify-self: start; white-space: nowrap}
-#exits,#dailyReview {font-variant-numeric: tabular-nums; scroll-margin-top: 14px; margin-bottom: 18px; padding: 16px 20px}
+#exits,#dailyReview,#hybrid {font-variant-numeric: tabular-nums; scroll-margin-top: 14px; margin-bottom: 18px; padding: 16px 20px}
+#hybrid select {font:inherit; color:var(--ink); background:var(--card); padding:6px 9px; border:1px solid var(--line); border-radius:7px; max-width:100%}
+.hyChoices {display:flex; flex-wrap:wrap; gap:6px}
+#hyLead {font-weight:600; margin:10px 0}
+#hybrid p {margin-block:6px}
+#hybrid details {border-top:1px solid var(--line); margin-top:10px; padding-top:10px; color:var(--soft);font-size:13px}
+#hybrid summary {color:var(--blue)}
+#hySource {margin:8px 0}
+#hybrid table {font-size:13px}
+#hyRows button {border-color:transparent; font-weight:600}
+#hyRows tr.selected,#hyRows tr.selected td:first-child {background:var(--accent)}
+#hyRows button[aria-pressed=true] {color:var(--blue);border-color:var(--blue)}
+#hyMonths {display:grid;grid-template-columns:repeat(auto-fit,minmax(236px,1fr));gap:8px 24px;max-height:324px;overflow:auto}
+.hyMonth {display:grid;grid-template-columns:62px 1fr 62px;align-items:center;gap:2px 6px;font-size:12px}
+.hyMonth span {grid-row:span 2}
+.hyMonth i {display:block;height:6px;border-radius:4px;background:var(--soft)}
+@media (min-width:761px) {#hyStats {grid-template-columns:repeat(6,minmax(0,1fr))}}
+.hyMonth div {background:linear-gradient(to right,transparent 49.6%,var(--line) 49.6%,var(--line) 50.4%,transparent 50.4%)}
+.hyMonth div:last-of-type i {background:var(--blue)}
+.hyMonth b {text-align:right}
+@media (max-width:760px) {
+  #hybrid {padding:14px}
+  #hybrid select {font-size:16px}
+  #hybrid td,#hybrid th {padding:7px 6px}
+  #hyRows td:first-child {position:sticky;left:0;background:var(--card)}
+  #hyRows button {padding:6px 4px;min-height:38px}
+}
 #exits .exitHead,#exits .exitActions {display:flex; gap:8px 12px; align-items:center; flex-wrap:wrap; margin:10px 0}
 #exits .exitHead {justify-content:space-between}
 .exitFields,.exitNumbers {display:grid; gap:8px 12px; grid-template-columns:repeat(4,minmax(0,1fr))}

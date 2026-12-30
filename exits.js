@@ -104,6 +104,16 @@
     const name=p.symbol+' · '+(auto?'信号对照 · '+p.source:'手动跟踪 · '+p.label);
     head.append(node('b',name),node('span',auto?'美东 '+stamp(p.hit):'起始 '+stamp(p.active),'hint'));
     box.append(head);
+    const trial=p.hybrid;
+    if (trial) {
+      if (trial.error||trial.gaps) line(box,'v47 研究 · '+(trial.error||'缺少完整 5 分钟行情'),'exitNote');
+      else {
+        const actions=trial.events.map(e=>stamp(e.at)+' '+e.reason+' '+fmt(e.price));
+        if (trial.left) actions.push(trial.pending?trial.pending+'，待下一根开盘':'移动保护 '+fmt(trial.stop)+
+          (trial.left===1?' · 2R '+fmt(trial.target):' · 剩余一半'));
+        line(box,'v47 研究 · '+actions.join(' · '),'exitLog');
+      }
+    }
     if (p.error) {line(box,p.error,'exitNote');return box;}
     const target=p.targets[p.events.length];
     const price=quote?.price, stop=p.stop??p.initial;

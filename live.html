@@ -12,6 +12,7 @@
   <script defer src="mu-review.js"></script>
   <script defer src="daily-review.js"></script>
   <script defer src="exits.js"></script>
+  <script defer src="hybrid.js"></script>
   <script defer src="rebound.js"></script>
   <script defer src="opening.js"></script>
   <script defer src="double.js"></script>
@@ -45,6 +46,7 @@
       <a href="#double">翻倍单</a>
       <a href="#breakout">突破单</a>
       <a href="#exits">止损止盈</a>
+      <a href="#hybrid">日赚 2% 对照</a>
       <a href="#dailyReview">每日复盘</a>
       <a href="#parallel">多周期 · v42</a>
       <a href="#muReview">MU 复盘</a>
@@ -155,6 +157,55 @@
         <p>账户与每笔风险为可改示例。股数上限同时受风险预算和账户金额限制。登记后从下一根完整 5 分钟线开始，初始保护位和目标固定，移动止损只收紧。试算不代表出现入场信号。夜盘估价不触发退出。</p>
         <p id="exitEvidence">SOXL 突破的 165 笔完整分钟样本中，原规则平均每笔 +1.48%，提前退出 +1.02%，最差一笔从 −16.27% 变为 −3.84%。另有 105 笔因缺线、短交易日或无有效保护位排除。回测期为 2021 年 3 月至 2026 年 3 月，未替换原策略。</p>
         <a href="#dailyReview">查看每日复盘中的新旧退出对照 ↓</a>
+      </details>
+    </section>
+    <section id="hybrid" aria-labelledby="hyTitle">
+      <div class="title">
+        <h2 id="hyTitle">退出策略对照 <small class="hint">v47 · 历史回放</small></h2>
+        <div class="hyChoices">
+          <select id="hyPeriod" aria-label="回放区间">
+            <option value="recent">最近一段 · 三只基金</option>
+            <option value="year">连续一年 · 三只基金</option>
+            <option value="cycle">2018–2022 · SOXL</option>
+          </select>
+          <select id="hyScenario" aria-label="账户假设">
+            <option value="main">保留前日日线过滤</option>
+            <option value="raw">不过滤突破</option>
+            <option value="stress">每笔多算 0.20% 成本</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint" id="hyDates"></p>
+      <p id="hyLead" role="status">读取本地研究结果</p>
+      <div id="hyStats" class="exitNumbers"></div>
+      <div class="tableWrap" tabindex="0" aria-label="各策略结果，可横向滚动">
+        <table>
+          <thead><tr><th>点选退出方式</th><th>赚 ≥2% 的天数</th><th>日复合</th><th>累计</th>
+            <th>最大回撤</th><th>最差一天</th><th>笔数</th><th>胜率</th><th>每笔平均</th></tr></thead>
+          <tbody id="hyRows"></tbody>
+        </table>
+      </div>
+      <p id="hyCaveat" class="hint"></p>
+      <p id="hyBreakdown" class="hint"></p>
+      <details><summary>按月比较账户收益</summary>
+        <p id="hyBounds"></p><p class="hint" id="hyLegend"></p><div id="hyMonths"></div>
+      </details>
+      <details><summary>牛市、震荡和熊市的胜率与单笔收益</summary>
+        <select id="hySource" aria-label="市场环境样本">
+          <option value="portfolio">当前账户已配对交易</option>
+          <option value="SOXL">SOXL 全天突破 · 全部触发</option>
+          <option value="LABU">LABU 全天突破 · 全部触发</option>
+        </select>
+        <div class="tableWrap"><table><thead><tr><th>入场前环境</th><th>笔数</th><th>原胜率</th>
+          <th>原均值</th><th>对照胜率</th><th>对照均值</th></tr></thead><tbody id="hyMarkets"></tbody></table></div>
+        <p class="hint" id="hyRegimeNote"></p>
+      </details>
+      <details><summary>规则、仓位与行情缺口</summary>
+        <p>沿用 v45 全天突破和急跌反弹的入场方式，突破单每只最多 25%，反弹单每只最多 50%，反弹优先。闲钱留现金，不加保证金。资金提前退出后留到原定退出日，所有方案使用同一批入场。风险过滤只重建前一场日线，不模拟盘中临时提示。</p>
+        <p>1R 取入场前 14 日 ATR。移动止损在每根 5 分钟收线后更新，保护位只升不降。连续两根收在触发位和常规盘 VWAP 下方，或完整的 15 分钟收盘低于此前两根低点，按下一根开盘退出。2R 时模型减半。混合版同时启用这四项。突破触价所在 5 分钟线跳过，止损和止盈同根先算止损。</p>
+        <p>账户按每日收盘计价，包含隔夜跳空和没交易的日子。2% 统计账户净值单日涨幅。胜率只看原规则已经到期的配对交易。SOXL、TQQQ 每笔往返成本 0.10%，LABU 0.20%。</p>
+        <p id="hyCoverage"></p>
+        <p>回放只用于研究。v45 仍负责原始信号，v46 手动跟踪保持原样。v47 只在当前突破信号和每日复盘中追加对照，未接入券商。</p>
       </details>
     </section>
     <section id="dailyReview" aria-labelledby="auditTitle">

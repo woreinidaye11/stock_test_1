@@ -9,6 +9,7 @@ import uuid
 import breakout
 import daytrade
 import exit_rules as rules
+import hybrid
 import market
 import multiframe
 import strategy
@@ -188,6 +189,8 @@ class Desk:
             if t//STEP*STEP+STEP>f["stamp"]:
                 continue
             study = rules.replay(row,{b[0]:b for b in f["days"]},dict(five=f["bars"]),through=f["stamp"])
+            if row["source"]=="breakout":
+                study["hybrid"] = hybrid.review(row,f["days"],f["bars"],f["stamp"])
             signals.append(dict(study,symbol=row["symbol"],source=row["label"],hit=t))
         with self.lock:
             items = deepcopy(self.items)
