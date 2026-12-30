@@ -224,7 +224,7 @@ class ServiceTests(unittest.TestCase):
                                           (end+60, {"AA"}, (0, screener.QUIET)), (start+1200, {"AA","AB","AC","AD"}, (4, screener.QUIET))):
             stopped = names
             with patch.object(market, "fetch", fetch), patch("time.time", side_effect=lambda: self.now), patch("time.sleep"), \
-                    patch.object(screener, "summarize", lambda name, bars, stamp: dict(row, symbol=name, asOf=stamp, _recent={}, ema=50.)):
+                    patch.object(screener, "summarize", lambda name, bars, stamp, running: dict(row, symbol=name, asOf=stamp, _recent={}, ema=50.)):
                 self.screen.scan()
             found = self.screen.latest
             self.assertEqual((found["strategy"]["incomplete"], found["missing"]["AA"]), expected)

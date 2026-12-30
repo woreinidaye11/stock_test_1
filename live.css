@@ -230,6 +230,8 @@ textarea {resize: vertical; width: 100%; padding: 10px; background: var(--bg); b
 #coverage,#scanStatus,#screen .note,#screen .actions,.pages {font-weight: 400; font-size: 13px; color: var(--soft)}
 #scanStatus {margin-top: -3px}
 #filters {flex-wrap: wrap}
+#scanAdvice {margin: 10px 0; padding: 9px 12px; background: var(--accent); border-radius: 8px; font-size: 14px}
+#scanAdvice b {margin-right: 6px}
 #orderFlow {margin-top: 16px; padding: 16px 20px; scroll-margin-top: 14px}
 #orderFlow .title {flex-wrap: wrap; gap: 6px; margin-bottom: 6px}
 #orderFlow summary {color: var(--blue)}

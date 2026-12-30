@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import bounce
 import market
+import scan_rules
 import setups
 import strategy
 import today
@@ -20,7 +21,7 @@ SHORT = "日线不足 131 根"       # a young stock, which no second try can ch
 QUIET = "本场没有成交"          # halted or taken over: the source answers, but its last trade is from an earlier session
 
 
-def summarize(symbol, bars, stamp):
+def summarize(symbol, bars, stamp, running=False):
     if len(bars) < 131:
         raise market.FeedError(SHORT)
     s = today.study(bars)
@@ -33,7 +34,8 @@ def summarize(symbol, bars, stamp):
                 signal=signal["k"] if signal else None, ema=round(s[3][-1], 3),
                 strong=p["strong"], trend=p["trend"], liquid=p["liquid"],
                 touch=p["touch"], rebound=p["rebound"], ago=p["ago"],
-                gain=round(max(p["g"]), 2), half=round(p["g"][2], 2), adr=round(p["adr"], 2), gap=round(p["gap"], 2), **setups.metrics(s, i))
+                gain=round(max(p["g"]), 2), half=round(p["g"][2], 2), adr=round(p["adr"], 2), gap=round(p["gap"], 2),
+                **scan_rules.reading([b[4] for b in bars], p["turnover"], [b[2]/b[3]-1 for b in bars[-5:]], running), **setups.metrics(s, i))
 
 
 class Screener:
@@ -61,7 +63,7 @@ class Screener:
                 self.bounce = self.latest["bounce"]
                 if ("themes" in self.latest and not self.latest["strategy"]["incomplete"]
                         and clock["phase"] == self.latest.get("phase") == "closed"
-                        and self.latest["day"] == clock["day"]):
+                        and self.latest["day"] == clock["day"] and all("pick" in r for r in self.latest["rows"])):
                     self.due = clock["boundary"] + 60
                 if self.fresh(clock) and all("price" in r for r in self.bounce["rows"]):     # an older version left the price out
                     self.again = math.inf
@@ -77,7 +79,7 @@ class Screener:
         else:
             bars,stamp = self.daily(name, day, prior[1] if same_day else None)
         values = [bars[k] for k in sorted(bars)]
-        row = summarize(name, values, stamp)
+        row = summarize(name, values, stamp, clock["open"])
         phase = clock["phase"]
         if phase != "regular":
             try:

@@ -2,12 +2,21 @@
 
 (() => {
   const size = 15;
-  let data, filter = 'hits', theme = '', page = 0, timer, pending;
+  const tabs = {dip:'强势急跌', near:'快到价', pop:'弱势反抽', luk:'回踩', all:'全部'};
+  let data, filter = '', theme = '', page = 0, timer, pending;
   function matches(row, key) {
-    if (key==='plan') return !!data?.latest?.strategy?.plan.candidates[row.symbol];
-    if (key==='short') return row.side==='short';
-    if (key==='both') return !!row.side;
-    return key==='all' || (key==='hits' ? !!row.signal : row.signal===key);
+    if (key==='luk') return !!row.signal || !!data?.latest?.strategy?.plan.candidates[row.symbol];
+    return key==='all' || row.pick===key;
+  }
+  // The deepest fall first, then the one that is nearest to its price.
+  const order = {dip:(a,b)=>a.rsi-b.rsi, near:(a,b)=>b.fall-a.fall, pop:(a,b)=>b.rsi-a.rsi};
+  function advice(key) {
+    const idle = data?.bounce?.idle, weak = idle && !idle.hold;
+    const strong = weak ? ['现在先看，钱留给 SOXL 和 TQQQ。','QQQ 在 200 日均线下方，这种时候个股急跌只有 80 次，61% 赚钱，平均 +0.41%。同样的弱市，两只 ETF 的急跌反弹有 77% 赚钱，平均 +6.0%。'] :
+      ['可以做，每只最多用一成。','QQQ 在 200 日均线上方，十年 1,253 次，66% 赚钱，平均 +1.06%。收盘确认后，下一个开盘买，跌 20% 就卖。'];
+    return {dip:strong, near:[strong[0],strong[1]+'收盘跌到「收盘 ≤ 才算」那个价才算，盘中碰到不算。'],
+      pop:['只看，别照着做空。','66% 赚钱，但好处集中在少数几天，按天平均只有 +0.18%，最差一笔亏 87%。'],
+      luk:['原来的回踩规则，只作参考。','756 次里 49% 赚钱，和随便买差不多。本轮计划仍在用它。'], all:['','']}[key];
   }
 
   function element(tag,value,cls='') {
@@ -453,7 +462,7 @@
 
   function showPlan(last) {
     const strategy = last?.strategy;
-    $('plan').hidden = !strategy;
+    $('plan').hidden = !strategy || filter!=='luk';
     if (!strategy) return;
     const {plan,review,incomplete} = strategy;
     const count = Object.keys(plan.candidates).length, list = data.list;
@@ -477,6 +486,8 @@
 
   function render() {
     const last = data?.latest;
+    // Start where there is something to see.
+    if (!filter && last) filter = ['dip','near'].find(k=>last.rows.some(r=>matches(r,k))) || 'dip';
     showPlan(last);
     renderBounce(data?.bounce);
     renderClassic();
@@ -490,22 +501,23 @@
     $('themeReset').hidden=!group;
     text('themeReset',theme+' · 清除板块筛选 ×');
     const kind = last?.phase==='closed' ? 'post' : last?.phase;
-    text('resultLabel',filter==='plan' ? '常规盘观察' : '日线形态');
     const outerName = kind && kind!=='regular' ? sessions[kind] : '盘外';
     text('outerPrice',outerName+'价');
     text('outerGap',outerName+'涨跌');
     const term = $('search').value.trim().toUpperCase();
     const rows = all.filter(r => matches(r, filter) && r.symbol.includes(term));
+    if (order[filter]) rows.sort(order[filter]);
     document.querySelectorAll('[data-filter]').forEach(b => {
       const key = b.dataset.filter;
       b.setAttribute('aria-pressed',key===filter);
-      b.textContent = {hits:'回踩候选',short:'反弹失败',both:'多空信号',plan:'次日观察',look:'已回升',soon:'待回升',all:'全部'}[key] +
-        (last ? ' '+all.filter(r=>matches(r,key)).length : '');
+      b.textContent = tabs[key]+(last ? ' '+all.filter(r=>matches(r,key)).length : '');
     });
-    $('shortNote').hidden = !['short','both'].includes(filter);
+    const [head,why] = last && filter ? advice(filter) : ['',''];
+    $('scanAdvice').hidden = !head;
+    $('scanAdvice').replaceChildren(element('b',head),why);
     $('results').replaceChildren();
     $('noMatch').hidden = !!rows.length;
-    text('noMatch',last ? (term?'没有匹配的代码，请尝试“全部”。':'当前条件下没有匹配的股票。') : '等待首轮完整扫描…');
+    text('noMatch',last ? (term?'没有匹配的代码，请尝试“全部”。':filter==='dip'?'现在没有跌够的强势股。「快到价」列出要等的价。':'当前条件下没有匹配的股票。') : '等待首轮完整扫描…');
     const pages = Math.ceil(rows.length/size);
     page = Math.max(0, Math.min(pages-1,page));
     $('pages').hidden = pages<=1;
@@ -522,20 +534,22 @@
       }
       cell(row.symbol);
       const item = last.strategy?.plan.candidates[row.symbol];
-      const label = row.side==='short'?'偏空 · 反弹失败':row.signal==='look'?'偏多 · 已回升':row.signal==='soon'?'待回升':'未满足';
-      const status = cell(filter==='plan' ? observationLabels[item.state] : label+(row.side&&!row.confirmed?' · 暂估':''),
-        row.side==='short'?'down':row.side==='long'?'up':row.signal || item ? 'e10':'');
-      if (item) {
+      const back = {look:'已回升',soon:'待回升'}[row.signal], label = filter==='luk' ? back || '次日观察' : tabs[row.pick] || (back ? '回踩 · '+back : '—');
+      const status = cell(label+((row.pick || back) && !row.confirmed ? ' · 暂估' : ''),row.pick==='dip'?'up':row.pick==='pop'?'down':back || item?'e10':'');
+      if (item && filter==='luk') {
         const note = document.createElement('small');
         note.className = 'levels';
-        note.textContent = (filter==='plan' ? '' : '次日观察 · ') + levels(item);
+        note.textContent = '次日观察 · '+levels(item);
         status.append(note);
       }
-      const tests = {strong:'强度',trend:'均线',liquid:'量价',touch:'回踩',rebound:'回升'};
-      const failed = Object.keys(tests).filter(k=>!row[k]).map(k=>tests[k]);
-      status.title = row.side==='short' ? '弱势股反弹至下行均线后收阴' : failed.length ? '多头未满足 '+failed.join('、') : '满足全部条件';
       cell(fmt(row.price));
       cell(pct(row.change),direction(row.change));
+      cell(fmt(row.buyAt));
+      cell(!valid(row.fall) ? '—' : row.pick==='dip' ? '已到' : pct(row.fall));
+      cell(valid(row.rsi) ? row.rsi.toFixed(1) : '—');
+      cell(pct(row.half),direction(row.half));
+      cell(pct(row.fifty));
+      cell(pct(row.long));
       const quote = row.outer;
       const value = cell(fmt(quote?.price));
       if (quote) {
@@ -545,13 +559,6 @@
         value.title = quote.source+' · '+quote.day;
       }
       cell(pct(quote?.change),direction(quote?.change));
-      cell(pct(row.gain));
-      cell(row.ago+' 天');
-      cell(pct(row.worst));
-      cell(valid(row.troughAge)?row.troughAge+' 天':'—');
-      cell(fmt(row.ema9));
-      cell(fmt(row.ema));
-      cell(pct(row.gap));
       cell(et.format(row.asOf*1000));
       const action = document.createElement('button');
       action.dataset.code = row.symbol;
