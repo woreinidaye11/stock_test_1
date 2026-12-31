@@ -776,9 +776,14 @@ td button {color: var(--blue); padding: 3px 10px}
 }
 
 #leaders {scroll-margin-top:14px; padding:16px 20px; margin-bottom:18px}
-#briefings {scroll-margin-top:14px; padding:16px 20px; margin-bottom:18px}
-#briefings .title {flex-wrap:wrap}
-#briefings select {color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:6px; padding:7px; max-width:100%}
+#briefings,#claude {scroll-margin-top:14px; padding:16px 20px; margin-bottom:18px}
+#briefings .title,#claude .title {flex-wrap:wrap}
+#briefings select,#claude select {color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:6px; padding:7px; max-width:100%}
+#claudeNext {line-height:1.6; margin:8px 0}
+#claudeSummary {cursor:pointer; color:var(--blue); font-weight:600; padding:8px 0}
+#claudeDetail {border-top:1px solid var(--line)}
+#claudeWarning {background:var(--wash); color:var(--warn); padding:7px 10px; border-radius:6px; font-size:13px}
+#claudeText {white-space:pre-wrap; overflow-wrap:anywhere; font-size:15px; line-height:1.75; max-width:80ch; margin:6px 0 12px}
 #briefings p {margin:8px 0; line-height:1.6}
 #briefings summary {color:var(--blue); padding:8px 0; cursor:pointer}
 #briefings details {border-top:1px solid var(--line)}
@@ -793,7 +798,7 @@ td button {color: var(--blue); padding: 3px 10px}
 #briefNotice {background:var(--wash); color:var(--warn); padding:6px 10px; font-size:13px; border-radius:6px}
 #briefBody .briefLead {font-weight:600; font-size:15px}
 @media (max-width:660px) {
-  #briefings {padding:14px}
+  #briefings,#claude {padding:14px}
   #briefSchedule {grid-template-columns:repeat(2,minmax(0,1fr))}
   #briefings .tableWrap {font-size:13px}
 }

@@ -274,6 +274,9 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual(request("/api/briefings?slot=invalid")[0],400)
                 self.assertEqual(request("/api/briefings")[0],200)
                 self.assertEqual(request("/briefings.js")[0],200)
+                self.assertEqual(request("/api/claude-reports?slot=invalid")[0],400)
+                self.assertEqual(request("/api/claude-reports")[0],200)
+                self.assertEqual(request("/claude-reports.js")[0],200)
                 self.assertEqual(request("/surge-results.json")[0],200)
                 with patch.object(market,"years",return_value=[["2026-12-24",1,2,1,2,5,2,2,2]]) as read:
                     for _ in range(2):

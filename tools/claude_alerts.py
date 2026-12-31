@@ -98,6 +98,18 @@ def events(board, now):
     return result
 
 
+def report_event(now):
+    try:
+        data = json.loads((DB.parent / "claude-reports" / "ready.json").read_bytes())
+        slot, finished = data["slot"], data["finished"]
+        if (type(slot) is int and type(finished) is int and 0 < slot <= finished
+                and 0 <= now - finished < 120 and not quiet(finished) and not quiet(slot)):
+            return dict(event="report", slot=slot)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
 def scan():
     board = get_board()
     names = market.symbols([q["symbol"] for q in board["quotes"]], max(1, len(board["quotes"])))      # the plan may add to the list
@@ -112,6 +124,9 @@ def scan():
                     readings.extend(events(detail, int(time.time())))
     if market.market_clock(time.time())["phase"] != phase:
         readings = []
+    report = report_event(int(time.time()))
+    if report:
+        readings.append(report)
     return dict(phase=phase, symbols=len(names)), readings
 
 
@@ -130,7 +145,8 @@ def record(db, readings):
     for item in readings:
         # One alert of each type per ticker and trading session, including
         # across a Monitor renewal or two simultaneous readers.
-        key = (item["symbol"], item["phase"], item["event"])
+        key = (("report", item["slot"]) if item["event"] == "report"
+               else (item["symbol"], item["phase"], item["event"]))
         if db.execute("INSERT OR IGNORE INTO seen VALUES (?)", (json.dumps(key),)).rowcount:
             fresh.append(item)
     return fresh
@@ -180,7 +196,11 @@ def listen(db, until):
             # Still consume sleeping-hour events so a renewal or 07:00 cannot
             # replay a condition that remained true throughout the night.
             if new and not muted and not quiet(time.time()):
-                output("signals", items=new)
+                signals = [item for item in new if item["event"] != "report"]
+                if signals:
+                    output("signals", items=signals)
+                if len(signals) < len(new):
+                    output("report")
         time.sleep(max(0, min(30, until-time.time(), stop-time.monotonic())))
     output("ended")
 

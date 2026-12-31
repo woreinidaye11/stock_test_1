@@ -2,6 +2,8 @@
 
 [中文说明](README.zh-CN.md)
 
+[Claude reports](http://127.0.0.1:8765/#claude) use the signed-in local Claude Code CLI for overnight, premarket, opening, hourly, closing and post-close reviews. Run `python tools/claude_reports.py enable` to opt in on this computer. Use `status` to check upcoming runs or `disable` to stop new requests. This sends market snapshots and model signal history to Claude and consumes plan usage. [Schedule and privacy details](docs/briefings.md#claude-简报)
+
 [Scheduled market reviews](http://127.0.0.1:8765/#briefings) capture eight sector baskets, watchlist quotes, relative strength and signal outcomes at 11:30 and 19:30 Adelaide time and 15 minutes before the US open and after the close. Browse recent snapshots and export CSV on the same local dashboard. [Schedule and coverage notes in Chinese](docs/briefings.md)
 
 [Surge analysis](http://127.0.0.1:8765/#surge) follows stocks that trade at least 5% above the prior close, including those that subsequently fade. It compares long and short returns at identical entry and exit prices. [Study design and limitations](docs/surge.md) cover costs, sample selection and the risk of shorting.

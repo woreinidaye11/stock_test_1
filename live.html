@@ -17,6 +17,7 @@
   <script defer src="leverage.js"></script>
   <script defer src="strength.js"></script>
   <script defer src="briefings.js"></script>
+  <script defer src="claude-reports.js"></script>
   <script defer src="rebound.js"></script>
   <script defer src="opening.js"></script>
   <script defer src="double.js"></script>
@@ -48,6 +49,7 @@
       <button data-symbol="SOXL" hidden>SOXL <small>+3×</small></button>
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
       <a href="#leaders">跨板块选股</a>
+      <a href="#claude">Claude 简报</a>
       <a href="#briefings">定时复盘</a>
       <a href="#gearing">买多少</a>
       <a href="#double">翻倍单</a>
@@ -183,6 +185,19 @@
           <p><b>弱市会多两种信号</b>　QQQ 不在 200 日均线上方时，TQQQ 也挂突破单，QQQ 急涨后买反向的 SQQQ。成绩写在<a href="#breakout">突破单</a>和<a href="#bounce">急跌反弹</a>里。</p>
           <p><b>热门强股是例外</b>　只拿一晚、按触发价买的时候，涨得最猛的大成交股成绩不错，正在<a href="#hot">试用</a>。符合条件的晚上，这里会多出一行。</p>
         </details>
+    </section>
+    <section id="claude" aria-labelledby="claudeTitle">
+      <div class="title">
+        <h2 id="claudeTitle">Claude 简报 <small class="hint">本机 Claude Code</small></h2>
+        <select id="claudeHistory" aria-label="选择 Claude 简报"><option value="0">最新报告</option></select>
+      </div>
+      <p id="claudeNext" class="hint" role="status">正在读取任务状态…</p>
+      <p id="claudeWarning" hidden></p>
+      <details id="claudeDetail" hidden>
+        <summary id="claudeSummary"></summary>
+        <article id="claudeText"></article>
+        <small class="hint">报告只反映采集时的行情。请核对原始时间、价格与来源，模型观察不代表实际成交。</small>
+      </details>
     </section>
     <section id="briefings" aria-labelledby="briefTitle">
       <div class="title">
