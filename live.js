@@ -819,7 +819,7 @@ addEventListener('scroll', () => { looking ||= requestAnimationFrame(markPlace);
 // The owner picks the parts of the page. One that is off takes its link in the row with it. A browser without a choice
 // starts with the parts of the strategy. The parts that are off are stored, so that one that is added later shows up by
 // itself. The card of tonight and the chart are not in the list, they always stay.
-const USUAL = ['#leaders','#gearing','#double','#breakout','#bounce'];
+const USUAL = ['#leaders','#briefings','#gearing','#double','#breakout','#bounce'];
 const links = ['.usShortcuts a:not(#toTop)','nav a[href="#screen"],nav a[href="#journal"]'].flatMap(s => [...document.querySelectorAll(s)]);
 const partOf = a => a.getAttribute('href')[0]==='#' ? document.querySelector(a.hash) : null;
 const others = links.map(a => a.getAttribute('href')).filter(h => !USUAL.includes(h));

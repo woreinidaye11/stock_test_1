@@ -16,6 +16,7 @@
   <script defer src="hybrid.js"></script>
   <script defer src="leverage.js"></script>
   <script defer src="strength.js"></script>
+  <script defer src="briefings.js"></script>
   <script defer src="rebound.js"></script>
   <script defer src="opening.js"></script>
   <script defer src="double.js"></script>
@@ -47,6 +48,7 @@
       <button data-symbol="SOXL" hidden>SOXL <small>+3×</small></button>
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
       <a href="#leaders">跨板块选股</a>
+      <a href="#briefings">定时复盘</a>
       <a href="#gearing">买多少</a>
       <a href="#double">翻倍单</a>
       <a href="#breakout">突破单</a>
@@ -181,6 +183,19 @@
           <p><b>弱市会多两种信号</b>　QQQ 不在 200 日均线上方时，TQQQ 也挂突破单，QQQ 急涨后买反向的 SQQQ。成绩写在<a href="#breakout">突破单</a>和<a href="#bounce">急跌反弹</a>里。</p>
           <p><b>热门强股是例外</b>　只拿一晚、按触发价买的时候，涨得最猛的大成交股成绩不错，正在<a href="#hot">试用</a>。符合条件的晚上，这里会多出一行。</p>
         </details>
+    </section>
+    <section id="briefings" aria-labelledby="briefTitle">
+      <div class="title">
+        <h2 id="briefTitle">定时复盘 <small class="hint">板块与资金偏好</small></h2>
+        <select id="briefHistory" aria-label="选择扫描记录"><option value="0">最新快照</option></select>
+        <a id="briefExport" hidden>下载本轮 CSV</a>
+      </div>
+      <div id="briefSchedule"></div>
+      <p id="briefState" class="hint" role="status">正在读取扫描记录…</p>
+      <p id="briefNotice" hidden></p>
+      <div id="briefBody"></div>
+      <p class="hint">按美股交易日扫描。阿德莱德 11:30、19:30，以及开盘前和收盘后各 15 分钟。两地夏令时分别计算，休市跳过。盘外只看两分钟内的实际报价。</p>
+      <p class="hint">成交额倍数按各股相对前 20 日均额等权平均。板块至少 3 只且覆盖一半才排名。量价显示交易偏好，无法识别机构净申赎。模型记录不代表实际成交。</p>
     </section>
     <section id="gearing" aria-labelledby="lvTitle">
       <div class="title"><h2 id="lvTitle">买多少 <small class="hint">现金账户，不借钱</small></h2><span class="pill">不改信号，不下单</span></div>

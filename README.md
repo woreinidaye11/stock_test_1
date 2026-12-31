@@ -2,6 +2,8 @@
 
 [中文说明](README.zh-CN.md)
 
+[Scheduled market reviews](http://127.0.0.1:8765/#briefings) capture eight sector baskets, watchlist quotes, relative strength and signal outcomes at 11:30 and 19:30 Adelaide time and 15 minutes before the US open and after the close. Browse recent snapshots and export CSV on the same local dashboard. [Schedule and coverage notes in Chinese](docs/briefings.md)
+
 [Surge analysis](http://127.0.0.1:8765/#surge) follows stocks that trade at least 5% above the prior close, including those that subsequently fade. It compares long and short returns at identical entry and exit prices. [Study design and limitations](docs/surge.md) cover costs, sample selection and the risk of shorting.
 
 [Cross-sector watch](http://127.0.0.1:8765/#leaders) scans US equities after the open, hourly during the session, near the close and after settlement of the daily bar. Compare up to six selloffs, rebounds and leaders, browse every covered sector, and review first-seen prices against later snapshots. [Method and limits](docs/strength.md) cover delayed prices, missed runs and the Moderna replay.

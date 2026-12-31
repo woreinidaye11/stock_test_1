@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 import breakout
+import briefings
 import classic
 import daily_review
 import daytrade
@@ -47,7 +48,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 59  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 61  # raise it with every change to the service, so that --open replaces an older one
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "quarter.js", "quarter-data.js", "night.js", "night-data.js", "watching.js", "watching-data.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -77,6 +78,7 @@ class Watch:
         self.audit = None
         self.exits = None
         self.strength = None
+        self.briefings = None
         self.updates = updates or Updates()
         self.lock = threading.RLock()
         self.wake = threading.Event()
@@ -473,6 +475,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/daily-review":
             audit = self.server.watch.audit
             return self.reply(audit.latest if audit else {})
+        if path == "/api/briefings":
+            book = self.server.watch.briefings
+            try:
+                selected = int(parse_qs(route.query).get("slot", ["0"])[0])
+            except ValueError:
+                return self.reply({}, status=400)
+            return self.reply(book.snapshot(int(time.time()),selected) if book else {})
         if path == "/api/exits":
             desk = self.server.watch.exits
             return self.reply(desk.snapshot() if desk else {})
@@ -534,7 +543,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             name = "live.html"
         elif path in ("/live.js", "/chart.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
-                      "/parallel.js", "/mu-review.js", "/daily-review.js", "/rebound.js", "/exits.js", "/watching-results.json", "/fit-results.json", "/execution-results.json",
+                      "/parallel.js", "/mu-review.js", "/daily-review.js", "/briefings.js", "/rebound.js", "/exits.js", "/watching-results.json", "/fit-results.json", "/execution-results.json",
                       "/hybrid-results.json", "/hybrid.js", "/leverage.js", "/strength.js", "/surge-results.json", "/storage.html", "/storage.js", "/storage-cycle.json"):
             name = path[1:]
         elif path == "/practice/":
@@ -694,6 +703,7 @@ def main():
             server.watch.audit = daily_review.Book(LOCAL)
             server.watch.exits = exit_desk.Desk(LOCAL,server.updates)
             server.watch.strength = strength.Scanner(LOCAL,server.updates)
+            server.watch.briefings = briefings.Book(LOCAL,server.updates)
             try:
                 server.watch.archive = watch_bars.Archive(LOCAL/"watch-bars.sqlite3")
             except Exception:
@@ -736,6 +746,7 @@ def main():
             threading.Thread(target=server.watch.audit.run, args=(server,), daemon=True).start()
             threading.Thread(target=server.watch.exits.run, args=(server,), daemon=True).start()
             threading.Thread(target=server.watch.strength.run, args=(server.watch,), daemon=True).start()
+            threading.Thread(target=server.watch.briefings.run, args=(server,), daemon=True).start()
             if args.open:
                 webbrowser.open(URL)
             server.serve_forever()

@@ -776,6 +776,27 @@ td button {color: var(--blue); padding: 3px 10px}
 }
 
 #leaders {scroll-margin-top:14px; padding:16px 20px; margin-bottom:18px}
+#briefings {scroll-margin-top:14px; padding:16px 20px; margin-bottom:18px}
+#briefings .title {flex-wrap:wrap}
+#briefings select {color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:6px; padding:7px; max-width:100%}
+#briefings p {margin:8px 0; line-height:1.6}
+#briefings summary {color:var(--blue); padding:8px 0; cursor:pointer}
+#briefings details {border-top:1px solid var(--line)}
+#briefings .tableWrap {max-height:360px; margin-bottom:10px}
+#briefings th {position:sticky; top:0; z-index:1}
+#briefings td:first-child {position:sticky; left:0; background:var(--card)}
+#briefings td,#briefings th {padding:7px 10px}
+#briefSchedule {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px}
+#briefSchedule div {padding:9px 12px; border-radius:8px; background:var(--bg)}
+#briefSchedule div:first-child {color:var(--blue); background:var(--accent)}
+#briefSchedule small {display:block; color:var(--soft)}
+#briefNotice {background:var(--wash); color:var(--warn); padding:6px 10px; font-size:13px; border-radius:6px}
+#briefBody .briefLead {font-weight:600; font-size:15px}
+@media (max-width:660px) {
+  #briefings {padding:14px}
+  #briefSchedule {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #briefings .tableWrap {font-size:13px}
+}
 #leaders p {margin:7px 0}
 #leaders > details {border-top:1px solid var(--line); padding-top:9px}
 #lsWarning {background:var(--wash); padding:5px 9px; border-radius:6px; font-size:13px}
