@@ -53,6 +53,8 @@ def quotes(interval="5m", period="5d", now=None):
         chart = json.load(r)["chart"]["result"][0]
     if chart["meta"]["symbol"] != "NQ=F":
         raise ValueError("Expected Nasdaq futures")
+    if not chart.get("timestamp"):
+        return {}  # A holiday response can carry metadata without any trades.
     q = chart["indicators"]["quote"][0]
     rows = zip(chart["timestamp"], q["open"], q["close"], q["volume"])
     # The free feed lags. A price marker alone doesn't prove the last bar has closed.

@@ -13,6 +13,7 @@ PAIRS = {"QQQ": "TQQQ", "SMH": "SOXL"}
 LOW = 5             # RSI(2) under this buys
 HIGH = 95           # and over this, while QQQ is under its 200-day average, the inverse fund is bought
 INVERSE = "SQQQ"
+INVERSE_FUNDS = {"QQQ": "SQQQ", "SMH": "SOXS"}
 MEAN = 5            # sessions in the average that ends a trade
 MOST = 10           # sessions a trade may last
 SHARE = .5          # of the money, for each of the two
@@ -110,10 +111,23 @@ def state(days, closes):
     return result
 
 
-def short(days, closes):
-    """The mirror for a weak market. QQQ jumps while it is under its 200-day average: its inverse 3x fund is bought at the next
-    open, and sold at the open after QQQ has closed under its 5-day average, after 10 sessions at the latest (docs/bounce.md)."""
-    values, over, held, step = rsi(closes), rising(closes), 0, ("wait", 0)
+def failed_rallies(closes):
+    """Close crosses back under EMA9 in a 9 < 21 < 50 downtrend. No intrabar forecasts."""
+    fast = mid = slow = closes[0]
+    result = [False]
+    for i in range(1, len(closes)):
+        above = closes[i-1] >= fast
+        fast += (closes[i]-fast)/5
+        mid += (closes[i]-mid)/11
+        slow += (closes[i]-slow)*2/51
+        result.append(i >= 49 and above and closes[i] < fast < mid < slow)
+    return result
+
+
+def inverse_steps(closes):
+    """One decision per completed close for the weak-market inverse rule."""
+    values, over, held = rsi(closes), rising(closes), 0
+    steps = [("wait", 0)] * min(len(closes), TREND-1)
     for i in range(TREND-1, len(closes)):
         average = sum(closes[i-MEAN+1:i+1])/MEAN
         if held:
@@ -121,7 +135,14 @@ def short(days, closes):
         else:
             step = "buy" if values[i] > HIGH and closes[i] >= average and not over[i] else "wait", 0
         held = step[1]+1 if step[0] in ("buy", "hold") else 0
-    result = dict(index=IDLE, fund=INVERSE, day=days[-1], close=round(closes[-1], 2), action=step[0], held=step[1], weak=not over[-1])
+        steps.append(step)
+    return steps
+
+
+def short(days, closes, index=IDLE):
+    """Buy the inverse at the next open and sell after a close under the 5-day average or ten sessions."""
+    values, over, step = rsi(closes), rising(closes), inverse_steps(closes)[-1]
+    result = dict(index=index, fund=INVERSE_FUNDS[index], day=days[-1], close=round(closes[-1], 2), action=step[0], held=step[1], weak=not over[-1])
     if step[0] == "wait" and result["weak"]:
         up = down = 0.
         for a, b in zip(closes, closes[1:]):

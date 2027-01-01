@@ -131,7 +131,7 @@
 
   $('doubleActions').onclick = e => {
     const name = e.target.closest('button')?.dataset.go;
-    if (name==='undo') { if (confirm(board.double.trade.fills.length>1 ? '去掉加仓那一笔？' : '删掉这条记录？IBKR 里的单和持仓不受影响。')) save({do:'undo'}); }
+    if (name==='undo') { if (confirm(KantuLang.text(board.double.trade.fills.length>1 ? '去掉加仓那一笔？' : '删掉这条记录？IBKR 里的单和持仓不受影响。'))) save({do:'undo'}); }
     else if (name) open(name);
   };
   form.onsubmit = e => {

@@ -1,5 +1,7 @@
 # Martin Luk 的公开业绩与看图回踩研究
 
+2027-01-01 更新 · [多空交易和复盘笔记](martin-luk-playbook.md) · [50 场直播的 144 个时间点](martin-luk-streams.csv) · [现金账户与反向 ETF 检验](cash-pick.md)
+
 原回测截至 2026-11-30，使用公开榜单、访谈和 261 只美股的历史日线。2026-12-31 补充了访谈案例。以下实验仅在离线回测中运行。
 
 **核心发现**　榜单支持连续三个月约 +294.4% 的估算。日线筛选能提前发现部分相同股票，但本轮测试的六种改法都没有提高原组合的十年年化收益。值得补充的数据是盘中触发时刻、当时可成交的价格与止损距离。
@@ -39,7 +41,7 @@
 
 [TraderLion 访谈简介](https://podcasts.apple.com/us/podcast/2115-in-1-year-why-martin-luk-trades-pullbacks-shorts/id1586336923?i=1000808559424)提到，他当时超过八成的交易采用回踩，在市场两侧找入场机会，并把单笔计划风险降到净值的 0.3%。[此前的访谈](https://www.youtube.com/watch?v=VKNEJA5r8zw)也讨论了上升均线的首次回踩和锚定 VWAP。一个交易形态可能持续多天，「首次触及均线」只是下文用于测试的一种简化。
 
-[Market Wizard Study 的交易整理](https://marketwizardstudy.com/martin-luk)覆盖 112 次直播，列出 567 笔交易。[其方法说明](https://marketwizardstudy.com/studies/methodology)区分了直播记录和模型估算，缺乏完整券商逐笔成交记录。[2026 年 10 月复盘](https://marketwizardstudy.com/studies/martin-luk-october-2026)中 49 个持仓有 48 个方向看空，包含反向 ETF。这个月的方向分布无法直接推广到其他市场阶段。
+[Market Wizard Study 的交易整理](https://marketwizardstudy.com/martin-luk)在本次检查时展示 118 次直播、603 笔整理交易。[其方法说明](https://marketwizardstudy.com/studies/methodology)区分了直播记录和模型估算，缺乏完整券商逐笔成交记录。[2026 年 10 月复盘](https://marketwizardstudy.com/studies/martin-luk-october-2026)中 49 个持仓有 48 个方向看空，包含反向 ETF。这个月的方向分布无法直接推广到其他市场阶段。
 
 ### GFS 案例
 

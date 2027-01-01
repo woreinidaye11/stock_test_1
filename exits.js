@@ -136,7 +136,7 @@
       const end=node('button','结束跟踪');
       end.type='button';
       end.onclick=()=>{
-        if (confirm('移除 '+p.symbol+' 的本机跟踪和记录？不会向券商发单。')) save({op:'remove',id:p.id});
+        if (confirm(KantuLang.en ? 'Remove local tracking and records for '+p.symbol+'? No order will be sent.' : '移除 '+p.symbol+' 的本机跟踪和记录？不会向券商发单。')) save({op:'remove',id:p.id});
       };
       const wrap=node('div','','exitActions');
       wrap.append(end);box.append(wrap);

@@ -77,9 +77,13 @@ dialog{border:1.5px solid var(--ink);background:var(--land);color:var(--ink);wid
 .wrap{overflow-x:auto;margin:8px auto 16px}.tb{border-collapse:collapse;width:100%;max-width:760px;font-variant-numeric:tabular-nums}.tb th,.tb td{padding:7px 12px 7px 0;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-weight:400}.tb th:first-child{text-align:left;white-space:normal}.tb td{font-size:18px}.tb small{display:block;font-size:13px}.tb .yes small{color:var(--up);font-weight:700}
 #knact .buy:not(:disabled){background:var(--up);border-color:var(--up);color:light-dark(#fff,#06231b)}#knact .sell:not(:disabled){background:var(--dn);border-color:var(--dn);color:light-dark(#fff,#2b0b07)}@media(max-width:680px){.tb td{font-size:16px}.tb th,.tb td{padding-right:7px}.tb thead th{font-size:13px}}
 </style>
+<link rel="stylesheet" href="language.css">
+  <script defer src="english.js"></script>
+  <script defer src="language.js"></script>
 </head>
 <body>
 <header class="band sea">
+<div class="langSwitch" role="group" aria-label="Language / 语言" translate="no"><button type="button" data-lang="zh-CN" lang="zh-CN" aria-pressed="true" title="简体中文">中文</button><button type="button" data-lang="en" lang="en" aria-pressed="false" title="English">EN</button></div>
 <h1>看图五步</h1>
 <p class="lead"><span>先学怎么看图，再拿 204 张真实的图练手：在图上画，选做不做，写为什么。也能贴你自己的截图。</span></p>
 <div class="jump" id="jump" style="margin-bottom:0"><button data-v="watching">练盯盘</button><button data-v="shapes">短线形态</button><button data-v="quarter">练一个季度</button><button data-v="night">纳指夜盘</button><button data-v="five">五步看一张图</button><button data-v="back">强势股回踩</button><button data-v="quiz">做练习</button><button data-v="mine">贴自己的截图</button><button data-v="ai">接上 GPT</button></div>

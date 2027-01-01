@@ -182,6 +182,7 @@
       text('lsStatus',data.error||'首轮扫描中，正在等常规盘数据。');
       text('lsCount','等待数据');
       $('lsPicks').replaceChildren();
+      $('lsMovers').replaceChildren();
       return;
     }
     const prior=history.value;
@@ -201,6 +202,15 @@
     const reclaimed=data.recovered?.length?'　|　盘中翻红 '+data.recovered.slice(0,4).join('、'):'';
     text('lsStatus',`急跌观察 ${data.drops} 只 · 跌后回升 ${data.recovery} 只${reclaimed}　|　领涨 ${data.leaders.slice(0,5).join('、')||'暂无'}`);
     const rows=new Map(data.rows.map(r=>[r.symbol,r]));
+    $('lsMovers').replaceChildren(...['up','down'].map(side=>{
+      const line=node('div','');
+      line.append(node('b',side==='up'?'涨幅前三':'跌幅前三'));
+      for (const symbol of data.movers?.[side]||[]) {
+        const q=rows.get(symbol);
+        if (q && !q.lag) line.append(node('span',symbol+' '+pct(q.change),direction(q.change)));
+      }
+      return line;
+    }),node('small','异动观察 · 不受六只精选和板块名额限制，不代表入场。'));
     showSurges(rows);
     $('lsGroups').replaceChildren(...data.sectors.map(g=>{
       const tr=node('tr','');

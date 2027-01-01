@@ -45,6 +45,12 @@ class ClockTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def test_bilingual_text_preserves_the_original_field(self):
+        self.assertEqual(cr.report_text("中文\r\n---EN---\r\nEnglish\n"),
+                         {"text": "中文", "textEn": "English"})
+        self.assertEqual(cr.report_text("只有中文\n"), {"text": "只有中文"})
+        self.assertNotIn("textEn", cr.report_text("只有中文\n---EN---\n"))
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -88,6 +94,34 @@ class ReportTests(unittest.TestCase):
         self.reports.step(self.server, self.now + 330)
         self.assertEqual(self.reports.snapshot(self.now+330)["missed"], [self.first])
         self.generate.assert_not_called()
+
+    def test_late_close_requires_matching_settled_records_and_runs_once(self):
+        self.enable()
+        event = self.events[-1]
+        now = event["slot"] + 6*3600
+        self.reports.step(self.server, now)
+        self.watch.briefings.snapshot.return_value = dict(report=dict(event, finished=now))
+        self.reports.step(self.server, now)
+        self.watch.audit.latest = dict(settled=event["day"], sessions=[
+            dict(day=event["day"], rows=[dict(symbol="LABU", path=dict(
+                exitStudy=dict(entry=211.60, initial=206.99, realized=-.021786, memo="PRIVATE",
+                               events=[dict(price=206.99, notes="PRIVATE")])))])])
+        self.watch.briefings.snapshot.return_value = dict(report=dict(self.first, finished=now))
+        self.reports.step(self.server, now)
+        self.generate.assert_not_called()
+        self.watch.briefings.snapshot.return_value = dict(report=dict(event, finished=now))
+        self.generate.return_value = "中文\n---EN---\nEnglish"
+        self.reports.step(self.server, now)
+        cr.Reports(self.folder).step(self.server, now+10)
+        self.generate.assert_called_once()
+        message = self.generate.call_args[0][0]
+        self.assertIn("206.99", message)
+        self.assertNotIn("PRIVATE", message)
+        report = self.reports.snapshot(now)["report"]
+        self.assertTrue(report["catchUp"])
+        self.assertEqual(report["slot"], event["slot"])
+        self.assertEqual(report["started"], now)
+        self.assertEqual(report["textEn"], "English")
 
     def test_wait_for_exact_checkpoint_and_flag_missing(self):
         self.enable()

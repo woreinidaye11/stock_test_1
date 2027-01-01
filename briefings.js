@@ -37,7 +37,9 @@
     body.append(fold);
   }
   const expanded=new Set();
+  let exported;
   function exportTable(r) {
+    exported = r;
     const link=el('briefExport');
     if (link.href) URL.revokeObjectURL(link.href);
     link.hidden=!r;
@@ -45,14 +47,15 @@
     const header='美东交易日 节点 阿德莱德采集时间 股票 美东报价 价格 涨跌% 上次至今% 上场涨跌% 成交额估计美元 额比 VWAP 15分 5分 末30分钟涨跌% 量差% 有效分钟 应有分钟'.split(' ');
     const data=Object.values(r.rows).map(q=>[r.day,r.title,when(r.started),q.symbol,et(q.asOf),q.price,q.change,
       q.since,q.lastChange,q.amount,q.ratio,q.vwap,q.fifteen,q.five,q.tail,q.pressure,q.minutes,q.expected]);
-    const csv=[header,...data].map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
+    const columns = KantuLang.en ? ['US trading day','Checkpoint','Collected in Adelaide','Ticker','Quote ET','Price','Change %','Since last %','Prior day %','Est. dollar volume','Volume ratio','VWAP','15 min','5 min','Last 30 min %','Volume imbalance %','Valid minutes','Expected minutes'] : header;
+    const csv=[columns,...data].map(row=>row.map(v=>'"'+KantuLang.text(String(v??'')).replaceAll('"','""')+'"').join(',')).join('\r\n');
     link.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
     link.download='kantu-'+r.day+'-'+r.kind+'.csv';
   }
   function draw(report) {
     exportTable(report);
     expanded.clear();
-    body.querySelectorAll('details[open] summary').forEach(x=>expanded.add(x.textContent));
+    body.querySelectorAll('details[open] summary').forEach(x=>expanded.add(KantuLang.original(x)));
     body.replaceChildren();
     if (!report) return;
     const r=report, cash=r.cash, rows=r.rows, phase={close:'收盘',regular:'盘中',pre:'盘前',night:'夜盘',post:'盘后'}[r.phase];
@@ -119,6 +122,7 @@
     }
   }
   select.onchange=load;
+  document.addEventListener('kantulanguage',()=>{if(exported) exportTable(exported);});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden) load();});
   setInterval(()=>{if(!document.hidden) load();},30000);
   load();

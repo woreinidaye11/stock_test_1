@@ -12,6 +12,29 @@
   let request = 0, shown = '', historyKey = '';
 
   // Never render HTML, embedded images or other active content from a model.
+  let current;
+  function showBody() {
+    const en = KantuLang.en;
+    const translated = en && current?.textEn;
+    body.lang = translated ? 'en' : 'zh-CN';
+    renderText(current?.status === 'ok' ? translated || current.text : '');
+    const noteText = en ? current?.reviewNoteEn : current?.reviewNote;
+    if (noteText) {
+      const note = document.createElement('p');
+      note.className = 'cashCall';
+      note.textContent = noteText;
+      body.prepend(note);
+    }
+    if (en && current?.status === 'ok' && !translated) {
+      const note = document.createElement('p');
+      note.lang = 'en';
+      note.className = 'hint';
+      note.textContent = 'English unavailable for this report. Showing the original Chinese.';
+      body.prepend(note);
+    }
+  }
+  document.addEventListener('kantulanguage', showBody);
+
   function renderText(text) {
     body.replaceChildren();
     const parts = text.split(/(https:\/\/[a-z0-9][a-z0-9.\-]+\/[^\s<>\[\]()"'，。、；：！？”）】]*|^(?:#{1,3} |[一二三四五六七八九十]、).{1,60}$|\*\*[^*\n]+\*\*)/igm);
@@ -38,7 +61,7 @@
     try {
       const res = await fetch('/api/claude-reports?slot=' + slot, {cache:'no-store'});
       if (!res.ok) throw Error();
-      const {enabled, history, report, upcoming, missed} = await res.json();
+      const {enabled, history, report, upcoming, missed, hourly} = await res.json();
       if (request !== serial) return;
       const key = JSON.stringify(history);
       if (key !== historyKey) {
@@ -54,6 +77,10 @@
         (next ? '下次 ' + at(next.slot) + ' · ' + next.title : '等待下一场') +
         '　时间按阿德莱德显示 · 日期按美东交易日归档';
       const notes = [];
+      const status = {muted:'静音',pending:'等待手机推送',failed:'通知失败',suppressed:'Claude 已抑制通知',
+        requested:'Claude 已提交手机推送',unverified:'手机推送未确认'};
+      const label = hourly?.enabled ? hourly.overnight ? '开盘及每小时手机提醒已开 · 包括凌晨' : '开盘及每小时手机提醒已开 · 凌晨静音' : '每小时手机提醒未开';
+      el('Hourly').textContent = label + (hourly?.last?.label ? ' · '+hourly.last.label+' · '+(status[hourly.last.state]||status.unverified) : '');
       if (slot !== '0' && !report) notes.push('该记录不在最近 80 份报告中。');
       if (missed.length) notes.push('未运行 ' + missed.map(r => at(r.slot)).join('、'));
       if (report?.status === 'failed') notes.push(title(report) + '　' + report.text);
@@ -65,8 +92,9 @@
       const stamp = report?.finished || 0;
       if (shown !== stamp) {
         shown = stamp;
-        el('Summary').textContent = detail.hidden ? '' : title(report) + ' 采集 · ' + at(stamp) + ' 生成';
-        renderText(detail.hidden ? '' : report.text);
+        el('Summary').textContent = detail.hidden ? '' : title(report) + (report.catchUp ? ' 计划 · ' + at(report.started) + ' 补做 · ' : ' 采集 · ') + at(stamp) + ' 生成';
+        current = report;
+        showBody();
       }
     } catch {
       if (serial === request) el('Next').textContent = '无法读取 Claude 简报，当前显示的报告可能已过期。';

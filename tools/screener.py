@@ -65,7 +65,7 @@ class Screener:
                         and clock["phase"] == self.latest.get("phase") == "closed"
                         and self.latest["day"] == clock["day"] and all("pick" in r for r in self.latest["rows"]) and any("large" in r for r in self.latest["rows"])):
                     self.due = clock["boundary"] + 60
-                if self.fresh(clock) and "short" in self.bounce and all("price" in r for r in self.bounce["rows"]):     # an older version left them out
+                if self.fresh(clock) and len(self.bounce.get("inverses", [])) == 2 and all("price" in r for r in self.bounce["rows"]):
                     self.again = math.inf
             except (KeyError, ValueError, OSError, TypeError, AttributeError):
                 self.latest = self.bounce = None
@@ -132,6 +132,7 @@ class Screener:
         """The rule of tools/bounce.py after the last confirmed close. Without fresh data an index keeps its last, dated result."""
         day, result, read = clock["day"], {k: v for k, v in (before or {}).items() if k in ("rows", "idle", "short")}, {}
         rows, waiting, short = {r["index"]: r for r in result.get("rows", [])}, result.get("idle"), result.get("short")
+        inverse = {r["index"]: r for r in (before or {}).get("inverses", [])}
         for index in bounce.PAIRS:
             time.sleep(.3)
             try:
@@ -163,10 +164,14 @@ class Screener:
             closes = [bars[d][4] for d in days]
             rows[index] = dict(bounce.state(days, closes), index=index, fund=fund, next=str(today.after(date.fromisoformat(days[-1]))))
             rows[index]["price"] = self.last(fund, day, days[-1])
+            bear = bounce.short(days, closes, index)
+            failed = bounce.failed_rallies(closes)
+            inverse[index] = dict(bear, next=rows[index]["next"], price=self.last(bear["fund"], day, days[-1]),
+                                  failed=failed[-1], previousFailed=failed[-2])
             if index == bounce.IDLE:
                 waiting = bounce.idle(days, closes)
-                short = dict(bounce.short(days, closes), next=rows[index]["next"], price=self.last(bounce.INVERSE, day, days[-1]))
-        return dict(rows=[rows[i] for i in bounce.PAIRS if i in rows], idle=waiting, short=short)
+                short = inverse[index]
+        return dict(rows=[rows[i] for i in bounce.PAIRS if i in rows], idle=waiting, short=short, inverses=list(inverse.values()))
 
     def last(self, fund, day, wanted):
         """The close of the 3x fund on the day of the signal, only to say the level in a price the owner sees. The rule works without it."""

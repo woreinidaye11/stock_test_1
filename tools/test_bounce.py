@@ -292,7 +292,7 @@ class PageTests(unittest.TestCase):
         closes = dict(QQQ=[*FLAT, 97], SMH=[*FLAT, 101])
         with tempfile.TemporaryDirectory() as folder, patch("time.sleep"):
             screen = screener.Screener(Path(folder)/"screen.json")
-            closes.update(TQQQ=[*FLAT, 55.5], SOXL=[*FLAT, 41])
+            closes.update(TQQQ=[*FLAT, 55.5], SOXL=[*FLAT, 41], SQQQ=[*FLAT, 17], SOXS=[*FLAT, 19])
 
             def daily(name, asked, saved, stamp=clock["close"]):
                 values, days = closes[name], sorted({str(date.fromisoformat(day)-timedelta(n)) for n in range(len(closes[name]))})
@@ -308,8 +308,9 @@ class PageTests(unittest.TestCase):
             self.assertEqual([r["price"] for r in early["rows"]], [FLAT[-1]]*2)     # of the same day as the level, not the newest
             self.assertLess(early["rows"][0]["day"], day)
             with patch.object(screen, "daily", side_effect=market.FeedError("offline")), self.assertLogs(level="WARNING"):
-                self.assertEqual(screen.dips(clock, shown), dict(rows=shown["rows"], idle=shown["idle"], short=shown["short"]))
-                self.assertEqual(screen.dips(clock, None), dict(rows=[], idle=None, short=None))
+                self.assertEqual([r["fund"] for r in shown["inverses"]], ["SQQQ", "SOXS"])
+                self.assertEqual(screen.dips(clock, shown), shown)
+                self.assertEqual(screen.dips(clock, None), dict(rows=[], idle=None, short=None, inverses=[]))
 
     def feed(self, closes, stamp=None, day="2026-12-24", drop=()):
         """Daily bars ending with 24 December on real sessions. closes: symbol -> values, drop: (symbol, day) that came back empty."""

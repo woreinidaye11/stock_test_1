@@ -27,13 +27,17 @@ def executable():
     return path
 
 
+def environment():
+    # Use the installed login, never silently switch to an API key or custom gateway.
+    return {k: v for k, v in os.environ.items()
+            if not k.upper().startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_", "CLAUDE_CODE_OAUTH_"))}
+
+
 def generate(prompt, timeout=240):
     args = [executable(), "-p", "--safe-mode", "--no-session-persistence",
             "--strict-mcp-config", "--permission-mode", "dontAsk",
             "--tools", "WebSearch", "--allowedTools", "WebSearch", "--output-format", "json"]
-    # Use the installed login, never silently switch to an API key or custom gateway.
-    env = {k: v for k, v in os.environ.items()
-           if not k.upper().startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_", "CLAUDE_CODE_OAUTH_"))}
+    env = environment()
     try:
         with tempfile.TemporaryDirectory(prefix="kantu-report-") as folder:
             proc = subprocess.run(args, input=prompt.encode("utf-8"), capture_output=True,

@@ -7,6 +7,9 @@
   <title>美股自选看板 · 看图五步</title>
   <link rel="icon" href="icon-192.png">
   <link rel="stylesheet" href="live.css">
+  <link rel="stylesheet" href="language.css">
+  <script defer src="english.js"></script>
+  <script defer src="language.js"></script>
   <script defer src="chart.js"></script>
   <script defer src="live.js"></script>
   <script defer src="parallel.js"></script>
@@ -36,6 +39,7 @@
       </a>
       <nav><a class="active" href="#watch">自选看板</a><a href="#round" id="roundLink" hidden>本轮计划</a><a href="#screen">批量筛选</a><a href="#journal">信号追踪</a><a href="practice/">看图练习 ↗</a></nav>
       <div class="session"><span id="market">正在连接</span><span id="next"></span></div>
+      <div class="langSwitch" role="group" aria-label="Language / 语言" translate="no"><button type="button" data-lang="zh-CN" lang="zh-CN" aria-pressed="true" title="简体中文">中文</button><button type="button" data-lang="en" lang="en" aria-pressed="false" title="English">EN</button></div>
     </div>
   </header>
   <main class="wrap">
@@ -73,6 +77,7 @@
       <div class="lsLine"><label>美东快照 <select id="lsHistory"><option value="0">最新一轮</option></select></label><span class="hint" id="lsNext"></span></div>
       <p id="lsWarning" role="status" hidden></p>
       <p id="lsStatus">正在扫描各行业的急跌、回升和领涨股…</p>
+      <div id="lsMovers"></div>
       <div id="lsPicks"></div>
       <p class="hint" id="lsInfo"></p>
       <p class="hint" id="lsSince" hidden></p>
@@ -146,6 +151,7 @@
     <section id="focus" hidden>
       <div class="title"><h2><span id="focusTitle">今晚只看这 3 只</span> <small class="hint" id="focusDay"></small></h2><span class="pill" id="focusState" role="status"></span></div>
       <p id="focusLead"></p>
+      <a id="pickFocus" class="cashCall" href="#gearing"></a>
       <p class="hint">风险提示只说明波动更大，单子照常挂。<a href="#dailyReview">逐条核对上次信号</a></p>
       <ol id="focusSteps" hidden></ol>
       <div id="focusRows"></div>
@@ -193,9 +199,10 @@
       </div>
       <p id="claudeNext" class="hint" role="status">正在读取任务状态…</p>
       <p id="claudeWarning" hidden></p>
+      <p class="hint" id="claudeHourly"></p>
       <details id="claudeDetail" hidden>
         <summary id="claudeSummary"></summary>
-        <article id="claudeText"></article>
+        <article id="claudeText" translate="no"></article>
         <small class="hint">报告只反映采集时的行情。请核对原始时间、价格与来源，模型观察不代表实际成交。</small>
       </details>
     </section>
@@ -214,6 +221,20 @@
     </section>
     <section id="gearing" aria-labelledby="lvTitle">
       <div class="title"><h2 id="lvTitle">买多少 <small class="hint">现金账户，不借钱</small></h2><span class="pill">不改信号，不下单</span></div>
+      <p id="lvWinner" class="cashCall" role="status"></p>
+      <p>只给历史胜率和扣费后平均单笔收益同时第一的一个新信号估算股数。已有持仓的退出提示保持不变。</p>
+      <div class="tableWrap" tabindex="0" aria-label="当前新仓候选的历史对比"><table class="odds">
+        <thead><tr><th>候选与规则</th><th>盈利 / 已结</th><th>历史胜率</th><th>平均净收益</th><th>最差一笔</th><th>筛选结果</th></tr></thead>
+        <tbody id="pickRows"></tbody>
+      </table></div>
+      <p class="hint">2018-01-01 至 2026-12-24。只比较本场符合原规则的 ETF 突破、急跌反弹、反向 ETF 和大公司急跌。每个标的按策略单独统计，少于 20 笔不参与排名。突破须另等触发，历史收益未按持有天数折算。</p>
+      <h3>偏空观察 · 反向 ETF</h3>
+      <div class="tableWrap" tabindex="0" aria-label="反向 ETF 历史对比"><table class="odds">
+        <thead><tr><th>观察 → 反向 ETF</th><th>规则</th><th>收盘状态</th><th>盈利 / 已结</th><th>历史胜率</th><th>平均净收益</th><th>最差一笔</th></tr></thead>
+        <tbody id="inverseRows"></tbody>
+      </table></div>
+      <p class="hint">反弹失败指 EMA9 低于 EMA21，EMA21 低于 EMA50，收盘重新跌破 EMA9。按下次开盘到再下一次开盘统计。弱市急涨另外统计。买入反向 ETF 有每日重置和跳空风险。</p>
+      <details><summary>仓位对照 · 以下为原多单组合的历史表现</summary>
       <p>点一种仓位，首页就按它显示股数，风险提示照样保留。</p>
       <div class="tableWrap" tabindex="0" aria-label="各种仓位的历史结果，可横向滚动"><table class="odds">
         <thead><tr><th>仓位</th><th>赚钱的季度</th><th>平均每季度</th><th>最差的季度</th><th>最多跌过</th></tr></thead>
@@ -225,6 +246,7 @@
         </tbody>
       </table></div>
       <p class="hint">2010 年 4 月到 2026 年 12 月 24 日，急跌反弹加突破单。弱市指 QQQ 在 200 日均线下方。卖出的钱按下一个交易日才能再用算，当场能用的账户结果差不多。闲钱按没有利息算。没有一种在一个季度里翻倍，最好的是 +71%。</p>
+      </details>
       <div class="dipControls">
         <label>账户（美元） <input id="lvMoney" type="number" min="1" max="1000000000" step="any" inputmode="decimal" placeholder="选填"></label>
         <button type="button" id="lvReset" hidden>不选，用原来的</button>

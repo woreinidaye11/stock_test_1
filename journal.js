@@ -30,7 +30,7 @@
       section.append(tr);
       function cell(value,note='',cls='') {
         const el=tr.insertCell();
-        el.dataset.label=head[el.cellIndex].textContent;
+        el.dataset.label=KantuLang.original(head[el.cellIndex]);
         el.classList.toggle('blank',value==='—' && (!note || note==='—' || note==='缺量'));
         if (cls) el.classList.add(cls);
         el.textContent=value;
@@ -98,7 +98,7 @@
       const tr=table.insertRow();
       function cell(value,cls='',note='') {
         const el=tr.insertCell();
-        el.dataset.label=$('eventPanel').querySelectorAll('th')[el.cellIndex].textContent;
+        el.dataset.label=KantuLang.original($('eventPanel').querySelectorAll('th')[el.cellIndex]);
         el.textContent=value;
         el.className=cls;
         if (note) {

@@ -462,6 +462,14 @@ td button {color: var(--blue); padding: 3px 10px}
 #doubleForm button, #doubleActions button {padding:6px 14px}
 #focus {border: 2px solid var(--blue)}
 #focusLead {font-size: 15px; font-weight: 600; margin-top: 6px}
+.cashCall {display:block; padding:10px 14px; border-left:3px solid var(--blue); background:var(--accent); color:var(--ink); border-radius:4px; font-weight:600; line-height:1.6}
+.cashCall:empty {display:none}
+#lsMovers {padding:10px 12px; margin:10px 0; border:1px solid var(--line); border-radius:8px}
+#lsMovers:empty {display:none}
+#lsMovers div {display:flex; gap:6px 18px; flex-wrap:wrap; font-size:14px; font-variant-numeric:tabular-nums}
+#lsMovers small {color:var(--soft)}
+#pickRows tr.selected > * {background:var(--accent)}
+#pickRows .best {font-weight:bold; color:var(--blue)}
 #focusSteps {display:flex; flex-wrap:wrap; gap:6px 8px; margin:10px 0 2px; padding:0; list-style:none; font-size:13px}
 #focusSteps[hidden] {display:none}
 #focusSteps li {padding:4px 10px; border-radius:8px; background:var(--bg); border:1px solid var(--line)}

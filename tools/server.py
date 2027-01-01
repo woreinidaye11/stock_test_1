@@ -35,6 +35,7 @@ import order_flow
 import parallel
 import plan
 import screener
+import single_pick
 import setups
 import strength
 import trend
@@ -49,7 +50,10 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 62  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 67  # raise it with every change to the service, so that --open replaces an older one
+HOME_PATHS = {"/", "/live.html", "/index.html"}
+PAGE_PATHS = HOME_PATHS | {"/practice", "/practice/", "/practice/index.html", "/storage.html"}
+LANG_FILES = {"english.js", "language.js", "language.css"}
 PRACTICE = {
     "index.html", "pools.js", "outside.js", "quarter.js", "quarter-data.js", "night.js", "night-data.js", "watching.js", "watching-data.js", "sw.js", "app.webmanifest", "today.json",
     "icon-180.png", "icon-192.png", "icon-512.png", "icon-mask.png",
@@ -342,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, data, mime="application/json", status=200):
         body = data if isinstance(data, bytes) else encode(data)
         self.send_response(status)
-        if mime == "application/json" and len(body) >= 2048:
+        if mime in ("application/json", "text/javascript") and len(body) >= 2048:
             self.send_header("Vary", "Accept-Encoding")
             encodings = self.headers.get("Accept-Encoding", "").lower().split(",")
             if any(token.strip() == "gzip" for token in encodings):
@@ -363,7 +367,12 @@ class Handler(BaseHTTPRequestHandler):
     def allowed(self):
         host = self.headers.get("Host")
         if self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
-            return False
+            # A link in another site can open a page. Keep API calls, embeds,
+            # subresources and writes restricted to this app's own origin.
+            if (self.command != "GET" or self.path.partition("?")[0] not in PAGE_PATHS
+                    or self.headers.get("Sec-Fetch-Mode") != "navigate"
+                    or self.headers.get("Sec-Fetch-Dest") != "document"):
+                return False
         # This separate loopback listener is behind Tailscale Serve only. Serve
         # removes any client-supplied identity headers before adding its own.
         phone = getattr(self.server, "phone", None)
@@ -537,20 +546,29 @@ class Handler(BaseHTTPRequestHandler):
                 result["double"] = self.server.double.view(result["now"])
             result["dips"] = self.server.screen.bounce
             result["large"] = self.server.screen.large()
+            result["cashPick"] = single_pick.choose(result)
             result["observation"] = self.server.screen.focus(result["detail"], result["clock"], result["now"])
             result["behind"] = self.server.screen.behind(result["detail"])
             if getattr(self.server, "mobile_url", None):
                 result["mobile"] = self.server.mobile_url
             return self.reply(result)
-        if path == "/":
+        if path in HOME_PATHS:
             name = "live.html"
+        elif path[1:] in LANG_FILES:
+            name = path[1:]
         elif path in ("/live.js", "/chart.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
                       "/parallel.js", "/mu-review.js", "/daily-review.js", "/briefings.js", "/claude-reports.js", "/rebound.js", "/exits.js", "/watching-results.json", "/fit-results.json", "/execution-results.json",
                       "/hybrid-results.json", "/hybrid.js", "/leverage.js", "/strength.js", "/surge-results.json", "/storage.html", "/storage.js", "/storage-cycle.json"):
             name = path[1:]
+        elif path == "/practice":
+            self.send_response(302)
+            self.send_header("Location", "/practice/" + ("?" + route.query if route.query else ""))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         elif path == "/practice/":
             name = "index.html"
-        elif path.startswith("/practice/") and path[10:] in PRACTICE:
+        elif path.startswith("/practice/") and path[10:] in (PRACTICE | LANG_FILES):
             name = path[10:]
         else:
             return self.reply({}, status=404)
@@ -751,6 +769,7 @@ def main():
             threading.Thread(target=server.watch.strength.run, args=(server.watch,), daemon=True).start()
             threading.Thread(target=server.watch.briefings.run, args=(server,), daemon=True).start()
             threading.Thread(target=server.watch.claude_reports.run, args=(server,), daemon=True).start()
+            threading.Thread(target=server.watch.claude_reports.hourly.run, args=(server.watch.strength,), daemon=True).start()
             if args.open:
                 webbrowser.open(URL)
             server.serve_forever()

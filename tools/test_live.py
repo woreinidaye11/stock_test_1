@@ -270,6 +270,23 @@ class ServiceTests(unittest.TestCase):
             try:
                 for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/mu-review.js","/daily-review.js","/rebound.js","/exits.js","/hybrid.js","/hybrid-results.json","/leverage.js","/chart.js","/practice/","/practice/pools.js","/api/screen","/strength.js","/api/strength"):
                     self.assertEqual(request(route)[0],200)
+                for asset in server.LANG_FILES:
+                    for base in ("/", "/practice/"):
+                        self.assertEqual(request(base + asset)[0], 200)
+                for site in ("cross-site", "same-site"):
+                    link = {"Sec-Fetch-Site":site, "Sec-Fetch-Mode":"navigate", "Sec-Fetch-Dest":"document"}
+                    for home in ("/", "/live.html", "/index.html"):
+                        self.assertEqual(request(home + "?from=link", headers=link), request("/"))
+                    self.assertEqual(request("/practice", headers=link)[0], 302)
+                    self.assertEqual(request("/practice/", headers=link)[0], 200)
+                    self.assertEqual(request("/storage.html", headers=link)[0], 200)
+                    for api in ("/api/health", "/api/board", "/live.js"):
+                        self.assertEqual(request(api, headers=link)[0], 403)
+                    self.assertEqual(request("/api/watchlist",'["TSLA"]',{**link,"X-Kantu":"watch"})[0],403)
+                    for field, value in (("Sec-Fetch-Mode","cors"), ("Sec-Fetch-Dest","iframe"),
+                                         ("Host","other.example"), ("Origin","https://other.example"),
+                                         ("X-Forwarded-For","127.0.0.1")):
+                        self.assertEqual(request("/", headers={**link,field:value})[0],403)
                 self.assertEqual(request("/api/strength?slot=invalid")[0],400)
                 self.assertEqual(request("/api/briefings?slot=invalid")[0],400)
                 self.assertEqual(request("/api/briefings")[0],200)

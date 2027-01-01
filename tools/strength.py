@@ -182,6 +182,15 @@ def quote(item, days, now, stocks):
                 position=round((row["price"]-low)/(high-low),3) if valid and high>low else None)
 
 
+def movers(rows):
+    """Uncapped by sector or setup. Show both tails even if none is actionable."""
+    pool = sorted((r for r in rows if r.get("stock") and not r.get("lag")
+                   and isinstance(r.get("change"), (float, int))),
+                  key=lambda r: (-r["change"], r["symbol"]))
+    return {name: [r["symbol"] for r in ordered if sign*r["change"] > 0][:3]
+            for name, ordered, sign in (("up", pool, 1), ("down", reversed(pool), -1))}
+
+
 def rank(rows, watch):
     """Show all issues. Choose a small, liquid and diverse review list, never an order."""
     groups = defaultdict(list)
@@ -232,7 +241,7 @@ def rank(rows, watch):
     sectors = [dict(name=k, n=len(v), up=sum(x>0 for x in v), median=medians.get(k),
                     leader=first(strong,k), reversal=first(rebounds,k), selloff=first(drops,k))
                for k,v in sorted(groups.items(),key=lambda x:-median(x[1]))]
-    return dict(picks=picks, sectors=sectors, spikes=surge.select(rows),
+    return dict(picks=picks, movers=movers(rows), sectors=sectors, spikes=surge.select(rows),
                 spikeCount=sum(surge.high_move(r) for r in stocks),
                 leaders=[r["symbol"] for r in stocks if r["change"]>0][:10],
                 recovered=[r["symbol"] for r in stocks if r["recovered"]][:10],
@@ -270,6 +279,8 @@ def shortlist(report):
     """All stocks are ranked. Spend the separate minute-data budget on picks, watches and liquid selloffs."""
     stocks = {r["symbol"]:r for r in report["rows"] if r["stock"] and not r["lag"]}
     chosen = [p["symbol"] for p in report["picks"]]
+    for side in report.get("movers", {}).values():
+        chosen.extend(s for s in side if s in stocks)
     chosen += [p["symbol"] for p in report.get("carry",[]) if p["symbol"] in stocks]
     eligible = [r for r in stocks.values() if r["priorDrop"]]
     chosen += [r["symbol"] for r in sorted(eligible,key=lambda r:(not r["watch"],-r["turnover"],r["symbol"]))]
@@ -416,6 +427,8 @@ class Scanner:
         report = live
         if selected and selected!=live.get("slot"):
             report = read(self.path(selected),{}) if any(r["slot"]==selected for r in self.log) else {}
+        if report.get("rows") and "movers" not in report:
+            report = dict(report, movers=movers(report["rows"]))
         detail = self.detail
         checks = detail if not selected and detail.get("slot")==report.get("slot") else report.get("checks",{})
         completed = {r["slot"] for r in self.log if r["day"]==day and r["kind"]!="补扫"}

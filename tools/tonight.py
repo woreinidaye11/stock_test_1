@@ -75,6 +75,10 @@ def watched(board):
     return dict(bounce.state([r[0] for r in rows], [r[4] for r in rows]), next=str(today.after(date.fromisoformat(rows[-1][0]))))
 
 
+def chosen(board, kind, symbol):
+    return "cashPick" not in board or board["cashPick"]["key"] == kind + "|" + symbol
+
+
 def plan(board, settings, now):
     b, dips = board.get("breakout"), (board.get("dips") or {}).get("rows", [])
     if not b:
@@ -92,7 +96,7 @@ def plan(board, settings, now):
             waiting.append(f"{r['fund']}抄底价还没更新")
         elif r["action"] == "sell":
             first.append(f"抄底的{r['fund']}开盘卖")
-        elif r["action"] == "buy":
+        elif r["action"] == "buy" and chosen(board, "bounce", r["fund"]):
             first.append(f"开盘买{r['fund']} {order(settings, dip, r.get('price'))}，{r['index']}跌到恐慌价了")
         elif r["action"] == "hold":
             later.append(f"抄底的{r['fund']}继续拿")
@@ -100,32 +104,44 @@ def plan(board, settings, now):
             waiting.append(f"{r['fund']}约{level(r):.1f}({r['index']}收≤{r['buyAt']:.2f})")
     s = (board.get("dips") or {}).get("short")
     if s and s.get("next") == b["day"]:
-        if s["action"] == "buy":
+        if s["action"] == "buy" and chosen(board, "short", "SQQQ"):
             first.append(f"开盘买SQQQ {order(settings, SHORT, s.get('price'))}，QQQ在弱市急涨了")
         elif s["action"] == "sell":
             first.append("SQQQ开盘卖")
         elif s["action"] == "hold":
             later.append("SQQQ继续拿")
     stocks = {k: [r["symbol"] for r in board.get("large") or [] if r["action"] == k and r.get("next") == b["day"]] for k in ("sell", "buy")}
+    stocks["buy"] = [s for s in stocks["buy"] if chosen(board, "large", s)]
+    for inv in (board.get("dips") or {}).get("inverses", []):
+        if inv["next"] != b["day"]:
+            continue
+        symbol = inv["fund"]
+        if inv.get("previousFailed") or (symbol == "SOXS" and inv["action"] == "sell"):
+            first.append(f"{symbol}若持有请核对开盘退出")
+        if (inv.get("failed") and chosen(board, "failure", symbol)
+                or symbol == "SOXS" and inv["action"] == "buy" and chosen(board, "short", symbol)):
+            first.append(f"反向观察 {symbol}，{order(settings, SHORT, inv.get('price'))}")
     if stocks["sell"]:
         first.append(f"{'、'.join(stocks['sell'])}买过的开盘卖")
     if stocks["buy"]:
         first.append(f"个股开盘买{'、'.join(stocks['buy'][:3])}，每只25%")
     w = board.get("watched")
     if w and w["next"] == b["day"]:
-        if w["action"] == "buy" and not any(r["action"] == "buy" for r in dips):         # the 3x funds earn more on the same money
+        if w["action"] == "buy" and "cashPick" not in board and not any(r["action"] == "buy" for r in dips):
             first.append(f"开盘买{WATCHED} {order(settings, dip, w['close'])}，网络安全急跌到位了")
         elif w["action"] == "sell":
             first.append(f"{WATCHED}买了的话开盘卖")
         elif w["action"] == "hold":
             later.append(f"{WATCHED}买了的话继续拿")
-    waits = [(r, p) for r, p in rows if r.get("step")]
+    waits = [(r, p) for r, p in rows if r.get("step") and chosen(board, "breakout", r["fund"])]
     if waits:
         risky = any((board.get("guards") or {}).get(f"breakout|{r['fund']}|long|", {}).get("why") for r, _ in waits)
         later.append("，".join(f"{r['fund']}涨到开盘价+{r['step']:.2f}才买，{order(settings, p, r['close']+r['step'])}" for r, p in waits)
                      + f"，{when(b['next'])}开盘卖"+("(有风险提示)" if risky else ""))
     elif any(r["state"] == "loading" for r, _ in rows):
         later.append(f"{FUND}的触发价还没算出来")
+    elif "cashPick" in board:
+        later.append("突破未分配新仓")
     else:
         later.append(f"{FUND}昨天没跌，不挂突破单")
     text = f"{when(b['start'])}开盘："+"；".join(first+later)+"。"
@@ -139,7 +155,8 @@ def plan(board, settings, now):
 def opening(board, settings, now):
     """The order with its price, once the opening is known. An empty line when there is nothing to do."""
     b = board.get("breakout")
-    waits = [(r, p) for r, p in orders(b, read(settings)(board)[1]) if r.get("step")]
+    waits = [(r, p) for r, p in orders(b, read(settings)(board)[1])
+             if r.get("step") and (r["state"] == "hit" or chosen(board, "breakout", r["fund"]))]
     if not waits or now < b["start"]:
         return ""
     detail, say, place = board.get("detail") or {}, [], False
