@@ -2,6 +2,8 @@
 
 [中文说明](README.zh-CN.md)
 
+The [Martin Luk October case study](docs/luk-rejection.md) checks the reported monthly return and tests failed bounces, re-entry after stops and inverse ETF execution. See the [five-minute replay results](docs/luk-rejection.csv). Live alerts are unchanged.
+
 The [monthly return study](docs/monthly-50.md) compares the v71 cash rules, adding to winners, sector rotation and individual leaders. The [monthly CSV](docs/monthly-50.csv) covers 200 complete months for funds and 131 for individual leaders. This offline study leaves dashboard signals unchanged.
 
 [Martin Luk · First-hour setups](http://127.0.0.1:8765/#luk) reviews three long and three short patterns, shows failed filters, and tracks timely observations separately from late discoveries. The [replay notes](docs/luk-opening.md) cover entry delays, costs, cash risk examples and a post hoc volatility, trend and volume filter. Research only. No broker orders or changes to cash picks.
