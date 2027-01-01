@@ -2,7 +2,9 @@
 
 `stats` has every rule since 2018. `markets` has the same rules apart for days on which QQQ was over its 200-day average and
 for the others, the funds since 2010, and the large stocks as one rule that buys a single one a day: those over their own 200-day
-average first, and among them the most traded. In a weak market they are sold as the alerts say: half at the planned sale when
+average first, and among them the most traded. The large stocks of `markets` are the 20 most traded of the whole US market on
+each day, delisted ones included: today's watchlist only has the names that did well, which made this rule look better than the
+funds. In a weak market they are sold as the alerts say: half at the planned sale when
 it is a gain, the rest under a stop that follows the best price (tools/picks.py, docs/trailing.md). `stats` sells everything.
 """
 import argparse
@@ -103,10 +105,10 @@ def weak_days():
     return {d: not up for d, up in zip(days, bounce.rising([rows[d][1] for d in days]))}
 
 
-def stocks(folder, trail=None):
-    """Fixed watch universe. Rank by the trailing 20 sessions on the signal date only. trail: days on which half runs on."""
+def stocks(folder, trail=None, names=None):
+    """Rank by the trailing 20 sessions on the signal date only. names: the watchlist without them. trail: days on which half runs on."""
     amounts, trades = defaultdict(list), []
-    for symbol in sorted(set(today.NAMES)-scan_rules.TWICE):
+    for symbol in names or sorted(set(today.NAMES)-scan_rules.TWICE):
         with (folder / (symbol + '.csv')).open(encoding='utf-8') as f:
             rows = [(d, float(o), float(l), float(c), float(a)/float(c), float(v), float(h))
                     for d, o, h, l, c, a, v in list(csv.reader(f))[1:] if d <= LAST]
@@ -138,7 +140,7 @@ def stocks(folder, trail=None):
             yield day, not above, leaders[day].index(symbol), symbol, net
 
 
-def build(folder):
+def build(folder, market):
     returns, markets = defaultdict(list), {'weak': defaultdict(list), 'calm': defaultdict(list)}
     for key, net, _ in funds():
         returns[key].append(net)
@@ -147,17 +149,19 @@ def build(folder):
     weak, seen = weak_days(), set()
     for *_, symbol, net in sorted(stocks(folder)):
         returns['large|' + symbol].append(net)
-    for day, *_, net in sorted(stocks(folder, weak)):
+    names = sorted(p.stem for p in market.glob('*.csv'))
+    for day, *_, net in sorted(stocks(market, weak, names)):
         if day not in seen:
             seen.add(day)
             markets['weak' if weak.get(day, True) else 'calm']['large|*'].append(net)
     table = lambda group: {k: summarize(v) for k, v in sorted(group.items())}
-    return {'first': FIRST, 'last': LAST, 'fundsFirst': FUNDS_FIRST, 'stats': table(returns),
+    return {'first': FIRST, 'last': LAST, 'fundsFirst': FUNDS_FIRST, 'largeFirst': min(seen), 'largeLast': max(seen), 'stats': table(returns),
             'markets': {k: table(v) for k, v in markets.items()}}
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('csv_folder', type=Path)
+    parser.add_argument('market_folder', type=Path, help='the same files for every stock that was among the most traded')
     args = parser.parse_args()
-    (ROOT / 'pick-history.json').write_text(json.dumps(build(args.csv_folder), indent=2) + '\n', encoding='utf-8')
+    (ROOT / 'pick-history.json').write_text(json.dumps(build(args.csv_folder, args.market_folder), indent=2) + '\n', encoding='utf-8')

@@ -156,8 +156,8 @@
       ['Setups and gaps','Priority review','High ADR matches','Long setups','Short setups','All reviewed']));
     $('lukSymbol').placeholder=lang('查代码','Find ticker');
     $('lukSymbol').setAttribute('aria-label',$('lukSymbol').placeholder);
-    set('lukProof',lang('独立验证：不赚钱，只作复盘，别照着买。2024 年 4 月至 2026 年 3 月，每天全部成交活跃的美股，同样条件做多 461 笔，36% 赚钱，平均 −0.33%；做空 525 笔，30% 赚钱，平均 −0.45%。下面 10 至 12 月的好成绩是样本太少。',
-      'Independent check: it loses money, for review only. April 2024 to March 2026, every actively traded US stock of each day: 461 priority longs, 36% won, mean −0.33%. 525 priority shorts, 30% won, mean −0.45%. The better figures for October to December below come from a small sample.'));
+    set('lukProof',lang('独立验证：不赚钱，只作复盘，别照着买。2024 年 4 月至 2026 年 3 月，每天全部成交活跃的美股，同样条件做多 461 笔，36% 赚钱，平均 −0.33%；做空 525 笔，30% 赚钱，平均 −0.45%。多单拿着、从最高价回落 12% 才卖，2024 年 4 月后平均 +2.1%，但 2022 至 2023 年平均 −1.7%，只靠行情。下面 10 至 12 月的好成绩是样本太少。',
+      'Independent check: it loses money, for review only. April 2024 to March 2026, every actively traded US stock of each day: 461 priority longs, 36% won, mean −0.33%. 525 priority shorts, 30% won, mean −0.45%. Longs held with a 12% trailing stop made +2.1% from April 2024 on, but lost 1.7% a trade in 2022 and 2023. The better figures for October to December below come from a small sample.'));
     set('lukNote',lang('自选正股、候选、涨跌前三及部分回踩与反抽股。美东 09:50–10:30 只记录首次形态。看前一日均线、首 15 分钟区间、5 分钟收线和 VWAP。QQQ 需同向，止损距离最多 3%。只做复盘，行情可能延迟。',
       'Watchlist stocks, picks, top movers and selected pullbacks or rallies. First setup only from 09:50–10:30 ET. Prior EMAs, opening 15m range, 5m closes and VWAP. QQQ must agree. Maximum stop width 3%. Research only. Quotes may lag.'));
     set('lukStudyTitle',lang('六种形态与退出方式的扣费回放','Compare six setups and exits after costs'));
