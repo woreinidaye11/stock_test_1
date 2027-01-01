@@ -118,7 +118,7 @@ def summarize(records, field):
     return out
 
 
-def cash_sample(rows, budget, equity=7000):
+def cash_sample(rows, budget, equity=10000):
     """Reset to equal available cash on every long. No simultaneous portfolio assumption."""
     outcomes = []
     for r in rows:

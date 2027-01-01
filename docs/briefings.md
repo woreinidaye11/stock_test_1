@@ -60,21 +60,14 @@ python tools/claude_reports.py status
 
 <a id="hourly"></a>
 
-v68 增加[首小时形态复盘](luk-opening.md)。美东 10:30 这一轮最多附两只已通过过滤的形态，跳过已知取消、缺失及补扫，复核数据未及时就绪时仍保留普通涨跌榜。此后不把同一个早盘形态再次当作新提醒。收盘报告可读取当天准时记录的形态及其回放结果，和现金计划独立。
+## 手机提醒
 
-## 开盘与每小时 Claude 手机提醒
-
-原有的 `/kantu-alerts` 适合手动开启一晚的自选监控。每小时扫描走独立通道，无需手动保持 Monitor 会话。先启用 Claude 报告，再按需要运行一条命令。
+v69 起，每晚要做的事、开盘的单、碰到触发价、整点扫描和昨晚的结果都走同一条线路，先说要做什么，点开能看完整说明和之前的提醒。[发什么、什么时候发、怎么开关](phone.md)
 
 | 本机命令 | 效果 |
 |---|---|
-| `python tools/claude_reports.py hourly` | 开盘和每小时都发送，包括阿德莱德凌晨。其他 Kantu 提醒沿用静音设置 |
-| `python tools/claude_reports.py hourly-quiet` | 同样的扫描时段，在阿德莱德 03:00 至 07:00 静音，不补推 |
-| `python tools/claude_reports.py no-hourly` | 停止后续小时提醒，保留 Claude 报告 |
-| `python tools/claude_reports.py status` | 查看本机开关、最近发送状态和下轮报告时间 |
+| `python tools/phone.py on` / `off` | 打开或关闭手机提醒，关闭时只记录 |
+| `python tools/phone.py test` | 发一条不用操作的测试 |
+| `python tools/claude_reports.py hourly` / `no-hourly` | 整点扫描发不发，其他提醒不受影响 |
 
-按美东的 09:35、10:30、11:30、12:30、13:30、14:30、15:30 运行，半日市截短，休市日跳过。扫描完成后由本机 Claude Code 用 [Remote Control](https://code.claude.com/docs/en/remote-control) 和 [PushNotification](https://code.claude.com/docs/en/tools-reference) 发手机摘要。每次通知消耗 Claude 额度。需本机开机联网并登录，手机开启 Claude 通知。网页可以关闭。收盘补扫不伪装成准时扫描，不补推历史消息。
-
-提醒包含美东时间、有效个股涨跌各前三和至多两个其他观察代码，无候选也发状态。只把固定文案、公开代码和数字交给通知命令，排除账户余额、持仓、券商凭据、私有网址及模型长文。摘要独立于整份报告的生成，完整报告可能稍后就绪。每轮在本机单独登记，同一节点不会因刷新或重启重复推送。常规扫描缺失五分钟后，若还在本轮十分钟通知窗口，则发缺报提示。
-
-新启动的终端可能被 Claude 判定为正在使用。后台会话先执行固定的 `sleep 125`，再调用推送工具，通常比扫描晚几分钟。只关闭本轮启动的会话。看板显示被抑制、失败、未确认或已提交。Claude 返回成功不能证明手机已经弹出。停止开关只阻止后续轮次。本机缓存和发送记录放在 `.kantu-local`，不随代码发布。
+整点扫描按美东的 10:30、11:30、12:30、13:30、14:30、15:30，半日市截短，休市日跳过。09:35 那一轮紧跟着开盘的单，不另外发。阿德莱德 03:00 至 07:00 一律静音，只写进记录，醒来不补推。[Martin Luk 首小时形态](luk-opening.md)在[独立验证](luk-validation.md)里是亏的，只在看板上复盘，不推送。

@@ -10,13 +10,12 @@
   const names={breakout:'突破',bounce:'急跌反弹',large:'大公司急跌',short:'弱市急涨',failure:'反弹失败'};
   const reasons={
     pending:'数据未齐，暂停新仓。', none:'没有符合原规则的新仓候选。', sample:'样本不足，全部观察。',
-    split:'胜率与平均净收益第一名不同，暂不开新仓。', tie:'两项并列第一，暂不开新仓。',
-    negative:'最高平均净收益不为正，暂不开新仓。', busy:'已有计划占用资金，暂停新仓。',
+    negative:'候选的平均净收益都不为正，今晚不做。', busy:'已有计划占用资金，暂停新仓。',
     late:'信号迟到或行情异常，暂停新仓。', passed:'已过开盘窗口，不追单。', hit:'已触价，核对原单，不再分配新仓。'
   };
   function summary(pick, winner) {
     const line = [el('strong','现金账户 · 最多一只'), '　'];
-    if (winner) line.push(el('b',winner.symbol),' · ',el('span',names[winner.kind]),' · ',el('span','两项第一'));
+    if (winner) line.push(el('b',winner.symbol),' · ',el('span',names[winner.kind]),' · ',el('span','今晚首选'));
     else line.push(el('span',reasons[pick.reason] || reasons.pending));
     for (const [field,label] of [['bestRate','胜率第一'],['bestNet','收益第一']]) {
       const matches=pick.rows.filter(r=>r[field]);
@@ -47,7 +46,7 @@
          el('td',r.n?(100*r.wins/r.n).toFixed(2)+'%':'—',r.bestRate?'best':''),
          el('td',r.n?(100*r.mean).toFixed(3)+'%':'—',r.bestNet?'best':''),
          el('td',r.n?pct(100*r.worst):'—','down'),
-         el('td',!r.eligible?'样本不足':r===winner?'两项第一':r.bestNet && r.bestRate?'仅观察':r.bestRate?'胜率第一':r.bestNet?'收益第一':'仅观察'));
+         el('td',!r.eligible?'样本不足':r===winner?'今晚首选':r.key===pick.second?'第二名':r.bestRate?'胜率第一':r.bestNet?'收益第一':'仅观察'));
       return tr;
     }));
     $('inverseRows').replaceChildren(...inverse.flatMap(r=>['failure','short'].map(kind=>{

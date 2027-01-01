@@ -8,7 +8,7 @@ import time
 
 import briefings
 import claude_runner
-import hourly
+import phone
 import market
 from quiet_hours import adelaide
 import strategy
@@ -240,7 +240,6 @@ def collect(server, event, now):
 class Reports:
     def __init__(self, folder):
         self.config = folder / "claude-reports.json"
-        self.hourly = hourly.Hourly(folder)
         self.root = folder / "claude-reports"
         self.root.mkdir(exist_ok=True)
         self.busy = None
@@ -262,6 +261,14 @@ class Reports:
                     item.update(status="failed", text="上次运行中断，未重复调用。")
                 yield item
 
+    def hourly(self):
+        """The scans that go to the phone, sent by tools/courier.py and never from 03:00 to 07:00 in Adelaide."""
+        settings = strength.read(self.config, {})
+        rows = strength.read(self.config.parent / "notify" / "record.json", [])
+        last = next((r for r in reversed(rows) if r["kind"] == "scan"), None)
+        return dict(enabled=bool(settings.get("phone") and settings.get("hourly")),
+                    last=last and dict(at=last["at"], text=phone.STATES.get(last["state"], last["state"])))
+
     def snapshot(self, now, selected=0):
         since = self.since()
         history, report = [], None
@@ -272,7 +279,7 @@ class Reports:
         plans = schedule(now) if since else []
         done = {h["slot"] for h in history}
         missed = [e for e in plans if since <= e["slot"] <= now-300 and e["slot"] not in done]
-        return dict(enabled=bool(since), hourly=self.hourly.status(), history=history, report=report, missed=missed[-4:],
+        return dict(enabled=bool(since), hourly=self.hourly(), history=history, report=report, missed=missed[-4:],
                     upcoming=[e for e in plans if e["slot"] > now][:4])
 
     def step(self, server, now):
@@ -327,7 +334,7 @@ class Reports:
             item["finished"] = int(time.time())
             strength.save(path, item)
             self.busy = None
-        if item["status"] == "ok" and not (kind in ("open", "hour") and self.hourly.status()["enabled"]):
+        if item["status"] == "ok" and not (kind in ("open", "hour") and self.hourly()["enabled"]):
             # Optional phone monitor sees a timestamp only, never model-generated text.
             strength.save(self.root / "ready.json", fields(item, "slot finished"))
 
@@ -342,7 +349,7 @@ class Reports:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("enable", "disable", "status", "hourly", "hourly-quiet", "no-hourly"))
+    parser.add_argument("mode", choices=("enable", "disable", "status", "hourly", "no-hourly"))
     args = parser.parse_args()
     local = Path(__file__).resolve().parents[1] / ".kantu-local"
     local.mkdir(exist_ok=True)
@@ -350,17 +357,12 @@ if __name__ == "__main__":
     stamp = int(time.time())
     if args.mode == "enable" and not service.since():
         claude_runner.executable()
-        strength.save(service.config, dict(enabled=True, since=stamp))
+        strength.save(service.config, dict(strength.read(service.config, {}), enabled=True, since=stamp))
     if args.mode == "disable":
-        strength.save(service.config, dict(enabled=False))
-    if args.mode in ("hourly", "hourly-quiet", "no-hourly"):
-        if not service.since():
-            parser.error("Enable Claude reports first.")
-        settings = strength.read(service.config, {})
-        settings.update(hourly=args.mode != "no-hourly", overnight=args.mode == "hourly",
-                        hourlySince=settings.get("hourlySince",stamp) if settings.get("hourly") else stamp)
-        strength.save(service.config, settings)
+        strength.save(service.config, dict(strength.read(service.config, {}), enabled=False))
+    if args.mode in ("hourly", "no-hourly"):
+        strength.save(service.config, dict(strength.read(service.config, {}), hourly=args.mode == "hourly"))
     print("Claude Code", "enabled" if service.since() else "disabled")
-    print("Hourly notifications", service.hourly.status())
+    print("Hourly notifications", service.hourly())
     for e in service.snapshot(stamp)["upcoming"]:
         print(adelaide(e["slot"]).isoformat(), e["kind"])

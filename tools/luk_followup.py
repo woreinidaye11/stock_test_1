@@ -17,7 +17,7 @@ import today
 MID = "2021-11-30"
 RISK = .003
 HOLD = 20
-CAPITAL = 7000.
+CAPITAL = 10000.          # an example, the results are shares of it
 REPORT = Path(__file__).resolve().parents[1]/".kantu-local"/"luk-lab"/"followup.json"
 
 

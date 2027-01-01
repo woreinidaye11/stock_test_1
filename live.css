@@ -106,9 +106,9 @@ h1 {font-size: 26px}
 #barEnd {margin-left: auto; display: flex; align-items: center; gap: 12px; position: sticky; right: 0; padding-left: 10px; background: var(--bg)}
 #pick {background: var(--accent); color: var(--blue); border-color: var(--blue)}
 #picker {width: min(520px, 92vw)}
-#pickRows {display: grid; grid-template-columns: repeat(auto-fill,minmax(140px,1fr)); gap: 2px 14px; margin: 14px 0 18px}
-#pickRows label {display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 0; cursor: pointer}
-#pickRows input {width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--blue)}
+#partRows {display: grid; grid-template-columns: repeat(auto-fill,minmax(140px,1fr)); gap: 2px 14px; margin: 14px 0 18px}
+#partRows label {display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 0; cursor: pointer}
+#partRows input {width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--blue)}
 .usShortcuts button {padding: 5px 12px; color: var(--ink); font-weight: 700}
 .usShortcuts button[aria-pressed=true] {background: var(--accent); color: var(--blue); border-color: var(--blue)}
 .usShortcuts small {color: var(--soft); font-weight: 500}
@@ -478,6 +478,15 @@ td button {color: var(--blue); padding: 3px 10px}
 #luk td,#luk th {white-space:nowrap}
 #lsMovers div {display:flex; gap:6px 18px; flex-wrap:wrap; font-size:14px; font-variant-numeric:tabular-nums}
 #lsMovers small {color:var(--soft)}
+#messages {margin-bottom: 18px; padding: 16px 20px; scroll-margin-top: 12px}
+.msRow {padding: 10px 0; border-top: 1px solid var(--line)}
+#msLatest .msRow {border-top: 0; padding-top: 4px}
+.msRow > small {color: var(--soft)}
+.msRow > strong {display: block; margin: 3px 0; font-size: 15px; line-height: 1.55}
+.msRow.act > strong {color: var(--blue)}
+.msText {font-size: 14px; line-height: 1.7}
+.msText p {margin: 5px 0}
+.msText hr {border: 0; border-top: 1px solid var(--line)}
 #pickRows tr.selected > * {background:var(--accent)}
 #pickRows .best {font-weight:bold; color:var(--blue)}
 #focusSteps {display:flex; flex-wrap:wrap; gap:6px 8px; margin:10px 0 2px; padding:0; list-style:none; font-size:13px}

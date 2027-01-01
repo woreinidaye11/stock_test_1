@@ -531,57 +531,57 @@
         "attempts": 19,
         "n": 18,
         "wins": 11,
-        "total": 0.0230887,
-        "worst": -0.002982854558853653,
-        "withoutBest": 0.014583201994897488
+        "total": 0.0235931,
+        "worst": -0.00298182729759566,
+        "withoutBest": 0.015086214705006595
       },
       "hold": {
         "attempts": 10,
         "n": 9,
         "wins": 2,
-        "total": 0.005967,
-        "worst": -0.006764581536237505,
-        "withoutBest": -0.019689653442382826
+        "total": 0.0060555,
+        "worst": -0.007105492631412871,
+        "withoutBest": -0.02088390545043939
       },
       "partial": {
         "attempts": 10,
         "n": 9,
         "wins": 2,
-        "total": 0.0060355,
-        "worst": -0.006764581536237505,
-        "withoutBest": -0.016861066319056928
+        "total": 0.0082616,
+        "worst": -0.007091763923280677,
+        "withoutBest": -0.01481389202270511
       },
       "protect": {
         "attempts": 10,
         "n": 9,
         "wins": 2,
-        "total": 0.007947,
-        "worst": -0.006764581536237505,
-        "withoutBest": -0.017709642456054664
+        "total": 0.0080576,
+        "worst": -0.007105492631412871,
+        "withoutBest": -0.018881894342040795
       },
       "scale": {
         "attempts": 10,
         "n": 9,
         "wins": 3,
-        "total": 0.0074498,
-        "worst": -0.006764581536237505,
-        "withoutBest": -0.015446772757394034
+        "total": 0.0096916,
+        "worst": -0.007091763923280677,
+        "withoutBest": -0.013383884088134623
       },
       "stress": {
         "attempts": 10,
         "n": 9,
         "wins": 3,
-        "total": 0.0036288,
-        "worst": -0.005698596759870784,
-        "withoutBest": -0.01679404475620838
+        "total": 0.0066409,
+        "worst": -0.005307937016016481,
+        "withoutBest": -0.013099485900878949
       },
       "dayStress": {
         "attempts": 19,
         "n": 18,
         "wins": 10,
-        "total": 0.0120131,
-        "worst": -0.002982445152136656,
-        "withoutBest": 0.005053655071592722
+        "total": 0.0127194,
+        "worst": -0.002975274359189567,
+        "withoutBest": 0.005758933583625003
       }
     },
     "tieByVolume": {
@@ -589,17 +589,17 @@
         "attempts": 19,
         "n": 18,
         "wins": 11,
-        "total": 0.0235257,
-        "worst": -0.0029815758480922125,
-        "withoutBest": 0.015020192925084608
+        "total": 0.0241513,
+        "worst": -0.0029801950528839617,
+        "withoutBest": 0.01564447493920329
       },
       "scale": {
         "attempts": 10,
         "n": 9,
         "wins": 3,
-        "total": 0.0074498,
-        "worst": -0.006764581536237505,
-        "withoutBest": -0.015446772757394034
+        "total": 0.0096916,
+        "worst": -0.007091763923280677,
+        "withoutBest": -0.013383884088134623
       }
     }
   },
@@ -1365,33 +1365,33 @@
         "attempts": 902,
         "trades": 363,
         "wins": 111,
-        "total": 0.038586,
-        "drawdown": -0.143249,
-        "withoutTop5": -0.150821
+        "total": 0.036789,
+        "drawdown": -0.147129,
+        "withoutTop5": -0.152839
       },
       "ema9": {
         "attempts": 731,
         "trades": 302,
         "wins": 66,
-        "total": -0.106327,
-        "drawdown": -0.170793,
-        "withoutTop5": -0.283359
+        "total": -0.107266,
+        "drawdown": -0.170731,
+        "withoutTop5": -0.285012
       },
       "ema21": {
         "attempts": 633,
-        "trades": 258,
+        "trades": 259,
         "wins": 35,
-        "total": -0.079125,
-        "drawdown": -0.226473,
-        "withoutTop5": -0.335649
+        "total": -0.081717,
+        "drawdown": -0.230538,
+        "withoutTop5": -0.339562
       },
       "stress9": {
         "attempts": 731,
         "trades": 302,
         "wins": 61,
-        "total": -0.166031,
-        "drawdown": -0.205422,
-        "withoutTop5": -0.313352
+        "total": -0.16737,
+        "drawdown": -0.207672,
+        "withoutTop5": -0.315389
       }
     },
     "breakCash": {
@@ -1399,33 +1399,33 @@
         "attempts": 1125,
         "trades": 285,
         "wins": 99,
-        "total": 0.323323,
-        "drawdown": -0.086041,
-        "withoutTop5": 0.068028
+        "total": 0.335369,
+        "drawdown": -0.085696,
+        "withoutTop5": 0.073473
       },
       "ema9": {
         "attempts": 810,
         "trades": 201,
         "wins": 42,
-        "total": 1.054853,
-        "drawdown": -0.172022,
-        "withoutTop5": -0.09514
+        "total": 1.070533,
+        "drawdown": -0.172544,
+        "withoutTop5": -0.089727
       },
       "ema21": {
         "attempts": 767,
         "trades": 195,
         "wins": 31,
-        "total": 0.819532,
-        "drawdown": -0.172354,
-        "withoutTop5": -0.138447
+        "total": 0.823376,
+        "drawdown": -0.172066,
+        "withoutTop5": -0.134486
       },
       "stress9": {
         "attempts": 810,
         "trades": 201,
         "wins": 42,
-        "total": 0.642391,
-        "drawdown": -0.142272,
-        "withoutTop5": -0.139761
+        "total": 0.653761,
+        "drawdown": -0.141626,
+        "withoutTop5": -0.136454
       }
     }
   },

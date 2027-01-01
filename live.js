@@ -823,7 +823,7 @@ addEventListener('scroll', () => { looking ||= requestAnimationFrame(markPlace);
 // The owner picks the parts of the page. One that is off takes its link in the row with it. A browser without a choice
 // starts with the parts of the strategy. The parts that are off are stored, so that one that is added later shows up by
 // itself. The card of tonight and the chart are not in the list, they always stay.
-const USUAL = ['#leaders','#luk','#claude','#briefings','#gearing','#double','#breakout','#bounce'];
+const USUAL = ['#messages','#leaders','#luk','#claude','#briefings','#gearing','#double','#breakout','#bounce'];
 const links = ['.usShortcuts a:not(#toTop)','nav a[href="#screen"],nav a[href="#journal"]'].flatMap(s => [...document.querySelectorAll(s)]);
 const partOf = a => a.getAttribute('href')[0]==='#' ? document.querySelector(a.hash) : null;
 const others = links.map(a => a.getAttribute('href')).filter(h => !USUAL.includes(h));
@@ -838,21 +838,21 @@ function showParts() {
     gone += away;
   }
   text('pick',gone ? '选栏目 · 已隐藏 '+gone : '选栏目');
-  for (const box of $('pickRows').querySelectorAll('input')) box.checked = !links[box.value].classList.contains('off');
+  for (const box of $('partRows').querySelectorAll('input')) box.checked = !links[box.value].classList.contains('off');
 }
 function keepParts(next) {
   off = new Set(next);
   remember('kantu-off',JSON.stringify([...off]));
   showParts();
 }
-$('pickRows').append(...links.map((a, i) => {
+$('partRows').append(...links.map((a, i) => {
   const label = document.createElement('label'), box = document.createElement('input');
   box.type = 'checkbox';
   box.value = i;
   label.append(box,a.textContent.replace(/ [·↗].*/,''));
   return label;
 }));
-$('pickRows').onchange = e => {
+$('partRows').onchange = e => {
   const a = links[e.target.value], next = new Set(off);
   if (!e.target.checked) next.add(a.getAttribute('href'));
   else for (const b of links) if (b===a || partOf(b)?.contains(partOf(a))) next.delete(b.getAttribute('href'));

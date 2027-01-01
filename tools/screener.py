@@ -245,7 +245,7 @@ class Screener:
         """The most traded stocks with what their rule says, for the first card, the panel of a stock and the nightly line."""
         with self.lock:
             rows = (self.latest or {}).get("rows", [])
-        return [dict(r["large"], symbol=r["symbol"], price=r["price"]) for r in rows if r.get("large")]
+        return [dict(r["large"], symbol=r["symbol"], price=r["price"], above=(r.get("long") or 0) > 0) for r in rows if r.get("large")]
 
     def strategy(self):
         with self.lock:

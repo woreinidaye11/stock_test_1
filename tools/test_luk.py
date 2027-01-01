@@ -5,7 +5,6 @@ import unittest
 from unittest.mock import patch
 
 import claude_reports
-import hourly
 import luk
 import luk_replay as replay
 import luk_scan
@@ -172,9 +171,9 @@ class ExitTests(unittest.TestCase):
         long=dict(day=DAY,dayNet=.01,paid=100,stop=98.6,side=1)
         result=replay.cash_sample([long,dict(long,side=-1)],.003)
         self.assertEqual(result["n"],1)
-        self.assertAlmostEqual(result["avg"],13/7000)
+        self.assertAlmostEqual(result["avg"],18/10000)
         result=replay.cash_sample([dict(long,stop=99.99)],.005)
-        self.assertAlmostEqual(result["avg"],69/7000)
+        self.assertAlmostEqual(result["avg"],99/10000)
 
     def test_reload_before_mover_lists_existed(self):
         import strength
@@ -218,18 +217,12 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(result[0]["outcome"],"missing")
         self.assertNotIn("net",result[0])
 
-    def test_recap_uses_fixed_label_only_for_the_first_hour(self):
+    def test_the_report_gets_known_fields_only(self):
         slot=OPEN+3600
         row=dict(symbol="HBM",pattern="gap",state="matched",side=1,at=slot-600,private="SECRET")
         report=dict(day=DAY,slot=slot,kind="盘中",updated=slot+10,
                     rows=[dict(symbol="HBM",change=6.,stamp=slot,stock=True)],
                     luk=dict(rows=[row],finish=slot,through=slot))
-        self.assertIn("首小时复盘 HBM 跳空回收", hourly.digest(report,DAY,slot))
         scan=claude_reports.cross_sector(report,dict(day=DAY,source=slot,kind="hour"),slot+30)
         self.assertNotIn("SECRET",str(scan))
         self.assertEqual(scan["luk"]["rows"][0]["pattern"],"gap")
-        report["luk"]["replay"]=True
-        self.assertNotIn("首小时复盘",hourly.digest(report,DAY,slot))
-        report["luk"]["replay"]=False
-        report.update(slot=slot+3600,updated=slot+3620)
-        self.assertNotIn("首小时复盘",hourly.digest(report,DAY,slot+3600))

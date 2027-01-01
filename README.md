@@ -6,9 +6,9 @@
 
 Open [Kantu locally](http://127.0.0.1:8765/). Select **中文 / EN** at the top of the watchlist, practice page or memory-sector review. Each browser remembers its choice for that address. Original headlines, personal notes and older Chinese-only reports stay in their source language. New Claude reports request both versions in one call.
 
-The [cash comparison](http://127.0.0.1:8765/#gearing) shows at most one new allocation, requiring the same setup to lead on historical win rate and average net return. [Selection, costs and limitations](docs/cash-pick.md) include inverse ETF tests and a missed-scan example. The [Martin Luk study](docs/martin-luk-playbook.md) links to [144 video timestamps](docs/martin-luk-streams.csv).
+The [cash comparison](http://127.0.0.1:8765/#gearing) names one trade for the next session: the best combined rank of win rate and average net return in the same kind of market. [Selection, costs and limitations](docs/cash-pick.md) include inverse ETF tests and a missed-scan example. The [Martin Luk study](docs/martin-luk-playbook.md) links to [144 video timestamps](docs/martin-luk-streams.csv).
 
-The [hourly scanner](http://127.0.0.1:8765/#leaders) displays three gainers and three decliners independently of the six setup candidates. Optional Claude phone notifications use a dedicated local Remote Control session at each opening and hourly checkpoint. [How to enable, mute or stop notifications](docs/briefings.md#hourly)
+The [hourly scanner](http://127.0.0.1:8765/#leaders) displays three gainers and three decliners independently of the six setup candidates. Optional phone alerts start with what to do, at what price and how many shares. Tapping one opens the full text, and the [alert record](http://127.0.0.1:8765/#messages) keeps them all. [What is sent and when](docs/phone.md)
 
 [Claude reports](http://127.0.0.1:8765/#claude) use the signed-in local Claude Code CLI for overnight, premarket, opening, hourly, closing and post-close reviews. Run `python tools/claude_reports.py enable` to opt in on this computer. Use `status` to check upcoming runs or `disable` to stop new requests. This sends market snapshots and model signal history to Claude and consumes plan usage. [Schedule and privacy details](docs/briefings.md#claude-简报)
 
@@ -207,7 +207,7 @@ After caching the snapshot, run `python tools/luk_study.py` to compare pullback 
 
 ### Optional Claude phone notifications
 
-The optional hourly channel has its own [quiet-hours setting](docs/briefings.md#hourly). The manual watch suppresses pushes from 03:00 inclusive to 07:00 exclusive in Australia/Adelaide, including tests, startup and outage messages. A running watch continues to record events without replaying them at 07:00. This affects only this project. Use `python tools/claude_alerts.py --can-push` to check the clock without sending anything.
+The [evening, order and hourly alerts](docs/phone.md) come from the dashboard service and keep the same quiet hours. The manual watch suppresses pushes from 03:00 inclusive to 07:00 exclusive in Australia/Adelaide, including tests, startup and outage messages. A running watch continues to record events without replaying them at 07:00. This affects only this project. Use `python tools/claude_alerts.py --can-push` to check the clock without sending anything.
 
 Open this repository in a **local Code session** in Claude Desktop. On Windows, install Git Bash and Python. Use the same Claude account and organization on the phone, allow notifications and enable [Remote Control and proactive pushes](https://code.claude.com/docs/en/remote-control#mobile-push-notifications). Enter `/rc`, then `/kantu-alerts test`. Confirm arrival on the phone before starting with `/kantu-alerts`. Use `/kantu-alerts stop` to end the watch. Keep the local dashboard, computer, network and Claude session running. Claude Mem is separate.
 

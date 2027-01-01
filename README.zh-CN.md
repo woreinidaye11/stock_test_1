@@ -4,7 +4,7 @@
 
 [本机看板](http://127.0.0.1:8765/) 顶部点 **中文 / EN** 切换语言。自选、批量筛选、练习和存储复盘共用选择，同一个浏览器和地址会记住设置。新闻原文、个人笔记和没有英文版的旧报告保留原文。新 Claude 报告一次请求中英文两版。
 
-[现金账户多空对比](docs/cash-pick.md) 每场最多给一个历史胜率与平均净收益同时第一的信号试算股数。涨跌各前三独立展示，不影响原六只精选、退出提示和真实信号追踪。[Claude 小时通知设置](docs/briefings.md#hourly) · [Martin Luk 多空打法](docs/martin-luk-playbook.md) · [直播时间索引](docs/martin-luk-streams.csv)
+[现金账户多空对比](docs/cash-pick.md) 每场只给一支，同一类大盘里历史胜率和平均净收益的名次相加最靠前的那个。涨跌各前三独立展示，不影响原六只精选、退出提示和真实信号追踪。[手机提醒](docs/phone.md) · [Martin Luk 多空打法](docs/martin-luk-playbook.md) · [直播时间索引](docs/martin-luk-streams.csv)
 
 [Claude 简报](http://127.0.0.1:8765/#claude) 可由本机已登录的 Claude Code 解读夜盘、盘前、开盘、盘中和尾盘扫描，收盘后合并板块与逐笔复盘。按交易日归档，手机和电脑可看同一份报告。每台电脑单独启用，会使用 Claude 额度。[运行时间、数据范围和暂停方法](docs/briefings.md#claude-简报)
 
@@ -271,9 +271,9 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 
 ### 用 Claude 手机通知看自选股
 
-**手动自选监控按阿德莱德每天 03:00 起静音，07:00 恢复。** [开盘与每小时通知](docs/briefings.md#hourly)另设开关。 项目命令跳过信号、断线、恢复、启动和测试推送。运行中的观察仍记录去重，醒来不补推。这个设置只管 Kantu 项目发起的通知。看板、分钟存档和已有信号跟踪照常运行。`python tools/claude_alerts.py --can-push` 只查当前时段，不发消息。
+**手动自选监控按阿德莱德每天 03:00 起静音，07:00 恢复。** [每晚要做的事、开盘的单和整点扫描](docs/phone.md)由看板服务发，同样静音。项目命令跳过信号、断线、恢复、启动和测试推送。运行中的观察仍记录去重，醒来不补推。这个设置只管 Kantu 项目发起的通知。看板、分钟存档和已有信号跟踪照常运行。`python tools/claude_alerts.py --can-push` 只查当前时段，不发消息。
 
-**每晚一条今晚做什么。** `python tools/tonight.py` 按看板算好的结果写一句话：开盘卖什么、SOXL 突破单的触发价怎么算、买多少股、抄底要等的价。`--open` 在开盘后给出准确的触发价。账户金额和仓位写在本机的 `.kantu-local/push.json`，例如 `{"account": 10000, "size": "weak"}`，不会提交。脚本自己不发消息，由 Claude Code 会话定时运行后推送，会话关闭就停。只跟 SOXL 和 TQQQ，LABU 从 2024 年起几乎没有多赚，还让最深的一次跌得更深，所以不推。网络安全基金 CIBR 在自选里时也按急跌反弹规则跟着，到价才提，[测试结果](docs/bounce.md#换成网络安全会怎样)。
+**每晚先说要做什么。** 看板服务在开盘前 3 小时发第一条，开盘给出准确的触发价和股数，碰到触发价再提醒，收盘后报结果。点开推送是完整说明，看板的[提醒记录](http://127.0.0.1:8765/#messages)里也有一份。`python tools/phone.py on` 打开，`test` 发一条测试，`off` 关闭。账户金额和仓位写在本机的 `.kantu-local/push.json`，例如 `{"account": 10000, "size": "weak"}`，不会提交。[发什么、什么时候发、怎么送到](docs/phone.md)。`python tools/tonight.py` 只在命令行显示当晚的一句话，不发消息。LABU 从 2024 年起几乎没有多赚，还让最深的一次跌得更深，所以不推。网络安全基金 CIBR 在自选里时也按急跌反弹规则跟着，到价才提，[测试结果](docs/bounce.md#换成网络安全会怎样)。
 
 这是一个手动启动的可选提醒。电脑端看板独立运行。Claude Mem 只保存项目记忆。推送由 Claude Code 会话发出，可能消耗账号额度。首次使用前请确认你愿意把触发提醒的股票代码、方向、美元价格和美东时间交给 Claude，这些信息也可能显示在锁屏上。
 
@@ -342,7 +342,9 @@ SOXL 和 SOXS 的观察卡各自优先使用有效的自选行情。「扫描回
 | `tools/ways_study.py`、`tools/sprint_study.py`、`tools/holding_study.py` | 两种打法、旧名单与持有时间的离线研究 |
 | `tools/setups.py`、`tools/journal.py`、`journal.js`、`tools/replay_signals.py` | 多空扫描、分钟反转、主题排名与本机信号追踪 |
 | `tools/watch_bars.py` | 自选行情存档、补录、查询与历史指标 |
-| `tools/tonight.py` | 每晚推送用的一句话：今晚卖什么、买什么、触发价和股数 |
+| `tools/tonight.py` | 命令行里看当晚的一句话：卖什么、买什么、触发价和股数 |
+| `tools/phone.py`、`tools/courier.py`、`tools/todo.py`、`messages.js` | 手机提醒：怎么送到、什么时候发、每条怎么写、看板上的提醒记录 |
+| `tools/single_pick.py`、`tools/pick_study.py`、`tools/picks.py`、`tools/gap_study.py` | 每晚只选一支的规则和历史成绩、选过的结果、隔夜跳空压力 |
 | `tools/claude_alerts.py`、`.claude/skills/kantu-alerts/` | 自选股提醒数据和手动启动的 Claude Code 命令 |
 | `index.html` | 页面、画笔、对错的算法 |
 | `outside.js` | 记录、GPT 和 Claude 的点评、设置 |

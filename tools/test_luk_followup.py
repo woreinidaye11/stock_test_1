@@ -19,8 +19,8 @@ class CashTests(TestCase):
 
     def test_tie_sensitivity_and_account_cash(self):
         rows = [dict(self.row,symbol="B",volume10=30,dayNet=-.02),self.row]
-        self.assertAlmostEqual(study.one_at_time(rows, {}, "day")["total"],17/7000)
-        self.assertAlmostEqual(study.one_at_time(rows, {}, "day", by_volume=True)["total"],-34/7000)
+        self.assertAlmostEqual(study.one_at_time(rows, {}, "day")["total"],25/10000)
+        self.assertAlmostEqual(study.one_at_time(rows, {}, "day", by_volume=True)["total"],-50/10000)
         self.assertEqual(study.one_at_time([dict(self.row,side=-1)], {}, "day")["attempts"],0)
 
     @patch("luk_followup.swing", return_value=(.01,"2026-10-21"))
@@ -28,7 +28,7 @@ class CashTests(TestCase):
         rows = [dict(self.row,day=f"2026-10-{i}",at=i) for i in range(19,22)]
         result = study.one_at_time(rows, {}, "scale")
         self.assertEqual((result["attempts"],result["n"]),(1,1))
-        self.assertEqual(swing.call_args.args[-1],2/17)
+        self.assertEqual(swing.call_args.args[-1],3/25)
 
     def test_opportunity_ranking_does_not_use_next_open(self):
         dates = ["a","b"]

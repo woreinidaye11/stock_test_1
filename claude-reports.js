@@ -77,10 +77,8 @@
         (next ? '下次 ' + at(next.slot) + ' · ' + next.title : '等待下一场') +
         '　时间按阿德莱德显示 · 日期按美东交易日归档';
       const notes = [];
-      const status = {muted:'静音',pending:'等待手机推送',failed:'通知失败',suppressed:'Claude 已抑制通知',
-        requested:'Claude 已提交手机推送',unverified:'手机推送未确认'};
-      const label = hourly?.enabled ? hourly.overnight ? '开盘及每小时手机提醒已开 · 包括凌晨' : '开盘及每小时手机提醒已开 · 凌晨静音' : '每小时手机提醒未开';
-      el('Hourly').textContent = label + (hourly?.last?.label ? ' · '+hourly.last.label+' · '+(status[hourly.last.state]||status.unverified) : '');
+      const label = hourly?.enabled ? '每小时手机提醒已开 · 凌晨静音' : '每小时手机提醒未开';
+      el('Hourly').textContent = label + (hourly?.last ? ' · '+at(hourly.last.at)+' · '+hourly.last.text : '');
       if (slot !== '0' && !report) notes.push('该记录不在最近 80 份报告中。');
       if (missed.length) notes.push('未运行 ' + missed.map(r => at(r.slot)).join('、'));
       if (report?.status === 'failed') notes.push(title(report) + '　' + report.text);

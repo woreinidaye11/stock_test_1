@@ -130,9 +130,9 @@
     set('lukSensitivity',lang('盈亏比为平均盈利除以平均亏损绝对值。高振幅组去掉合计收益最高的一天，均值为 ',
       'Payoff ratio is average gain divided by average loss magnitude. High ADR mean after removing the best aggregate date ')+
       rate(block.active.withoutBestDate,3)+lang('，优先复核组为 ','. Priority group ')+rate(block.activeTrend.withoutBestDate,3)+
-      lang('。优先复核为事后追加的高振幅子组，昨收在 EMA21 顺向一侧，10 日均量至少 50 万股。尚未独立验证。',
-        '. Priority is a post hoc high ADR subset. Prior close on the matching side of EMA21 and 10-day average volume of at least 500k. No independent validation yet.'));
-    set('lukCashStudy',lang('同一时期高振幅多头，每次重置 $7,000 的账户单笔平均净回报。','High ADR longs in this window. Mean account return per trade, resetting cash to $7,000 each time. ')+
+      lang('。优先复核为事后追加的高振幅子组，昨收在 EMA21 顺向一侧，10 日均量至少 50 万股。另外 24 个月的独立验证是亏的。',
+        '. Priority is a post hoc high ADR subset. Prior close on the matching side of EMA21 and 10-day average volume of at least 500k. It lost money in a separate check on 24 months.'));
+    set('lukCashStudy',lang('同一时期高振幅多头，每次重置 $10,000 的账户单笔平均净回报。','High ADR longs in this window. Mean account return per trade, resetting cash to $10,000 each time. ')+
       block.cash.map(v=>rate(v.budget,1)+' → '+rate(v.avg,3)+' (n='+v.n+')').join('  /  '));
   }
 
@@ -156,6 +156,8 @@
       ['Setups and gaps','Priority review','High ADR matches','Long setups','Short setups','All reviewed']));
     $('lukSymbol').placeholder=lang('查代码','Find ticker');
     $('lukSymbol').setAttribute('aria-label',$('lukSymbol').placeholder);
+    set('lukProof',lang('独立验证：不赚钱，只作复盘，别照着买。2024 年 4 月至 2026 年 3 月，每天全部成交活跃的美股，同样条件做多 461 笔，36% 赚钱，平均 −0.33%；做空 525 笔，30% 赚钱，平均 −0.45%。下面 10 至 12 月的好成绩是样本太少。',
+      'Independent check: it loses money, for review only. April 2024 to March 2026, every actively traded US stock of each day: 461 priority longs, 36% won, mean −0.33%. 525 priority shorts, 30% won, mean −0.45%. The better figures for October to December below come from a small sample.'));
     set('lukNote',lang('自选正股、候选、涨跌前三及部分回踩与反抽股。美东 09:50–10:30 只记录首次形态。看前一日均线、首 15 分钟区间、5 分钟收线和 VWAP。QQQ 需同向，止损距离最多 3%。只做复盘，行情可能延迟。',
       'Watchlist stocks, picks, top movers and selected pullbacks or rallies. First setup only from 09:50–10:30 ET. Prior EMAs, opening 15m range, 5m closes and VWAP. QQQ must agree. Maximum stop width 3%. Research only. Quotes may lag.'));
     set('lukStudyTitle',lang('六种形态与退出方式的扣费回放','Compare six setups and exits after costs'));

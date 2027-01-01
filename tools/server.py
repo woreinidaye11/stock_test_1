@@ -19,6 +19,7 @@ from urllib.parse import urlsplit, parse_qs
 import breakout
 import briefings
 import claude_reports
+import courier
 import classic
 import daily_review
 import daytrade
@@ -50,7 +51,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 68  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 69  # raise it with every change to the service, so that --open replaces an older one
 HOME_PATHS = {"/", "/live.html", "/index.html"}
 PAGE_PATHS = HOME_PATHS | {"/practice", "/practice/", "/practice/index.html", "/storage.html"}
 LANG_FILES = {"english.js", "language.js", "language.css"}
@@ -496,6 +497,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/exits":
             desk = self.server.watch.exits
             return self.reply(desk.snapshot() if desk else {})
+        if path == "/api/messages":
+            desk = getattr(self.server, "courier", None)
+            return self.reply(desk.view(int(time.time())) if desk else {})
         if path == "/api/strength":
             scanner = self.server.watch.strength
             if scanner and parse_qs(route.query).get("brief")==["1"]:
@@ -559,7 +563,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/live.js", "/chart.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
                       "/parallel.js", "/mu-review.js", "/daily-review.js", "/briefings.js", "/claude-reports.js", "/rebound.js", "/exits.js", "/watching-results.json", "/fit-results.json", "/execution-results.json",
                       "/hybrid-results.json", "/hybrid.js", "/leverage.js", "/strength.js", "/surge-results.json", "/storage.html", "/storage.js", "/storage-cycle.json",
-                      "/luk.js", "/luk-results.json"):
+                      "/luk.js", "/luk-results.json", "/messages.js"):
             name = path[1:]
         elif path == "/practice":
             self.send_response(302)
@@ -726,6 +730,7 @@ def main():
             server.watch.strength = strength.Scanner(LOCAL,server.updates)
             server.watch.briefings = briefings.Book(LOCAL,server.updates)
             server.watch.claude_reports = claude_reports.Reports(LOCAL)
+            server.courier = courier.Courier(LOCAL, server.updates)
             try:
                 server.watch.archive = watch_bars.Archive(LOCAL/"watch-bars.sqlite3")
             except Exception:
@@ -740,6 +745,7 @@ def main():
                     private.phone, private.watch, private.screen = phone, server.watch, server.screen
                     private.journal = server.journal
                     private.plan = server.plan
+                    private.courier = server.courier
                     private.korea = server.korea
                     private.updates = server.updates
                     private.trend, private.classic, private.breakout, private.double, private.hot = server.trend, server.classic, server.breakout, server.double, server.hot
@@ -770,7 +776,7 @@ def main():
             threading.Thread(target=server.watch.strength.run, args=(server.watch,), daemon=True).start()
             threading.Thread(target=server.watch.briefings.run, args=(server,), daemon=True).start()
             threading.Thread(target=server.watch.claude_reports.run, args=(server,), daemon=True).start()
-            threading.Thread(target=server.watch.claude_reports.hourly.run, args=(server.watch.strength,), daemon=True).start()
+            server.courier.start(server.watch.strength)
             if args.open:
                 webbrowser.open(URL)
             server.serve_forever()
