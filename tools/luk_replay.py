@@ -39,7 +39,7 @@ def collect(names):
         time.sleep(.5)
 
 
-def path_return(signal, fill, bars, day, future, mode):
+def path_return(signal, fill, bars, day, future, mode, *, detail=None, trim=.15):
     """Unlevered return on trade notional. Stops precede ambiguous targets.
 
     First day uses five-minute bars after entry. Later sessions use daily bars,
@@ -53,11 +53,13 @@ def path_return(signal, fill, bars, day, future, mode):
     stop = signal["stop"]
     risk = abs(price-stop)
     left, realized = 1., 0.
-    targets = [price+sign*n*risk for n in (3, 5)] if mode == "scale" else []
+    targets = [price+sign*n*risk for n in (3, 5)] if mode in ("scale","partial") else []
     ema = signal["ema9"]
     take_open = False
 
     def finish(exit_price):
+        if detail is not None:
+            detail["exitDay"] = day if n == 0 else session[0]
         return (realized + left*sign*(exit_price-price))/price - luk.COST
 
     for n, session in enumerate([day, *future]):
@@ -76,13 +78,13 @@ def path_return(signal, fill, bars, day, future, mode):
             if (low <= stop if sign == 1 else h >= stop):
                 return finish(stop)
             while targets and (h >= targets[0] if sign == 1 else low <= targets[0]):
-                realized += .15*sign*(targets.pop(0)-price)
-                left -= .15
+                realized += trim*sign*(targets.pop(0)-price)
+                left -= trim
         if n == (9 if sign == 1 else 1):
             return finish(c)
         ema += (c-ema)*.2
         take_open = sign*(c-ema) < 0
-        if mode == "scale" and sign*(ema-price) >= 0:
+        if mode in ("scale","protect") and sign*(ema-price) >= 0:
             stop = price
     return None
 
@@ -156,7 +158,8 @@ def evaluate(rows):
                           for k in luk.NAMES})
 
 
-def replay():
+def observations():
+    """Return the frozen observations for paired studies without touching the live ledger."""
     names = strength.read(SAMPLE/"sample.json", {})
     if not names:
         raise ValueError("Missing fixed sample. Run tools/surge_fetch.py first.")
@@ -195,8 +198,13 @@ def replay():
             rows.append(r)
     if not rows:
         raise ValueError("No overlapping data. Run with --fetch or check archive dates.")
-    return dict(first=dates[0], last=dates[-1], days=len(dates), requested=len(names),
-                split=SPLIT, cost=luk.COST, coverage=dict(coverage), full=evaluate(rows),
+    return rows, dict(first=dates[0], last=dates[-1], days=len(dates), requested=len(names),
+                      split=SPLIT, cost=luk.COST, coverage=dict(coverage))
+
+
+def replay():
+    rows, sample = observations()
+    return dict(sample, full=evaluate(rows),
                 early=evaluate([r for r in rows if r["day"] < SPLIT]),
                 late=evaluate([r for r in rows if r["day"] >= SPLIT]))
 
