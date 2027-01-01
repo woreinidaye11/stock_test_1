@@ -177,6 +177,7 @@
   }
 
   function render() {
+    window.KantuLuk?.update(data, history.value !== '0');
     const warnings=[data.error];
     if (!data.rows) {
       text('lsStatus',data.error||'首轮扫描中，正在等常规盘数据。');

@@ -8,6 +8,7 @@ import subprocess
 import time
 
 import claude_runner
+import luk
 import market
 from quiet_hours import quiet
 import strength
@@ -42,6 +43,18 @@ def digest(report, day, slot):
     picks = [p["symbol"] for p in report.get("picks", []) if p.get("symbol") in by_symbol and p["symbol"] not in seen]
     if picks:
         lines.append("另看 " + " ".join(picks[:2]))
+    # Only the first hourly recap covers the just-finished opening window.
+    # Never repeat an earlier pattern as a fresh intraday opportunity.
+    study = report.get("luk") or {}
+    if (slot == market.session(date.fromisoformat(day))[0]+3600 and not study.get("replay")
+            and study.get("finish")==slot and slot <= study.get("through", 0) <= slot+300):
+        seen = [r["symbol"]+" "+luk.NAMES[r["pattern"]]+("·优先复核" if r.get("priority") else "")
+                for r in study.get("rows", [])
+                if r.get("symbol") in by_symbol and r.get("pattern") in luk.NAMES
+                and r.get("status") not in ("missing","invalid","extended","cancelled")
+                and r.get("state")=="matched" and slot-2400 <= r.get("at",0) <= slot]
+        if seen:
+            lines.append("首小时复盘 " + "、".join(seen[:2]))
     lines.append("仅观察，行情或延迟" if by_symbol else "暂无有效行情")
     return "｜".join(lines)
 
@@ -116,6 +129,9 @@ class Hourly:
             return
         report = scanner.snapshot(now)
         if (report.get("slot") != slot or report.get("kind") not in INTERVALS) and now < slot+300:
+            return
+        if (report.get("started") and slot == market.session(date.fromisoformat(day))[0]+3600
+                and not report.get("luk") and now < slot+150):
             return
         message = digest(report, day, slot)
         item = dict(slot=slot, label=label(day, slot), state="pending")

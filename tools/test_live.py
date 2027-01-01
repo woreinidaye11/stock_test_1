@@ -270,6 +270,8 @@ class ServiceTests(unittest.TestCase):
             try:
                 for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/mu-review.js","/daily-review.js","/rebound.js","/exits.js","/hybrid.js","/hybrid-results.json","/leverage.js","/chart.js","/practice/","/practice/pools.js","/api/screen","/strength.js","/api/strength"):
                     self.assertEqual(request(route)[0],200)
+                for asset in ("luk.js", "luk-results.json"):
+                    self.assertEqual(request("/"+asset)[0],200)
                 for asset in server.LANG_FILES:
                     for base in ("/", "/practice/"):
                         self.assertEqual(request(base + asset)[0], 200)

@@ -14,6 +14,7 @@ import urllib.error
 import urllib.parse
 
 import hot
+import luk_scan
 import market
 import multiframe
 import rebound
@@ -321,11 +322,13 @@ def inspect_bars(row, bars, day, through):
     return dict(rec, plan=plan, decision=decision.get("decision"), **status)
 
 
-def check(row, day, now, book):
+def check(row, day, now, book, shared=None):
     try:
         time.sleep(.20)
         raw = market.fetch(row["symbol"], "5m", "5d")
         data = multiframe.closed(raw, int(time.time()))
+        if shared is not None:
+            shared[row["symbol"]] = data["bars"]
         through = min(now,market.session(date.fromisoformat(day))[1])//300*300
         if data["stamp"]>=through:
             bar = inspect_bars(row, data["bars"], day, through)
@@ -345,19 +348,36 @@ def examine(report, now, folder):
     pending = {r["symbol"] for r in book if r["status"]=="pending"}
     remaining = pending-{r["symbol"] for r in rows}
     rows += [r for r in report["rows"] if r["symbol"] in remaining]
-    review = {}
+    review, shared = {}, {}
+    limited = False
     for r in rows:
         try:
-            review[r["symbol"]] = check(r, report["day"], now, book)
+            review[r["symbol"]] = check(r, report["day"], now, book, shared)
         except market.RateLimited:
+            limited = True
             break
     if now>=market.session(date.fromisoformat(report["day"]))[1]+900:
         for item in book:
             if item["status"]=="pending":
                 item["status"]="missing"
     save(path,book)
+    cache_path = folder/"luk-open.json"
+    cache = read(cache_path, {})
+    if cache.get("day") != report["day"]:
+        cache = dict(day=report["day"], symbols={})
+    try:
+        luk = luk_scan.review(report, now, shared, cache["symbols"], limited)
+        save(cache_path, cache)
+        audit_path = folder/("luk-"+report["day"]+".json")
+        observed = read(audit_path, {})
+        luk["audit"] = luk_scan.audit(report["day"], luk, observed, shared, int(time.time()))
+        if observed:
+            save(audit_path, observed)
+    except Exception:
+        logging.exception("Luk research scan unavailable")
+        luk = None
     return dict(day=report["day"], slot=report["slot"], checked=now, examined=int(time.time()), review=review,
-                surgeLog=book, planned=len(rows), complete=sum("end" in v for v in review.values()))
+                surgeLog=book, planned=len(rows), complete=sum("end" in v for v in review.values()), luk=luk)
 
 
 def summary(report):
@@ -397,7 +417,13 @@ class Scanner:
         self.updates = updates
         self.log = read(self.root/"history.json", [])
         self.latest = read(self.path(self.log[0]["slot"]), {}) if self.log else {}
+        if self.latest.get("rows") and "movers" not in self.latest:
+            self.latest["movers"] = movers(self.latest["rows"])
         self.detail = read(self.root/"checks.json", {})
+        expected = len(luk_scan.candidates(self.latest)) if self.latest.get("rows") else 0
+        prior_study = self.detail.get("luk") or {}
+        self.upgrade_luk = bool(self.detail and (prior_study.get("planned") != expected
+                                                or prior_study.get("revision") != luk_scan.REVISION))
         self.error = ""
         self.updated = int(time.time())
 
@@ -459,13 +485,14 @@ class Scanner:
             self.record(report)
         # Watch the same names between scans, without recalculating the hourly ranking.
         checked = self.detail.get("checked",self.detail.get("examined",0))
-        if fresh or self.detail.get("slot")!=slot or "surgeLog" not in self.detail or (now<close and now//300>checked//300 and now%300>=35):
+        if fresh or self.upgrade_luk or self.detail.get("slot")!=slot or "surgeLog" not in self.detail or (now<close and now//300>checked//300 and now%300>=35):
             data = examine(self.latest, int(time.time()), self.root)
             if fresh:
                 saved = dict(self.latest,checks=data)
                 save(self.path(slot), saved)
                 self.latest = saved
             save(self.root/"checks.json", data)
+            self.upgrade_luk = False
             self.detail, self.error = data, ""
             self.publish()
         next_check = ((now-35)//300+1)*300+35

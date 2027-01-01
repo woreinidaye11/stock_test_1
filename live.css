@@ -466,6 +466,16 @@ td button {color: var(--blue); padding: 3px 10px}
 .cashCall:empty {display:none}
 #lsMovers {padding:10px 12px; margin:10px 0; border:1px solid var(--line); border-radius:8px}
 #lsMovers:empty {display:none}
+#luk {scroll-margin-top:90px; margin:16px 0; border-block:1px solid var(--line); padding:14px 0}
+#luk h3 {margin:0}
+#lukRows {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr)); gap:9px}
+#lukRows article {border:1px solid var(--line); border-radius:9px; padding:12px; font-size:13px}
+#lukRows article div {display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:5px}
+#lukRows b {font-size:15px}
+#lukRows small {display:block; font-size:12px; color:var(--soft); margin-top:4px}
+#lukMore {margin-top:10px}
+#luk details {margin-top:8px}
+#luk td,#luk th {white-space:nowrap}
 #lsMovers div {display:flex; gap:6px 18px; flex-wrap:wrap; font-size:14px; font-variant-numeric:tabular-nums}
 #lsMovers small {color:var(--soft)}
 #pickRows tr.selected > * {background:var(--accent)}

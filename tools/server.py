@@ -50,7 +50,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 67  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 68  # raise it with every change to the service, so that --open replaces an older one
 HOME_PATHS = {"/", "/live.html", "/index.html"}
 PAGE_PATHS = HOME_PATHS | {"/practice", "/practice/", "/practice/index.html", "/storage.html"}
 LANG_FILES = {"english.js", "language.js", "language.css"}
@@ -558,7 +558,8 @@ class Handler(BaseHTTPRequestHandler):
             name = path[1:]
         elif path in ("/live.js", "/chart.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
                       "/parallel.js", "/mu-review.js", "/daily-review.js", "/briefings.js", "/claude-reports.js", "/rebound.js", "/exits.js", "/watching-results.json", "/fit-results.json", "/execution-results.json",
-                      "/hybrid-results.json", "/hybrid.js", "/leverage.js", "/strength.js", "/surge-results.json", "/storage.html", "/storage.js", "/storage-cycle.json"):
+                      "/hybrid-results.json", "/hybrid.js", "/leverage.js", "/strength.js", "/surge-results.json", "/storage.html", "/storage.js", "/storage-cycle.json",
+                      "/luk.js", "/luk-results.json"):
             name = path[1:]
         elif path == "/practice":
             self.send_response(302)

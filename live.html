@@ -18,6 +18,7 @@
   <script defer src="exits.js"></script>
   <script defer src="hybrid.js"></script>
   <script defer src="leverage.js"></script>
+  <script defer src="luk.js"></script>
   <script defer src="strength.js"></script>
   <script defer src="briefings.js"></script>
   <script defer src="claude-reports.js"></script>
@@ -53,6 +54,7 @@
       <button data-symbol="SOXL" hidden>SOXL <small>+3×</small></button>
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
       <a href="#leaders">跨板块选股</a>
+      <a href="#luk">Martin Luk</a>
       <a href="#claude">Claude 简报</a>
       <a href="#briefings">定时复盘</a>
       <a href="#gearing">买多少</a>
@@ -78,6 +80,41 @@
       <p id="lsWarning" role="status" hidden></p>
       <p id="lsStatus">正在扫描各行业的急跌、回升和领涨股…</p>
       <div id="lsMovers"></div>
+      <div id="luk" translate="no">
+        <div class="title"><h3 id="lukTitle">Martin Luk</h3><span class="pill" id="lukBadge"></span></div>
+        <p id="lukSummary" role="status"></p>
+        <div class="lsLine">
+          <label><span id="lukLabel"></span><select id="lukFilter">
+            <option value="radar"></option><option value="priority"></option><option value="active"></option>
+            <option value="long"></option><option value="short"></option><option value="all"></option>
+          </select></label>
+          <input type="search" id="lukSymbol" maxlength="9" autocomplete="off">
+        </div>
+        <div id="lukRows"></div>
+        <button type="button" id="lukMore" hidden></button>
+        <p id="lukForward" class="hint"></p>
+        <p id="lukNote" class="hint"></p>
+        <details><summary id="lukStudyTitle"></summary>
+          <div class="lsLine"><label><span id="lukPeriodLabel"></span>
+            <select id="lukPeriod"><option value="full"></option><option value="early"></option><option value="late"></option></select>
+          </label></div>
+          <p id="lukSource" class="hint"></p>
+          <div class="tableWrap" tabindex="0"><table class="odds">
+            <thead id="lukHead"></thead><tbody id="lukResults"></tbody></table></div>
+          <p class="hint" id="lukSensitivity"></p>
+          <p id="lukCashStudy"></p>
+          <p class="hint" id="lukMethod"></p>
+        </details>
+        <details><summary id="lukRiskTitle"></summary>
+          <div class="lsLine">
+            <label><span id="lukEquityLabel"></span><input id="lukEquity" type="number" min="1" max="1000000000" step="any" value="7000"></label>
+            <label><span id="lukRiskLabel"></span><select id="lukRisk"><option value="0.003">0.30%</option><option value="0.005">0.50%</option></select></label>
+            <label><span id="lukPriceLabel"></span><input type="number" step="any" min="0.01" id="lukPrice"></label>
+            <label><span id="lukStopLabel"></span><input type="number" step="any" min="0.01" id="lukStop"></label>
+          </div>
+          <p id="lukExample" role="status"></p><p class="hint" id="lukCaution"></p>
+        </details>
+      </div>
       <div id="lsPicks"></div>
       <p class="hint" id="lsInfo"></p>
       <p class="hint" id="lsSince" hidden></p>

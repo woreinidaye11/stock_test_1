@@ -87,6 +87,13 @@ def cross_sector(scan, event, now):
     data = fields(scan, "day slot kind updated requested stockCount late warnings missed picks movers spikes spikeCount "
                         "sectors leaders firstSeen lastPicks carry checked examined complete planned review")
     data["missing"] = len(scan.get("missing", []))
+    study = scan.get("luk")
+    if study and 0 < study.get("through", 0) <= now:
+        data["luk"] = dict(fields(study, "through planned limited replay"),
+                           rows=[fields(r, "symbol pattern side state at price stop status priority")
+                                 for r in study["rows"] if r.get("pattern")][:8])
+        if event["kind"]=="close":
+            data["luk"]["audit"] = study.get("audit", [])
     wanted = set(briefings.FOCUS + scan.get("spikes", []) + scan.get("leaders", []))
     wanted.update(r["symbol"] for r in scan.get("picks", []))
     for side in scan.get("movers", {}).values():
@@ -114,7 +121,7 @@ def closing_summary(data):
     check = fields(report, "day slot started finished late notes themes requested missing plan")
     check["rows"] = [fields(r, "symbol price change asOf vwap five fifteen minutes expected")
                      for symbol, r in report.get("rows", {}).items() if symbol in wanted]
-    compact = fields(scan, "day kind updated stockCount missing missed firstSeen surgeLog complete planned movers picks")
+    compact = fields(scan, "day kind updated stockCount missing missed firstSeen surgeLog complete planned movers picks luk")
     compact["extremes"] = [fields(r, "symbol price change sector stamp") for r in scan.get("rows", [])
                             if any(r["symbol"] in side for side in scan.get("movers", {}).values())]
     earlier = []
@@ -137,6 +144,10 @@ def prompt(event, now, data):
         parts.append(PICKS)
     if kind in ("open", "hour", "tail", "close"):
         parts.append("独立列出 movers 里的涨跌各前三、相应涨跌幅与实际扫描时间，未入六只精选也要报。区分观察和现金单选。")
+        if (data.get("scan") or {}).get("luk"):
+            parts.append("luk 仅复盘首小时形态，side 为 1 看多、-1 看空，priority 标出振幅、均线方向与量符合的优先复核样本。matched 只说明过滤通过，filled 只是历史假设。"
+                         "限一句说明观察、取消或风险过宽。仅 audit 是及时记下的形态，net 是日内回放净回报小数，缺记不能算零。"
+                         "禁止据此给出下单或仓位，跳空没有核实消息催化。")
     parts.append(json.dumps(with_times(dict(target=target, **data)), ensure_ascii=False, allow_nan=False, separators=(",", ":")))
     return "\n".join(parts)
 
@@ -147,7 +158,7 @@ def with_times(value, key=""):
     if isinstance(value, list):
         return [with_times(x, key) for x in value]
     if (key in ("slot", "started", "finished", "observed", "asOf", "broadAt", "missed", "checked",
-                "stamp", "examined", "updated", "end", "quarterEnd", "seen", "hit", "detected", "since", "published")
+                "stamp", "examined", "updated", "end", "quarterEnd", "seen", "hit", "detected", "since", "published", "at", "through")
             and isinstance(value, (float, int)) and 1_500_000_000 < value < 2_500_000_000):
         opening = market.session(market.day_of(value))[0]
         offset = 34200 - opening % 86400
