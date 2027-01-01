@@ -6,6 +6,7 @@ what stands behind it when the push is opened: steps with time, price and shares
 import math
 
 import breakout
+import picks
 import strength
 import tonight
 from quiet_hours import adelaide
@@ -76,12 +77,47 @@ def pick(board, settings, key=None):
 
 def leave(p, board):
     """When and how the pick is sold, in one sentence."""
+    half = picks.runs(p["kind"], p.get("market")) and p.get("shares") != 1
     if p["kind"] in ("breakout", "failure"):
-        return f"{tonight.when(board['breakout']['next'])} 开盘卖，赚亏都卖"
+        return f"{tonight.when(board['breakout']['next'])} 开盘卖，"+("亏就全卖，赚就先卖一半、剩一半移动止盈" if half else "赚亏都卖")
     who = p.get("index") or p["symbol"]
     if p["kind"] == "short":
         return f"{who} 收盘跌回 5 日线下方，再下一个开盘卖，最多拿 10 个交易日"
-    return f"{who} 收盘站上 5 日线{f'（现在约 {p['over']:.2f}）' if p.get('over') else ''}，再下一个开盘卖，最多拿 10 个交易日"+("，中途跌 20% 先卖" if p["kind"] == "large" else "")
+    return f"{who} 收盘站上 5 日线{f'（现在约 {p['over']:.2f}）' if p.get('over') else ''}，再下一个开盘卖"+("：亏就全卖，赚就先卖一半、剩一半移动止盈" if half else "")+"，最多拿 10 个交易日"+("，中途跌 20% 先卖" if p["kind"] == "large" else "")
+
+
+def soon(p, board):
+    """The sale of a breakout in the few words a phone has room for."""
+    return f"{tonight.when(board['breakout']['next'])}开盘卖"+("，赚就先卖一半" if picks.runs(p["kind"], p.get("market")) and p.get("shares") != 1 else "")
+
+
+RUNNER = ("**移动止盈怎么做**　到该卖的开盘，赚钱就先卖一半。剩下一半挂卖出止损单 STP，有效期 GTC，停止价先填买入价，除非开盘直接跳空低开，这一半不会亏。"
+          "以后每创新高，停止价跟着提到最高价下面 12%，只升不降，要改的时候会提醒你。碰到就自动卖，最多再拿 60 个交易日。")
+
+
+def amount(count):
+    return f" {count} 股" if count else "一半"
+
+
+def sale(i):
+    """What is sold of a pick at this opening: a few words, and the whole step."""
+    first, rest = picks.halves(i.get("shares"))
+    every, paid = f" {i['shares']} 股" if i.get("shares") else "", f"{i['paid']:.2f}"
+    stop = lambda price: f"剩下{amount(rest)}挂卖出止损单 STP，停止价 {price}，有效期 GTC"
+    if i.get("half"):
+        if i.get("endOn") and i.get("halfOn") != i["endOn"]:
+            return f"卖掉 {i['symbol']} 剩下的{amount(rest)}", f"卖掉 {i['symbol']} 剩下的{amount(rest)}，市价单 MKT，先撤掉它的止损单。拿满 60 个交易日了。"
+        guard = f"{max(i['paid'], i['half']*(1-picks.TRAIL)):.2f}"
+        return f"卖 {i['symbol']}{amount(first)}，剩{amount(rest)}挂止损 {guard}", f"卖 {i['symbol']}{amount(first)}，市价单 MKT。{stop(guard)}。"
+    if i["state"] == "closed" or not i.get("run") or i.get("shares") == 1:
+        return f"卖 {i['symbol']}{every}", f"卖掉 {i['symbol']}{every}，市价单 MKT，全部。"
+    return (f"卖 {i['symbol']}：高于 {paid} 先卖{amount(first)}，剩下挂止损 {paid}；低于就全卖",
+            f"看 {i['symbol']} 的开盘价。高于你的买入价（提醒价 {paid}）：卖{amount(first)}，市价单 MKT，{stop(paid)}。低于买入价：{every.strip() or '全部'}卖掉。")
+
+
+def raised(held):
+    """Runners whose stop has to be moved after the last close."""
+    return [i for i in held if i["state"] == "half" and i.get("raisedOn") and i["raisedOn"] == i.get("lastClose")]
 
 
 def odds(p):
@@ -105,8 +141,9 @@ def stress(items, settings):
     """What one bad opening does to everything that may be held tonight, and how much of it is the same industry."""
     if not items:
         return ""
-    chips = sum(i["part"]*(3 if i["symbol"] in ("SOXL", "TQQQ") else 1) for i in items if i["symbol"] not in ("SQQQ", "SOXS", "LABU"))
-    usual, worst = (sum(i["part"]*GAPS.get(i["symbol"], GAPS["large"])[n] for i in items) for n in (0, 1))
+    part = lambda i: i["part"]*(picks.kept(i) if i.get("state") == "half" else 1)
+    chips = sum(part(i)*(3 if i["symbol"] in ("SOXL", "TQQQ") else 1) for i in items if i["symbol"] not in ("SQQQ", "SOXS", "LABU"))
+    usual, worst = (sum(part(i)*GAPS.get(i["symbol"], GAPS["large"])[n] for i in items) for n in (0, 1))
     account = settings.get("account") or 0
     cash = lambda x: f"（约 ${-x*account:,.0f}）" if account else ""
     text = f"隔夜跳空：一百晚里最差的一晚，账户约 {100*usual:.1f}%{cash(usual)}；历史最差的一晚 {100*worst:.0f}%{cash(worst)}。止损单挡不住跳空。"
@@ -119,11 +156,16 @@ def evening(board, settings, due=(), held=()):
     """Some hours before the opening."""
     b, p = board["breakout"], pick(board, settings)
     start, head, steps = b["start"], [], []
+    for i in raised(held):
+        rest = amount(picks.halves(i.get("shares"))[1])
+        head.append(f"{i['symbol']} 剩下{rest}的止损改到 {i['guard']:.2f}")
+        steps.append(f"**现在就能改**　{i['symbol']} 剩下{rest}的止损单，停止价改到 {i['guard']:.2f}（最高价下面 12%）。改过或没买过就跳过。")
     for i in due:
-        head.append(f"{clock(start)} 开盘卖 {i['symbol']}")
-        steps.append(f"**{clock(start)} 开盘**　卖掉 {i['symbol']}{f' {i['shares']} 股' if i.get('shares') else ''}（{i['day'][5:].replace('-', '/')} 提醒你买的那笔）。市价单 MKT。没买过就跳过。")
+        brief, step = sale(i)
+        head.append(f"{clock(start)} 开盘{brief}")
+        steps.append(f"**{clock(start)} 开盘**　{step}（{i['day'][5:].replace('-', '/')} 提醒你买的那笔，没买过就跳过。）")
     if p and p["kind"] == "breakout":
-        head.append(f"{clock(start+60)} 挂 {p['symbol']} 买入STP，触发价=开盘价+{p['step']:.2f}，{short(p['size'])}，碰到才买，{tonight.when(b['next'])}开盘卖")
+        head.append(f"{clock(start+60)} 挂 {p['symbol']} 买入STP，触发价=开盘价+{p['step']:.2f}，{short(p['size'])}，碰到才买，{soon(p, board)}")
         steps += [f"**{clock(start+60)}**　挂 {p['symbol']}（{NAMES.get(p['symbol'], '')}）买入止损单 STP，{p['size']}，当天有效 DAY。触发价 = 开盘价 + {p['step']:.2f}，准确的价开盘后马上再发一条。",
                   f"**挂好就能睡**　没碰到自动作废，不花钱。碰到就买到了，{leave(p, board)}。"]
     elif p:
@@ -139,13 +181,16 @@ def evening(board, settings, due=(), held=()):
     lines = [f"**要做的 · {day_name(start)}**" if steps else f"**不用操作 · {day_name(start)}**", ""]
     lines += [f"{n}. {s}" for n, s in enumerate(steps, 1)]
     if p:
+        if picks.runs(p["kind"], p.get("market")) and p.get("shares") != 1:
+            lines += ["", RUNNER]
         lines += ["", f"**为什么是它**　{RULES[p['kind']]}：{odds(p)}。今晚的候选里胜率和平均收益合起来排第一。"]
         second = pick(board, settings, (board.get("cashPick") or {}).get("second"))
         if second:
             lines.append(f"**第二名**　{second['symbol']}（{RULES[second['kind']]}，{odds(second)}）。不用一起做，第一名不想做再换它。")
     kept = [i for i in held if i not in due]
     if kept:
-        lines += ["", "**还拿着的**　"+"；".join(f"{i['symbol']}，{i['paid']:.2f} 买的"+(f"，跌到 {i['stop']:.2f} 先卖" if i.get("stop") else "") for i in kept)+"。今晚不用动。"]
+        lines += ["", "**还拿着的**　"+"；".join(f"{i['symbol']}，{i['paid']:.2f} 买的"+(f"，剩{amount(picks.halves(i.get('shares'))[1])}，止损应该挂在 {i['guard']:.2f}" if i["state"] == "half"
+                  else f"，跌到 {i['stop']:.2f} 先卖" if i.get("stop") else "") for i in kept)+"。"+("" if raised(kept) else "今晚不用动。")]
     if wait:
         lines += ["", "**在等的价**", *[f"- {w}" for w in wait]]
     risk = stress([*kept, *([p] if p else [])], settings)
@@ -167,7 +212,7 @@ def opening(board, settings):
         return None
     if p["state"] == "hit":
         return trigger(board, settings)
-    return dict(text=f"现在做：挂 {p['symbol']} 买入STP {p['level']:.2f}，{short(p['size'])}，当天有效。挂好就能睡，{tonight.when(b['next'])}开盘卖。",
+    return dict(text=f"现在做：挂 {p['symbol']} 买入STP {p['level']:.2f}，{short(p['size'])}，当天有效。挂好就能睡，{soon(p, board)}。",
                 detail=f"**现在挂 {p['symbol']} 突破单**\n\n1. {ORDER.format(s=p['symbol'], p=p['level'], n=p['shares'] or '按 '+p['size'])}。\n"
                        f"2. 开盘价 {p['opening']:.2f}，触发价 {p['level']:.2f}。涨到这个价才会自动买，没碰到收盘自动作废。\n"
                        f"3. 买到的，{leave(p, board)}。\n4. 先看可用资金，要够 {p['size']}。\n\n{odds(p)}。", act=True)
@@ -177,11 +222,13 @@ def at_open(order, due):
     """What is sold at the opening goes before what is bought."""
     if not due:
         return order
-    sold = "、".join(f"{i['symbol']}{f' {i['shares']} 股' if i.get('shares') else ''}" for i in due)
-    lines = [f"**现在卖 {sold}**", "", "IBKR：持仓里点它 → 卖出 → 订单类型 MKT（市价）→ 全部数量 → 提交。没买过就跳过。"]
+    sold = "；".join(sale(i)[0] for i in due)
+    lines = ["**现在卖**", "", *[f"- {sale(i)[1]}" for i in due], "", "IBKR：持仓里点它 → 卖出 → 订单类型 MKT（市价）→ 填数量 → 提交。没买过就跳过。"]
+    if any(i.get("half") and i.get("endOn") is None for i in due):
+        lines += ["", RUNNER]
     if not order:
-        return dict(text=f"现在做：卖 {sold}，市价单全部卖掉。没买过就跳过。今晚没有新单。", detail="\n".join(lines+["", "今晚没有新单。"]), act=True)
-    return dict(text=order["text"].replace("现在做：", f"现在做：先卖 {sold}；再", 1), detail="\n".join(lines)+"\n\n"+order["detail"], act=True)
+        return dict(text=f"现在做：{sold}。没买过就跳过。今晚没有新单。"[:200], detail="\n".join(lines+["", "今晚没有新单。"]), act=True)
+    return dict(text=order["text"].replace("现在做：", f"现在做：先{sold}；再", 1)[:200], detail="\n".join(lines)+"\n\n"+order["detail"], act=True)
 
 
 def trigger(board, settings):
@@ -190,7 +237,7 @@ def trigger(board, settings):
     if not p or p["kind"] != "breakout" or p["state"] != "hit":
         return None
     limit = p["paid"]*1.006
-    return dict(text=f"{p['symbol']} {eastern(p['hit'], board)} 碰到 {p['paid']:.2f}。挂了单的已买到，现在不用动，{tonight.when(b['next'])}开盘卖。没挂的：15 分钟内、{limit:.2f} 以下可补，过了别追。",
+    return dict(text=f"{p['symbol']} {eastern(p['hit'], board)} 碰到 {p['paid']:.2f}。挂了单的已买到，现在不用动，{soon(p, board)}。没挂的：15 分钟内、{limit:.2f} 以下可补，过了别追。",
                 detail=f"**{p['symbol']} 突破单触发了**\n\n- 触发时间 {eastern(p['hit'], board)}（阿德莱德 {clock(p['hit'])}），价格 {p['paid']:.2f}。\n- **挂了单的**　去 IBKR 看一眼成交。不用设止损，{leave(p, board)}。\n"
                        f"- **没挂的**　15 分钟内、价格在 {limit:.2f} 以下还可以补 {p['size']}，过了就算了。\n\n{odds(p)}。", act=True)
 
@@ -209,7 +256,7 @@ def digest(report, board, settings, slot, held=()):
     for i in held:
         price = quotes.get(i["symbol"]) or (rows.get(i["symbol"]) or {}).get("price")
         if price and not (p and p["symbol"] == i["symbol"] and p["kind"] == "breakout"):
-            state += ("；" if state else "")+f"{i['symbol']} {price:.2f}，比买入{100*(price/i['paid']-1):+.1f}%"
+            state += ("；" if state else "")+f"{i['symbol']} {price:.2f}，比买入{100*(price/i['paid']-1):+.1f}%"+(f"，止损 {i['guard']:.2f}" if i["state"] == "half" else "")
     moves = strength.movers(list(rows.values()))
     brief = lambda side: " ".join(f"{s} {rows[s]['change']:+.1f}%" for s in moves[side])
     text = f"{at} 不用操作。"+(state+"。" if state else "今晚没有单。")+(f"涨 {brief('up')}；" if moves["up"] else "")+(f"跌 {brief('down')}。" if moves["down"] else "")
@@ -222,12 +269,15 @@ def digest(report, board, settings, slot, held=()):
 
 
 def outcome(item):
+    if item.get("half"):
+        return f"{item['symbol']} {item['paid']:.2f} 买，{item['half']:.2f} 先卖一半，剩下的 {item['sold']:.2f} 卖，整笔 {100*item['net']:+.1f}%"
     return f"{item['symbol']} {item['paid']:.2f} 买、{item['sold']:.2f} 卖，{100*item['net']:+.1f}%"+("（跌 20% 止损）" if item.get("why") == "stop" else "")
 
 
 def morning(board, settings, last, due=(), held=(), closed=()):
     """After the close: what became of the pick of the night, and what comes next."""
-    done = "；".join(outcome(i) for i in closed)
+    day = (board.get("clock") or {}).get("day")
+    done = "；".join([*(outcome(i) for i in closed), *(f"{i['symbol']} 先卖的一半 {100*(i['half']/i['paid']-1):+.1f}%，剩下的还拿着" for i in held if i["state"] == "half" and i.get("halfOn") == day)])
     if not last:
         result = "" if done else "昨晚没有单"
     elif last["state"] == "missed":

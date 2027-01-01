@@ -67,6 +67,56 @@ class RuleTests(unittest.TestCase):
         self.assertEqual((sold["soldOn"], sold["why"]), (days[10], "rule"))
 
 
+class RunnerTests(unittest.TestCase):
+    """Bought in a weak market: half is sold, the rest runs on."""
+    DAYS = {MON: (90, 92, 88, 89), TUE: (89, 91, 88, 90), WED: (92, 101, 91, 100)}
+
+    def test_half_is_sold_and_the_rest_never_falls_under_the_price_paid(self):
+        bars = dict(BEFORE, **self.DAYS, **{THU: (102, 102.5, 101, None)})
+        half = picks.advance(item(run=True, shares=21), bars)
+        self.assertEqual((half["state"], half["half"], half["halfOn"], half["guard"]), ("half", 102, THU, 90))
+        self.assertEqual(picks.halves(21), (11, 10))
+        bars.update({THU: (102, 102.5, 101, 102), FRI: (95, 96, 85, 86)})
+        sold = picks.advance(half, bars)
+        self.assertEqual((sold["state"], sold["sold"], sold["why"], sold["soldOn"]), ("closed", 90, "trail", FRI))
+        self.assertAlmostEqual(sold["net"], 11/21*(102/90-1)-.002, 5)
+        self.assertEqual(picks.advance(item(run=True, shares=21), bars), sold)      # the same in one go
+
+    def test_the_stop_follows_the_best_price(self):
+        bars = dict(BEFORE, **self.DAYS, **{THU: (102, 120, 101, 118)})
+        half = picks.advance(item(run=True), bars)
+        self.assertEqual((half["guard"], half["raisedOn"], half["lastClose"]), (105.6, THU, THU))
+        bars[FRI] = (117, 120.2, 110, 112)                      # a new high by a hair is not worth changing an order
+        later = picks.advance(half, bars)
+        self.assertEqual((later["guard"], later["raisedOn"], later["lastClose"]), (105.6, THU, FRI))
+        bars["2026-12-14"] = (104, 106, 103, 105)               # opens under the stop
+        sold = picks.advance(later, bars)
+        self.assertEqual((sold["sold"], sold["why"]), (104, "trail"))
+        self.assertAlmostEqual(sold["net"], .5*(102/90-1)+.5*(104/90-1)-.002, 5)
+
+    def test_a_loss_or_a_single_share_or_a_strong_market_is_sold_at_once(self):
+        bars = dict(BEFORE, **self.DAYS, **{THU: (89, 90, 88, 89)})
+        self.assertEqual(picks.advance(item(run=True), bars)["state"], "closed")
+        bars[THU] = (102, 103, 101, 102)
+        for one in (item(), item(run=True, shares=1)):
+            self.assertEqual(picks.advance(one, bars)["sold"], 102)
+        self.assertFalse(picks.runs("large", "calm") or picks.runs("short", "weak"))
+
+    def test_sixty_sessions_are_the_most(self):
+        days = [str(d) for d in (date(2026, 12, 11).fromordinal(date(2026, 12, 11).toordinal()+n) for n in range(100)) if d.weekday() < 5]
+        bars = dict(BEFORE, **self.DAYS, **{THU: (102, 103, 101, 102)}, **{d: (102, 103, 101, 102) for d in days})
+        sold = picks.advance(item(run=True), bars)
+        self.assertEqual((sold["state"], sold["why"], sold["sold"]), ("closed", "rule", 102))
+        self.assertGreater(sold["soldOn"], "2027-03-01")
+
+    def test_prices_recalculated_after_a_split(self):
+        bars = dict(BEFORE, **self.DAYS)
+        held = picks.advance(item(run=True, shares=20), bars)
+        small = {d: tuple(x and x/2 for x in v) for d, v in dict(bars, **{THU: (102, 102.5, 101, 102)}).items()}
+        half = picks.advance(held, small)
+        self.assertEqual((half["paid"], half["shares"], half["half"], half["guard"]), (45, 40, 51, 45))
+
+
 class RecordTests(unittest.TestCase):
     def setUp(self):
         folder = TemporaryDirectory()

@@ -67,16 +67,19 @@ class Courier:
         if chosen:
             self.picks.note(chosen, day, now)
         due = self.picks.due(day)
-        held = [i for i in self.picks.held() if i["state"] in ("open", "sell")]
-        self.say("evening-"+day, todo.evening(board, settings, due, held), start, now, "evening")
+        self.say("evening-"+day, todo.evening(board, settings, due, self.picks.held()), start, now, "evening")
 
     def session(self, board, now, settings, report):
         b = board["breakout"]
         start, day, chosen = b["start"], b["day"], todo.pick(board, settings)
         due = self.picks.due(day)
         if now < start+1800 and not self.phone.find("open-"+day):
+            unknown = lambda: any(i["state"] == "sell" and i.get("run") for i in due) and now < start+90
+            if unknown():                   # half or all of it: that depends on the opening price
+                self.picks.update(now)
+                due = self.picks.due(day)
             order = todo.opening(board, settings)
-            if order or due and (not chosen or chosen["kind"] != "breakout" or now > start+90):
+            if not unknown() and (order or due and (not chosen or chosen["kind"] != "breakout" or now > start+90)):
                 self.say("open-"+day, todo.at_open(order, due), start+(1800 if chosen and chosen["kind"] == "breakout" else 900), now, "open")
         if chosen and chosen.get("hit") and now-chosen["hit"] <= FRESH and self.phone.find("open-"+day):
             self.say("hit-"+day, todo.trigger(board, settings), chosen["hit"]+900, now, "hit")

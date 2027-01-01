@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 import courier
 import market
 import phone
+import picks
 import strength
 import todo
 
@@ -41,12 +42,17 @@ class MessageTests(unittest.TestCase):
 
     def test_the_first_words_are_what_to_do(self):
         text, detail = self.check(todo.evening(board(), OWNER))
-        self.assertEqual(text, "今晚要做：1:01 挂 SOXL 买入STP，触发价=开盘价+1.80，134 股(50%)，碰到才买，周二 1:00开盘卖。")
-        for part in ("1. **1:01**　挂 SOXL（半导体 3 倍）买入止损单 STP，134 股（50%，约 $4,987）", "149 次，63% 赚钱", "**第二名**　AAA", "QQQ 收在 662.43", "BBB 收在 49.50", "隔夜跳空"):
+        self.assertEqual(text, "今晚要做：1:01 挂 SOXL 买入STP，触发价=开盘价+1.80，134 股(50%)，碰到才买，周二 1:00开盘卖，赚就先卖一半。")
+        for part in ("1. **1:01**　挂 SOXL（半导体 3 倍）买入止损单 STP，134 股（50%，约 $4,987）", "149 次，63% 赚钱", "**第二名**　AAA", "QQQ 收在 662.43", "BBB 收在 49.50", "隔夜跳空", "**移动止盈怎么做**"):
             self.assertIn(part, detail)
         text, detail = self.check(todo.evening(board(key="large|AAA"), OWNER))
         self.assertEqual(text, "今晚要做：1:00 开盘买 AAA 25 股(25%)。")
-        self.assertIn("AAA 收盘站上 5 日线（现在约 104.50），再下一个开盘卖，最多拿 10 个交易日，中途跌 20% 先卖", detail)
+        self.assertIn("AAA 收盘站上 5 日线（现在约 104.50），再下一个开盘卖：亏就全卖，赚就先卖一半、剩一半移动止盈，最多拿 10 个交易日，中途跌 20% 先卖", detail)
+        calm = board(key="large|AAA")
+        calm["cashPick"]["market"] = "calm"
+        detail = self.check(todo.evening(calm, OWNER))[1]
+        self.assertIn("再下一个开盘卖，最多拿 10 个交易日", detail)
+        self.assertNotIn("移动止盈", detail)
         self.assertIn("账户的 50%", self.check(todo.evening(board(), {}))[0])            # no account on this computer
 
     def test_nothing_to_do_is_said_as_plainly(self):
@@ -55,13 +61,35 @@ class MessageTests(unittest.TestCase):
         self.assertTrue(detail.startswith("**不用操作 · 周五 1/1**"))
 
     def test_what_is_sold_comes_first(self):
-        due = [dict(symbol="CCC", shares=7, day=LAST, part=.25, paid=50.)]
-        self.assertTrue(self.check(todo.evening(board(), OWNER, due, due))[0].startswith("今晚要做：1:00 开盘卖 CCC；1:01 挂 SOXL"))
+        due = [dict(symbol="CCC", shares=7, day=LAST, part=.25, paid=50., state="sell")]
+        self.assertTrue(self.check(todo.evening(board(), OWNER, due, due))[0].startswith("今晚要做：1:00 开盘卖 CCC 7 股；1:01 挂 SOXL"))
         order = todo.opening(board(level=37.3, opening=35.5, state="waiting"), OWNER)
         text, detail = self.check(todo.at_open(order, due))
-        self.assertEqual(text, "现在做：先卖 CCC 7 股；再挂 SOXL 买入STP 37.30，134 股(50%)，当天有效。挂好就能睡，周二 1:00开盘卖。")
+        self.assertEqual(text, "现在做：先卖 CCC 7 股；再挂 SOXL 买入STP 37.30，134 股(50%)，当天有效。挂好就能睡，周二 1:00开盘卖，赚就先卖一半。")
         self.assertIn("停止价 37.30 → 数量 134 → 有效期 DAY", detail)
         self.assertIn("今晚没有新单", self.check(todo.at_open(None, due))[0])
+
+    def test_half_is_sold_and_the_rest_is_trailed(self):
+        item = dict(symbol="CCC", kind="large", shares=7, day=LAST, part=.25, paid=50., state="sell", run=True, sellOn=DAY)
+        text, detail = self.check(todo.evening(board(), OWNER, [item], [item]))
+        self.assertTrue(text.startswith("今晚要做：1:00 开盘卖 CCC：高于 50.00 先卖 4 股，剩下挂止损 50.00；低于就全卖；1:01 挂 SOXL"))
+        self.assertIn("低于买入价：7 股卖掉", detail)
+        half = dict(item, state="half", half=54., halfOn=DAY, guard=50.)
+        text, detail = self.check(todo.at_open(None, [half]))
+        self.assertTrue(text.startswith("现在做：卖 CCC 4 股，剩 3 股挂止损 50.00。"))
+        self.assertIn("剩下 3 股挂卖出止损单 STP，停止价 50.00，有效期 GTC", detail)
+        self.assertIn("卖 CCC 7 股", self.check(todo.at_open(None, [dict(item, state="closed", sold=49.)]))[0])
+        up = dict(half, guard=55.44, raisedOn=DAY, lastClose=DAY)
+        after = board(CLOSE+3600, key=None)
+        text, detail = self.check(todo.morning(after, OWNER, None, held=[up]))
+        self.assertTrue(text.startswith("CCC 先卖的一半 +8.0%，剩下的还拿着。周二要做：CCC 剩下 3 股的止损改到 55.44。"))
+        self.assertIn("剩 3 股，止损应该挂在 55.44", detail)
+        quiet = self.check(todo.evening(after, OWNER, held=[dict(up, lastClose=NEXT)]), False)
+        self.assertIn("今晚不用动", quiet[1])
+        self.assertIn("卖掉 CCC 剩下的 3 股", todo.at_open(None, [dict(up, endOn=NEXT)])["text"])
+        done = dict(up, state="closed", sold=55.44, net=.09, why="trail")
+        self.assertIn("CCC 50.00 买，54.00 先卖一半，剩下的 55.44 卖，整笔 +9.0%", todo.morning(after, OWNER, None, closed=[done])["text"])
+        self.assertAlmostEqual(picks.kept(half), 3/7)
 
     def test_the_order_waits_for_its_price(self):
         self.assertIsNone(todo.opening(board(state="opening"), OWNER))
@@ -69,7 +97,7 @@ class MessageTests(unittest.TestCase):
         self.assertTrue(self.check(todo.opening(board(key="large|AAA"), OWNER))[0].startswith("现在做：买 AAA 25 股"))
         hit = board(level=37.3, opening=35.5, state="hit", hit=START+2400, paid=37.3)
         text, _ = self.check(todo.trigger(hit, OWNER))
-        self.assertTrue(text.startswith("SOXL 10:10 ET 碰到 37.30。挂了单的已买到，现在不用动，周二 1:00开盘卖。"))
+        self.assertTrue(text.startswith("SOXL 10:10 ET 碰到 37.30。挂了单的已买到，现在不用动，周二 1:00开盘卖，赚就先卖一半。"))
         self.assertEqual(todo.opening(hit, OWNER)["text"], text)
         self.assertIsNone(todo.trigger(board(level=37.3, opening=35.5, state="waiting"), OWNER))
 
@@ -78,7 +106,7 @@ class MessageTests(unittest.TestCase):
         text, detail = self.check(todo.digest(dict(rows=rows), board(level=37.3, opening=35.5, state="waiting"), OWNER, START+3600), False)
         self.assertEqual(text, "10:30 ET 不用操作。SOXL 还没到 37.30，现在 36.00，差 3.6%。涨 UP +12.3%；跌 DOWN -4.2%。")
         self.assertIn("不追，也不做空", detail)
-        held = [dict(symbol="AAA", paid=100., kind="large", day=LAST)]
+        held = [dict(symbol="AAA", paid=100., kind="large", day=LAST, state="open")]
         self.assertIn("AAA 103.00，比买入+3.0%", todo.digest(dict(rows=rows), board(key=None), OWNER, START+3600, held)["text"])
 
     def test_the_morning_tells_the_result_and_what_comes_next(self):
@@ -245,6 +273,20 @@ class ScheduleTests(unittest.TestCase):
         self.desk.picks.items = [dict(key="large|AAA", kind="large", symbol="AAA", part=.25, shares=3, day=LAST, state="sell", sellOn=DAY, paid=90.)]
         self.at(START+20, key=None)
         self.assertIn("卖 AAA 3 股", self.desk.phone.rows[0]["text"])
+
+    def test_half_or_all_waits_for_the_opening_price(self):
+        item = dict(key="large|AAA", kind="large", symbol="AAA", part=.25, shares=3, day=LAST, state="sell", sellOn=DAY, paid=90., run=True)
+        self.desk.picks.items = [item]
+        self.at(START+20, key=None)
+        self.assertEqual(self.keys(), [])
+        self.desk.picks.update = Mock(side_effect=lambda now: item.update(state="half", half=95., halfOn=DAY, guard=90.))
+        self.at(START+30, key=None)
+        self.assertTrue(self.desk.phone.rows[0]["text"].startswith("现在做：卖 AAA 2 股，剩 1 股挂止损 90.00。"))
+
+    def test_without_an_opening_price_both_ways_are_named(self):
+        self.desk.picks.items = [dict(key="large|AAA", kind="large", symbol="AAA", part=.25, shares=3, day=LAST, state="sell", sellOn=DAY, paid=90., run=True)]
+        self.at(START+95, key=None)
+        self.assertIn("高于 90.00 先卖 2 股", self.desk.phone.rows[0]["text"])
 
     def test_the_test_message_is_asked_for_by_a_file(self):
         self.board = board()

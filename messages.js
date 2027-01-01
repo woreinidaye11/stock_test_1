@@ -46,9 +46,10 @@
     $('msPicks').hidden=!list.length;
     $('msPickSum').textContent=lang('提醒过的单子','What became of the picks')+(p?.closed ? lang(` · 已结 ${p.closed} 笔，赚钱 ${p.won} 笔，平均 ${pct(100*p.mean)}，账户 ${pct(100*p.account)}`,` · ${p.closed} closed, ${p.won} won, mean ${pct(100*p.mean)}, account ${pct(100*p.account)}`) : '');
     $('msPickRows').replaceChildren(...list.map(i=>{
-      const tr=el('tr'), name=el('th',i.symbol), state={planned:lang('等开盘','Waiting for the opening'),missed:lang('没触发','Not triggered'),open:lang('拿着','Held'),sell:lang('下一个开盘卖','Sold at the next opening')};
+      const tr=el('tr'), name=el('th',i.symbol), state={planned:lang('等开盘','Waiting for the opening'),missed:lang('没触发','Not triggered'),open:lang('拿着','Held'),sell:lang('下一个开盘卖','Sold at the next opening'),
+        half:lang(`${price(i.half)} 卖了一半，剩下止损 ${price(i.guard)}`,`Half sold at ${price(i.half)}, stop for the rest ${price(i.guard)}`)};
       name.append(el('small',i.day.slice(5).replace('-','/')));
-      tr.append(name,el('td',ways()[i.kind]||i.kind),el('td',price(i.paid)),el('td',price(i.sold)),
+      tr.append(name,el('td',ways()[i.kind]||i.kind),el('td',price(i.paid)),el('td',i.half && i.sold ? price(i.half)+' / '+price(i.sold) : price(i.sold || i.half)),
         el('td',i.state==='closed' ? pct(100*i.net)+(i.why==='stop' ? lang(' 止损',' stopped') : '') : state[i.state]||i.state,i.state==='closed' ? direction(i.net) : ''));
       return tr;
     }));

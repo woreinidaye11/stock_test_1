@@ -4,7 +4,7 @@
 
 [本机看板](http://127.0.0.1:8765/) 顶部点 **中文 / EN** 切换语言。自选、批量筛选、练习和存储复盘共用选择，同一个浏览器和地址会记住设置。新闻原文、个人笔记和没有英文版的旧报告保留原文。新 Claude 报告一次请求中英文两版。
 
-[现金账户多空对比](docs/cash-pick.md) 每场只给一支，同一类大盘里历史胜率和平均净收益的名次相加最靠前的那个。涨跌各前三独立展示，不影响原六只精选、退出提示和真实信号追踪。[手机提醒](docs/phone.md) · [Martin Luk 多空打法](docs/martin-luk-playbook.md) · [直播时间索引](docs/martin-luk-streams.csv)
+[现金账户多空对比](docs/cash-pick.md) 每场只给一支，同一类大盘里历史胜率和平均净收益的名次相加最靠前的那个。弱市里到价先卖一半，剩下一半[移动止盈](docs/trailing.md)。涨跌各前三独立展示，不影响原六只精选、退出提示和真实信号追踪。[手机提醒](docs/phone.md) · [Martin Luk 多空打法](docs/martin-luk-playbook.md) · [直播时间索引](docs/martin-luk-streams.csv)
 
 [Claude 简报](http://127.0.0.1:8765/#claude) 可由本机已登录的 Claude Code 解读夜盘、盘前、开盘、盘中和尾盘扫描，收盘后合并板块与逐笔复盘。按交易日归档，手机和电脑可看同一份报告。每台电脑单独启用，会使用 Claude 额度。[运行时间、数据范围和暂停方法](docs/briefings.md#claude-简报)
 

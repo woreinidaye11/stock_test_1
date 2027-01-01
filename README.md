@@ -6,7 +6,7 @@
 
 Open [Kantu locally](http://127.0.0.1:8765/). Select **中文 / EN** at the top of the watchlist, practice page or memory-sector review. Each browser remembers its choice for that address. Original headlines, personal notes and older Chinese-only reports stay in their source language. New Claude reports request both versions in one call.
 
-The [cash comparison](http://127.0.0.1:8765/#gearing) names one trade for the next session: the best combined rank of win rate and average net return in the same kind of market. [Selection, costs and limitations](docs/cash-pick.md) include inverse ETF tests and a missed-scan example. The [Martin Luk study](docs/martin-luk-playbook.md) links to [144 video timestamps](docs/martin-luk-streams.csv).
+The [cash comparison](http://127.0.0.1:8765/#gearing) names one trade for the next session: the best combined rank of win rate and average net return in the same kind of market. In a weak market half is sold at the planned exit and the rest is [trailed](docs/trailing.md). [Selection, costs and limitations](docs/cash-pick.md) include inverse ETF tests and a missed-scan example. The [Martin Luk study](docs/martin-luk-playbook.md) links to [144 video timestamps](docs/martin-luk-streams.csv).
 
 The [hourly scanner](http://127.0.0.1:8765/#leaders) displays three gainers and three decliners independently of the six setup candidates. Optional phone alerts start with what to do, at what price and how many shares. Tapping one opens the full text, and the [alert record](http://127.0.0.1:8765/#messages) keeps them all. [What is sent and when](docs/phone.md)
 

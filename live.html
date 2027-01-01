@@ -273,11 +273,12 @@
       <div class="title"><h2 id="lvTitle">买多少 <small class="hint">现金账户，不借钱</small></h2><span class="pill">不改信号，不下单</span></div>
       <p id="lvWinner" class="cashCall" role="status"></p>
       <p>每晚只选一支：历史胜率和扣费后平均收益的名次相加，最靠前的那个，同分看平均收益。已有持仓的退出提示保持不变。</p>
+      <p>怎么卖：弱市里，到该卖的开盘，亏就全卖，赚就先卖一半。剩下一半挂止损，先放在买入价，以后跟着最高价下面 12% 往上提，只升不降。大盘强的时候到价全卖。 <a href="https://github.com/woreinidaye11/stock_test_1/blob/main/docs/trailing.md" target="_blank" rel="noopener noreferrer">测试结果</a></p>
       <div class="tableWrap" tabindex="0" aria-label="当前新仓候选的历史对比"><table class="odds">
         <thead><tr><th>候选与规则</th><th>盈利 / 已结</th><th>历史胜率</th><th>平均净收益</th><th>最差一笔</th><th>筛选结果</th></tr></thead>
         <tbody id="pickRows"></tbody>
       </table></div>
-      <p class="hint">只用和现在同一类大盘的成绩，按 QQQ 在不在 200 日均线上方分开。ETF 从 2010 年 4 月算起，大公司急跌从 2018 年算起，到 2026-12-24。大公司只派一只参加：先选股价在自己 200 日均线上方的，再选成交最大的。少于 20 笔不参与。LABU 按你的要求暂停。突破要等触发，收益没有按持有天数折算。</p>
+      <p class="hint">只用和现在同一类大盘的成绩，按 QQQ 在不在 200 日均线上方分开。ETF 从 2010 年 4 月算起，大公司急跌从 2018 年算起，到 2026-12-24。大公司只派一只参加：先选股价在自己 200 日均线上方的，再选成交最大的。少于 20 笔不参与。LABU 按你的要求暂停。弱市的成绩按先卖一半、剩下移动止盈计算。突破要等触发，收益没有按持有天数折算。</p>
       <h3>偏空观察 · 反向 ETF</h3>
       <div class="tableWrap" tabindex="0" aria-label="反向 ETF 历史对比"><table class="odds">
         <thead><tr><th>观察 → 反向 ETF</th><th>规则</th><th>收盘状态</th><th>盈利 / 已结</th><th>历史胜率</th><th>平均净收益</th><th>最差一笔</th></tr></thead>

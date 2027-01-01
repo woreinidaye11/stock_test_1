@@ -2,7 +2,8 @@
 
 `stats` has every rule since 2018. `markets` has the same rules apart for days on which QQQ was over its 200-day average and
 for the others, the funds since 2010, and the large stocks as one rule that buys a single one a day: those over their own 200-day
-average first, and among them the most traded.
+average first, and among them the most traded. In a weak market they are sold as the alerts say: half at the planned sale when
+it is a gain, the rest under a stop that follows the best price (tools/picks.py, docs/trailing.md). `stats` sells everything.
 """
 import argparse
 import csv
@@ -15,6 +16,7 @@ import bounce
 import bounce_study
 import breakout
 import breakout_study
+import picks
 import scan_rules
 import today
 
@@ -29,7 +31,26 @@ def summarize(returns):
                 loss=round(mean(x for x in returns if x <= 0), 8) if min(returns) <= 0 else None)
 
 
-def funds(first=FIRST):
+def half_runs(bars, i, paid):
+    """The result when half is sold at the opening of bar i and the rest trailed. bars: (opening, high, low, close), all adjusted.
+    Without an end in the data the last close counts."""
+    opening = bars[i][0]
+    if opening <= paid:
+        return opening/paid-1
+    guard, peak, price = max(paid, opening*(1-picks.TRAIL)), opening, None
+    for n, (o, high, low, close) in enumerate(bars[i:i+picks.RUN_MOST+1]):
+        if n and (o <= guard or n == picks.RUN_MOST):
+            price = o
+        elif low <= guard:
+            price = guard
+        if price:
+            break
+        peak = max(peak, high)
+        guard = max(guard, peak*(1-picks.TRAIL))
+    return .5*(opening/paid-1)+.5*((price or close)/paid-1)
+
+
+def funds(first=FIRST, trail=False):
     """(key, net result, was the market weak at the signal). Use the prior close to gate TQQQ. Never include an unobserved exit."""
     read = lambda name, signal=False: {d: r for d, r in bounce_study.load(
         bounce_study.FOLDER, name, signal=signal).items() if d <= LAST}
@@ -39,9 +60,13 @@ def funds(first=FIRST):
     rising = bounce.rising(closes)
     strong = dict(zip(days, rising))
     weak_before = {d: not strong[p] for p, d in zip(days, days[1:])}
+    tapes = {n: [r for r in breakout_study.load(breakout_study.FOLDER, n) if r[0] <= LAST] for n in (*breakout.FUNDS, *breakout.EXTRA)}
+    prices = {n: [tuple(x*r[5] for x in r[1:5]) for r in rows] for n, rows in tapes.items()}
+    place = {n: {r[0]: i for i, r in enumerate(rows)} for n, rows in tapes.items()}
     for name in (*breakout.FUNDS, *breakout.EXTRA):
-        rows = [r for r in breakout_study.load(breakout_study.FOLDER, name) if r[0] <= LAST]
+        rows = tapes[name]
         for before, prior, entry, sale in zip(rows, rows[1:], rows[2:], rows[3:]):
+            weak = not strong.get(prior[0], False)
             if entry[0] < first or (name in breakout.EXTRA and strong.get(prior[0], True)):
                 continue
             step = breakout.distance(before[4], prior[2], prior[3], prior[4])
@@ -49,10 +74,14 @@ def funds(first=FIRST):
                 continue
             price = breakout.level(entry[1], round(step, 4))
             if entry[2] >= price:
-                yield 'breakout|' + name, sale[1]*sale[5]/(price*entry[5])-1-breakout.cost(name), not strong.get(prior[0], False)
+                gain = half_runs(prices[name], place[name][sale[0]], price*entry[5]) if trail and weak else sale[1]*sale[5]/(price*entry[5])-1
+                yield 'breakout|' + name, gain-breakout.cost(name), weak
     for index, name in bounce.PAIRS.items():
-        for entry, _, net in bounce_study.trades(read(index, True), read(name), first=first):
-            yield 'bounce|' + name, net, weak_before.get(entry, True)
+        for entry, sale, net in bounce_study.trades(read(index, True), read(name), first=first):
+            weak, at = weak_before.get(entry, True), place.get(name, {})
+            if trail and weak and entry in at and sale in at:
+                net = half_runs(prices[name], at[sale], prices[name][at[entry]][0])-2*bounce_study.FEE
+            yield 'bounce|' + name, net, weak
     for index, name in bounce.INVERSE_FUNDS.items():
         plain, inverse = read(index, True), read(name)
         days = sorted(plain)
@@ -74,13 +103,14 @@ def weak_days():
     return {d: not up for d, up in zip(days, bounce.rising([rows[d][1] for d in days]))}
 
 
-def stocks(folder):
-    """Fixed watch universe. Rank by the trailing 20 sessions on the signal date only."""
+def stocks(folder, trail=None):
+    """Fixed watch universe. Rank by the trailing 20 sessions on the signal date only. trail: days on which half runs on."""
     amounts, trades = defaultdict(list), []
     for symbol in sorted(set(today.NAMES)-scan_rules.TWICE):
         with (folder / (symbol + '.csv')).open(encoding='utf-8') as f:
-            rows = [(d, float(o), float(l), float(c), float(a)/float(c), float(v))
-                    for d, o, _, l, c, a, v in list(csv.reader(f))[1:] if d <= LAST]
+            rows = [(d, float(o), float(l), float(c), float(a)/float(c), float(v), float(h))
+                    for d, o, h, l, c, a, v in list(csv.reader(f))[1:] if d <= LAST]
+        bars = [tuple(x*r[4] for x in (r[1], r[6], r[2], r[3])) for r in rows]
         actions = bounce.follow([r[3] for r in rows])
         for i in range(130, len(rows)-1):
             day = rows[i][0]
@@ -91,10 +121,10 @@ def stocks(folder):
                 continue
             paid = rows[i+1][1]*rows[i+1][4]
             for j in range(i+1, len(rows)):
-                _, opening, low, _, factor, _ = rows[j]
+                _, opening, low, _, factor, *_ = rows[j]
                 # The scheduled open sale precedes any stop inside that bar.
                 if actions[j-1][0] == 'sell':
-                    received = opening*factor
+                    received = paid*(1+half_runs(bars, j, paid)) if trail and trail.get(day, True) else opening*factor
                 elif low*factor <= paid*.80:
                     received = min(opening*factor, paid*.80)
                 else:
@@ -112,11 +142,12 @@ def build(folder):
     returns, markets = defaultdict(list), {'weak': defaultdict(list), 'calm': defaultdict(list)}
     for key, net, _ in funds():
         returns[key].append(net)
-    for key, net, weak in funds(FUNDS_FIRST):
+    for key, net, weak in funds(FUNDS_FIRST, trail=True):
         markets['weak' if weak else 'calm'][key].append(net)
     weak, seen = weak_days(), set()
-    for day, _, _, symbol, net in sorted(stocks(folder)):
+    for *_, symbol, net in sorted(stocks(folder)):
         returns['large|' + symbol].append(net)
+    for day, *_, net in sorted(stocks(folder, weak)):
         if day not in seen:
             seen.add(day)
             markets['weak' if weak.get(day, True) else 'calm']['large|*'].append(net)
