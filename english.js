@@ -1,5 +1,6 @@
 // Kantu English UI strings. Keys are the original Chinese labels and numbered display templates.
 window.KantuEnglish = Object.freeze({
+  "个股多空": "Long or short?",
   "看板股票行情处于休市时段。周末永续合约仅供观察，不参与交易信号。": "No active stock feed in this session. Weekend perpetuals are excluded from trading signals.",
   "% 上涨，": "% up",
   "% 仓位估算账户": "% Position estimate account",

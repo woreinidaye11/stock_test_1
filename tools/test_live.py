@@ -270,8 +270,13 @@ class ServiceTests(unittest.TestCase):
             try:
                 for route in ("/","/live.css","/live.js","/screen.js","/parallel.js","/mu-review.js","/daily-review.js","/rebound.js","/exits.js","/hybrid.js","/hybrid-results.json","/leverage.js","/chart.js","/practice/","/practice/pools.js","/api/screen","/strength.js","/api/strength"):
                     self.assertEqual(request(route)[0],200)
-                for asset in ("luk.js", "luk-results.json"):
+                for asset in ("luk.js", "luk-results.json", "direction.css", "direction.js"):
                     self.assertEqual(request("/"+asset)[0],200)
+                for path in ("/api/direction", "/api/direction?symbol=MU&symbol=AMD", "/api/direction?q=MU+AMD"):
+                    self.assertEqual(request(path)[0],400)
+                status, answer = request("/api/direction?q=MU+long+or+short")
+                self.assertEqual(status,200)
+                self.assertEqual(json.loads(answer)["symbol"],"MU")
                 for asset in server.LANG_FILES:
                     for base in ("/", "/practice/"):
                         self.assertEqual(request(base + asset)[0], 200)
@@ -342,6 +347,7 @@ class ServiceTests(unittest.TestCase):
                 headers["Tailscale-User-Login"] = "someone-else"
                 self.assertEqual(request("/api/board",headers=headers)[0],403)
                 self.assertEqual(request("/api/parallel",headers=headers)[0],403)
+                self.assertEqual(request("/api/direction?symbol=TSLA",headers=headers)[0],403)
                 self.assertEqual(request("/api/exits",headers=headers)[0],403)
                 self.assertEqual(request("/api/exits","{}",headers)[0],403)
                 self.assertEqual(request("/api/mu-review",headers=headers)[0],403)
@@ -350,6 +356,7 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual(request("/api/briefings",headers=headers)[0],403)
                 headers["Tailscale-User-Login"] = "owner"
                 self.assertEqual(request("/api/board",headers=headers)[0],200)
+                self.assertEqual(request("/api/direction?symbol=TSLA",headers=headers)[0],200)
                 self.assertEqual(json.loads(request("/api/parallel",headers=headers)[1]),{"updated":42})
                 self.assertEqual(json.loads(request("/api/mu-review",headers=headers)[1]),{"sessions":[]})
                 self.assertEqual(json.loads(request("/api/daily-review",headers=headers)[1])["updated"],44)

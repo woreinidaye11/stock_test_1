@@ -2,6 +2,8 @@
 
 [中文说明](README.zh-CN.md)
 
+**v74** adds [Long or short?](http://127.0.0.1:8765/?ask=MU#direction) on desktop and mobile. Ask about one US ticker, including stocks outside the watchlist. The answer separates directional bias from a regular-session retest, shows what would invalidate it and identifies the quote source and time. Weekend contracts are for observation only. [Rules and local API](docs/direction.md)
+
 **v73** keeps reports of military strikes [pinned for 24 hours](http://127.0.0.1:8765/#marketNews). Optional [Claude phone alerts](docs/phone.md) can run on weekends and during quiet hours. The service needs an awake, connected PC. [Check dispatch status](http://127.0.0.1:8765/#messages).
 
 **v72** adds [market breadth, sector breakdowns, relative leaders and daily reviews](http://127.0.0.1:8765/#leadership). Compare two hypothetical EMA exits through 10R and 20R without changing the original cash plan. During closures, [the top panel](http://127.0.0.1:8765/#riskPulse) separates weekend perpetual contracts from stock prices. [News](http://127.0.0.1:8765/#marketNews) keeps regional conflicts separate. [Data sources, timing and limits](docs/market-review.md).

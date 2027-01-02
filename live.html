@@ -9,10 +9,12 @@
   <link rel="stylesheet" href="live.css">
   <link rel="stylesheet" href="language.css">
   <link rel="stylesheet" href="leadership.css">
+  <link rel="stylesheet" href="direction.css">
   <script defer src="english.js"></script>
   <script defer src="language.js"></script>
   <script defer src="chart.js"></script>
   <script defer src="live.js"></script>
+  <script defer src="direction.js"></script>
   <script defer src="parallel.js"></script>
   <script defer src="mu-review.js"></script>
   <script defer src="leadership.js"></script>
@@ -56,6 +58,7 @@
     <div class="usShortcuts">
       <button data-symbol="SOXL" hidden>SOXL <small>+3×</small></button>
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
+      <a href="#direction">个股多空</a>
       <a href="#leaders">跨板块选股</a>
       <a href="#leadership" translate="no" id="labLink">转折与复盘</a>
       <a href="#marketNews">新闻与策略</a>
@@ -85,6 +88,26 @@
       <div id="pulseContent"></div>
       <details id="pulseMore"><summary id="pulseSummary"></summary><div id="pulseTable"></div></details>
     </aside>
+    <section id="direction" translate="no" aria-labelledby="dirTitle">
+      <div class="dirHead">
+        <h2 id="dirTitle">个股多空</h2>
+        <form id="dirForm" role="search">
+          <input type="search" id="dirQuery" autocomplete="off" maxlength="80" spellcheck="false" required
+                 aria-label="美股代码或问题" placeholder="例如 MU 现在做多还是做空？">
+          <button type="submit" id="dirAsk">查方向</button>
+        </form>
+        <div id="dirPicks">
+          <button type="button">SOXL</button><button type="button">SOXS</button><button type="button">MU</button>
+          <button type="button" id="dirCurrent" hidden></button>
+        </div>
+      </div>
+      <div id="dirAnswer" role="status" aria-live="polite"></div>
+      <details id="dirDetails">
+        <summary id="dirSummary">判断依据</summary>
+        <div id="dirEvidence"></div>
+        <p id="dirMethod" class="hint"></p>
+      </details>
+    </section>
     <section id="leaders" aria-labelledby="lsTitle">
       <div class="title"><h2 id="lsTitle">跨板块选股 <small class="hint" id="lsTime"></small></h2><span id="lsCount" class="pill" role="status">正在读取</span></div>
       <div class="lsLine"><label>美东快照 <select id="lsHistory"><option value="0">最新一轮</option></select></label><span class="hint" id="lsNext"></span></div>

@@ -22,6 +22,7 @@ class WeekendTests(TestCase):
         rows=[bar(end,98),bar(end-300,100),bar(end-1800,80),bar(end+300,300),
               dict(bar(end-3600,55),v=0),dict(bar(end,65),s="xyz:OTHER")]
         self.assertEqual(weekend.intervals("MU",rows,end),dict(symbol="MU",end=end,five=-2,thirty=22.5))
+        self.assertEqual(weekend.intervals("MU",rows+[bar(end-900,100)],end)["fifteen"],-2)
         self.assertIsNone(weekend.intervals("MU",rows[1:],end))
         self.assertIsNone(weekend.tape("OTHER",end))
 

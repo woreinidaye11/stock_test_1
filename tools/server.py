@@ -23,6 +23,7 @@ import courier
 import classic
 import daily_review
 import daytrade
+import direction
 import double
 import exit_desk
 import hot
@@ -51,7 +52,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 73  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 74  # raise it with every change to the service, so that --open replaces an older one
 HOME_PATHS = {"/", "/live.html", "/index.html"}
 PAGE_PATHS = HOME_PATHS | {"/practice", "/practice/", "/practice/index.html", "/storage.html"}
 LANG_FILES = {"english.js", "language.js", "language.css"}
@@ -99,6 +100,7 @@ class Watch:
         self.last_poll = {}
         self.nights = night_quotes.NightQuotes(folder/"night.json")
         self.news = market_news.News(folder/"market-news.sqlite3")
+        self.direction = direction.Desk()
         self.warning = ""
         try:
             if (folder/"watchlist.json").exists():
@@ -440,6 +442,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(self.server.korea.snapshot())
         if path == "/api/news":
             return self.reply(self.server.watch.news.snapshot(self.server.watch, self.server.screen))
+        if path == "/api/direction":
+            query = parse_qs(route.query, keep_blank_values=True)
+            try:
+                symbol = direction.parse(query)
+            except ValueError:
+                return self.reply({"error": "oneSymbol"}, status=400)
+            watch = self.server.watch
+            return self.reply(watch.direction.lookup(watch, symbol))
         if path == "/api/bars":
             watch = self.server.watch
             if not watch.archive:
@@ -563,7 +573,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/live.js", "/chart.js", "/live.css", "/screen.js", "/journal.js", "/plan.js", "/stream.js", "/news.js", "/opening.js", "/double.js", "/icon-192.png",
                       "/parallel.js", "/mu-review.js", "/daily-review.js", "/briefings.js", "/claude-reports.js", "/rebound.js", "/exits.js", "/watching-results.json", "/fit-results.json", "/execution-results.json",
                       "/hybrid-results.json", "/hybrid.js", "/leverage.js", "/strength.js", "/surge-results.json", "/storage.html", "/storage.js", "/storage-cycle.json",
-                      "/luk.js", "/luk-results.json", "/messages.js", "/leadership.js", "/leadership.css"):
+                      "/luk.js", "/luk-results.json", "/messages.js", "/leadership.js", "/leadership.css",
+                      "/direction.js", "/direction.css"):
             name = path[1:]
         elif path == "/practice":
             self.send_response(302)

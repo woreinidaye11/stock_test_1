@@ -44,7 +44,7 @@ def intervals(symbol, candles, end):
     if end not in closes:
         return None
     out = dict(symbol=symbol,end=end)
-    for field, lag in (("five",300),("thirty",1800),("hour",3600)):
+    for field, lag in (("five",300),("fifteen",900),("thirty",1800),("hour",3600)):
         if end-lag in closes:
             change = (closes[end]/closes[end-lag]-1)*100
             if math.isfinite(change):
@@ -53,7 +53,7 @@ def intervals(symbol, candles, end):
 
 
 def tape(symbol, end):
-    if symbol not in BENCHMARKS:
+    if symbol not in KEEP:
         return None
     data = dict(type="candleSnapshot", req=dict(coin="xyz:"+symbol,interval="5m",
                 startTime=(end-3900)*1000, endTime=end*1000-1))
