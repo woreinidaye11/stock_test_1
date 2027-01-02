@@ -8,12 +8,14 @@
   <link rel="icon" href="icon-192.png">
   <link rel="stylesheet" href="live.css">
   <link rel="stylesheet" href="language.css">
+  <link rel="stylesheet" href="leadership.css">
   <script defer src="english.js"></script>
   <script defer src="language.js"></script>
   <script defer src="chart.js"></script>
   <script defer src="live.js"></script>
   <script defer src="parallel.js"></script>
   <script defer src="mu-review.js"></script>
+  <script defer src="leadership.js"></script>
   <script defer src="daily-review.js"></script>
   <script defer src="exits.js"></script>
   <script defer src="hybrid.js"></script>
@@ -55,6 +57,8 @@
       <button data-symbol="SOXL" hidden>SOXL <small>+3×</small></button>
       <button data-symbol="SOXS" hidden>SOXS <small>−3×</small></button>
       <a href="#leaders">跨板块选股</a>
+      <a href="#leadership" translate="no" id="labLink">转折与复盘</a>
+      <a href="#marketNews">新闻与策略</a>
       <a href="#luk">Martin Luk</a>
       <a href="#claude">Claude 简报</a>
       <a href="#briefings">定时复盘</a>
@@ -76,12 +80,22 @@
       <a href="#research">研究记录</a>
       <span id="barEnd"><button type="button" id="pick" aria-haspopup="dialog">选栏目</button><a href="#top" id="toTop" title="回到顶部" aria-label="回到顶部">↑<span> 顶部</span></a></span>
     </div>
+    <aside id="riskPulse" translate="no" hidden>
+      <div class="labLine"><strong id="pulseState"></strong><a href="#marketNews" id="pulseNews"></a></div>
+      <div id="pulseContent"></div>
+      <details id="pulseMore"><summary id="pulseSummary"></summary><div id="pulseTable"></div></details>
+    </aside>
     <section id="leaders" aria-labelledby="lsTitle">
       <div class="title"><h2 id="lsTitle">跨板块选股 <small class="hint" id="lsTime"></small></h2><span id="lsCount" class="pill" role="status">正在读取</span></div>
       <div class="lsLine"><label>美东快照 <select id="lsHistory"><option value="0">最新一轮</option></select></label><span class="hint" id="lsNext"></span></div>
       <p id="lsWarning" role="status" hidden></p>
       <p id="lsStatus">正在扫描各行业的急跌、回升和领涨股…</p>
       <div id="lsMovers"></div>
+      <div id="leadership" translate="no">
+        <div class="labLine"><h3 id="labTitle">转折与复盘</h3><span class="hint" id="labStamp"></span></div>
+        <div id="labTabs" role="group"></div>
+        <div id="labBody"></div>
+      </div>
       <div id="luk" translate="no">
         <div class="title"><h3 id="lukTitle">Martin Luk</h3><span class="pill" id="lukBadge"></span></div>
         <p id="lukProof" class="warn"></p>

@@ -12,6 +12,7 @@ import market
 import multiframe as mt
 import parallel
 import rebound
+import runner_study
 import strategy
 import today
 import trend
@@ -257,6 +258,10 @@ def replay(row, data):
             result.update(cross=hit,openingRef=ref)
     if hit or row.get("decision"):
         result.update(checkpoints(dict(row,hit=hit,ref=ref),bars,start,close))
+    if hit and start <= hit < close:
+        check = hit//BAR*BAR+2*BAR
+        if check<=close:
+            result["entryCheck"] = frame(dict(row,hit=hit,ref=ref),bars,check,start)
     if not (hit and ref):
         return result
     result["toClose"] = movement(ref,price,sign)
@@ -396,9 +401,13 @@ class Book:
         old = session["rows"].get(key,{})
         row = dict(old,**new)
         row.setdefault("archived",now)
+        if row.get("sale")!=old.get("sale") or row.get("sold")!=old.get("sold"):
+            row.pop("saleClose",None)
         # A signal or late fill can arrive after the first post-close report.
-        if any(row.get(k)!=old.get(k) for k in ("hit","ref","level","decision","detected","action")):
+        if any(row.get(k)!=old.get(k) for k in ("hit","ref","stop","level","decision","detected","action")):
             row.pop("path",None)
+            row.pop("runner",None)
+            row.pop("ambiguousStop",None)
         session["rows"][key] = row
 
     def watch_rebounds(self, server, day, now):
@@ -425,6 +434,7 @@ class Book:
                 path = row.get("path") or {}
                 if (not row.get("daily") or day<=settled and
                         (not path.get("close") or not path.get("coverage") or path.get("gaps")
+                         or (runner_study.terms(row) and not row.get("runner") and not row.get("ambiguousStop"))
                          or (exit_rules.study_mode(row) and "exitStudy" not in path)
                          or (row["source"]=="breakout" and row.get("hit") and "hybrid" not in path))):
                     pending.setdefault(row["symbol"],[]).append(row)
@@ -457,14 +467,56 @@ class Book:
                     old = r.get("path") or {}
                     if (not old or path.get("close") and path["coverage"]>=old["coverage"] and path["gaps"]<=old["gaps"]):
                         r["path"] = path
+                    if not r.get("runner") and runner_study.terms(r):
+                        runner_study.seed(r,tapes[day]["five"],[(d,*history[d][1:]) for d in sorted(history)])
                 if all(r.get("daily") and (r["day"]>settled or
                        (r.get("path") or {}).get("close") and r["path"]["coverage"]) for r in rows):
                     # Missing prints in thin ETFs can persist. Don't refetch them every cycle.
-                    self.retry[key] = now+14400 if any(t.get("path",{}).get("gaps") for t in rows) else 0
+                    self.retry[key] = now+14400 if any(t.get("path",{}).get("gaps") or
+                        runner_study.terms(t) and not t.get("runner") for t in rows) else 0
             except market.RateLimited:
                 self.blocked = now+900
             except (market.FeedError,OSError,KeyError,TypeError,ValueError):
                 logging.exception("Cannot review %s",name)
+
+    def follow(self, watch, settled, now):
+        """Continue old model entries with one completed daily bar per session.
+        Share watchlist prices first. Limit fallback requests after a restart.
+        """
+        end = parallel.session(settled)[1]
+        pending = {}
+        for session in self.sessions.values():
+            for row in session["rows"].values():
+                book = row.get("runner")
+                if runner_study.active(book) and (book["cursor"] < end or (
+                        row.get("sold") and row.get("sale") and row["sale"]<=settled and not row.get("saleClose"))):
+                    pending.setdefault(row["symbol"], []).append(row)
+        budget = 4
+        for symbol, rows in pending.items():
+            key = ("runner", symbol, settled)
+            if now < self.retry.get(key, 0):
+                continue
+            self.retry[key] = now+900
+            try:
+                cache = getattr(watch, "rows", {})
+                cached = cache.get(symbol, {}) if isinstance(cache, dict) else {}
+                history = cached.get("daily", [])
+                if not history or history[-1][0] < settled or cached.get("asOf",0)<end:
+                    if not budget or now < self.blocked:
+                        self.retry.pop(key, None)
+                        continue
+                    budget -= 1
+                    data = load_history(symbol)
+                    history = [(d, *data[d][1:]) for d in sorted(data)]
+                closes = {b[0]:b[4] for b in history if b[0]<=settled}
+                for row in rows:
+                    runner_study.advance(row["runner"], {}, history, end, daily=True)
+                    if row.get("sold") and row.get("sale") in closes:
+                        row["saleClose"] = closes[row["sale"]]
+            except market.RateLimited:
+                self.blocked = now+900
+            except (market.FeedError, OSError, LookupError, ValueError, TypeError):
+                logging.exception("Cannot extend holding study for %s", symbol)
 
     def publish(self, now, settled, live_day, warning):
         reports = []
@@ -476,6 +528,7 @@ class Book:
             rows = list(session.pop("rows").values())
             for r in rows:
                 r["warnings"] = current_warnings(r)
+                r["diagnosis"] = runner_study.diagnose(r)
                 study = r.get("path",{}).get("exitStudy")
                 if study:
                     r["exitComparison"] = exit_rules.comparison(r,study)
@@ -530,6 +583,7 @@ class Book:
                         monitor(row,quotes.get(row["symbol"]),now)
         changed = self.save()
         self.enrich(days,settled,now)
+        self.follow(server.watch,settled,now)
         for day in days & self.sessions.keys():
             for row in self.sessions[day]["rows"].values():
                 row["riskTiming"] = risk_timing(row)

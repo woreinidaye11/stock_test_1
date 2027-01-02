@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 
 import market
 import setups
+import weekend
 
 
 POLL = 180
@@ -32,6 +33,7 @@ def search(terms):
 FEEDS = (
     search('"AI chip" OR "chip export" OR Nvidia OR semiconductors OR Micron OR TSMC OR "AMD stock"'),
     search('"US strikes" OR "U.S. military" OR "Nasdaq futures" OR "Federal Reserve" OR "oil prices"'),
+    search('Iran OR Hormuz OR "Middle East" OR "airstrikes"'),
     "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114",
 )
 SOURCES = {
@@ -40,6 +42,15 @@ SOURCES = {
     "nbcnews.com": "NBC News", "npr.org": "NPR", "channelnewsasia.com": "CNA",
     "sec.gov": "SEC", "bis.gov": "BIS", "federalreserve.gov": "Federal Reserve",
 }
+
+
+def region(title):
+    for name, pattern in (("Iran", r"\b(iran(ian)?s?|tehran|hormuz)\b"),
+                          ("Cuba", r"\b(cubans?|cuba|havana)\b"),
+                          ("Ukraine", r"\b(ukrain(e|ian)s?|kyiv)\b")):
+        if re.search(pattern, title, re.I):
+            return name
+    return ""
 
 
 def topic(title):
@@ -53,6 +64,8 @@ def topic(title):
         if re.search(r"\b(earnings|revenues?|profit\w*|forecasts?|guidance|outlook|results)\b", t):
             return "earnings"
         return "chips"
+    if region(t) and re.search(r"\b(strikes?|struck|attacks?|war|retaliat\w*|conflict|drones?)\b", t):
+        return "conflict"
     if re.search(r"\b(military|airstrikes?|missiles?|warship|ceasefire|invasion|bombing|air strikes?)\b", t) or (
             re.search(r"\b(strikes?|struck|attacks?|hit)\b", t) and re.search(r"\b(u\.s\.?|us|trump|drones?|naval)\b", t)):
         return "conflict"
@@ -147,6 +160,7 @@ def context(watch, screen):
         model = screen.bounce
         rows = [r for r in model["rows"] if (r.get("next") if clock["open"] else r.get("day")) == clock["day"]] if model else None
     return dict(now=now, phase=phase, day=market.phase_day(clock, phase), prices=prices,
+                boundary=clock["boundary"], close=clock["close"], nextOpen=clock["nextOpen"],
                 closeDay=clock["day"], chips=setups.chip_context(funds), bounce=rows)
 
 
@@ -156,6 +170,7 @@ class News:
         self.path = path
         self.last = self.checked = self.working = 0
         self.items = []
+        self.weekend = weekend.Sample(path)
 
     def store(self, results, view):
         now = view["now"]
@@ -176,11 +191,13 @@ class News:
                                      ORDER BY published DESC, seen DESC, source""", (now-WINDOW, now, now))
             chosen = {}
             for row in records:
-                if row["topic"] not in chosen and link_ok(row["link"]):
+                place = region(row["title"]) if row["topic"] == "conflict" else ""
+                key = row["topic"], place
+                if key not in chosen and link_ok(row["link"]):
                     article = dict(row)
                     first = json.loads(article.pop("context"))
-                    article.update(atFirst=first["prices"], day=first["day"], phase=first["phase"])
-                    chosen[row["topic"]] = article
+                    article.update(atFirst=first["prices"], day=first["day"], phase=first["phase"], region=place)
+                    chosen[key] = article
         self.items = list(chosen.values())
         self.working, self.checked = working, now
         if working:
@@ -189,15 +206,26 @@ class News:
     def snapshot(self, watch, screen):
         data = context(watch, screen)
         now = data["now"]
+        if data["phase"] == "closed":
+            data["weekend"] = self.weekend.view(now, data["close"])
         return dict(data, checked=self.checked, last=self.last, working=self.working, total=len(FEEDS),
                     items=[x for x in self.items if now-WINDOW <= x["published"] <= x["seen"] <= now])
 
     def run(self, watch, screen):
         while True:
             try:
-                with ThreadPoolExecutor(len(FEEDS)) as pool:
-                    results = list(pool.map(fetch, FEEDS))
-                self.store(results, context(watch, screen))
+                with ThreadPoolExecutor(len(FEEDS)+3) as pool:
+                    now = int(time.time())
+                    closed = market.market_clock(now)["phase"] == "closed"
+                    quote = pool.submit(weekend.fetch) if closed else None
+                    pending = [pool.submit(fetch,url) for url in FEEDS]
+                    end = now//weekend.STEP*weekend.STEP
+                    tapes = [pool.submit(weekend.tape,k,end) for k in weekend.BENCHMARKS] if closed else []
+                    results = [job.result() for job in pending]
+                view = context(watch, screen)
+                self.store(results, view)
+                if quote and view["phase"] == "closed":
+                    self.weekend.update(quote.result(), view["close"], [job.result() for job in tapes])
             except Exception:
                 logging.exception("News refresh failed")
                 self.working, self.checked = 0, int(time.time())

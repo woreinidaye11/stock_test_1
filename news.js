@@ -25,7 +25,7 @@
   function marketView({phase, prices, items, working, last, now}) {
     const key = prices.SOXX ? 'SOXX' : 'SMH', sector = prices[key], q = prices.QQQ;
     const readings = Object.entries(prices).map(([k,v])=>k+' '+pct(v.change)+'（'+clock(v.asOf)+'）');
-    if (phase==='closed') return '美股休市。开盘后再看板块和大盘是否同向。';
+    if (phase==='closed') return '看板股票行情处于休市时段。周末永续合约仅供观察，不参与交易信号。';
     let comparison = '';
     if (sector && q && Math.abs(sector.asOf-q.asOf)<=60) {
       const gap = sector.change-q.change;
@@ -72,13 +72,14 @@
   }
 
   function render(info) {
+    window.KantuLab?.news(info);
     const {items, checked, working, total, now, last} = info;
     const stale = !last || now-last>420 || !working;
     const status = !checked ? '首次抓取中' : stale ? '更新失败 · 仅供回看' :
       (working<total ? '部分来源延迟 · ' : '美东 ')+clock(last);
     text('newsStatus',status);
     $('newsStatus').className='pill'+(stale || working<total?' warn':'');
-    const labels = items.map(i=>topics[i.topic][0]);
+    const labels = [...new Set(items.map(i=>topics[i.topic][0]))];
     text('newsTopics',labels.length ? labels.slice(0,3).join(' · ')+(labels.length>3?' 等 '+labels.length+' 类':'') :
       !checked ? '' : stale ? '暂无可用报道' : '近 48 小时未匹配到相关报道');
     text('newsPrices', marketView(info));
@@ -86,7 +87,7 @@
     const articles = items.map(item=>{
       const [label, note] = topics[item.topic];
       const article = el('article',''), meta = el('div','','hint');
-      meta.append(el('strong',label),item.source+' · 报道 '+stamp(item.published)+' · 首见 '+stamp(item.seen));
+      meta.append(el('strong',label+(item.region?' · '+item.region:'')),item.source+' · 报道 '+stamp(item.published)+' · 首见 '+stamp(item.seen));
       const link = el('a',item.title);
       link.href = item.link;
       link.target = '_blank';
@@ -116,6 +117,7 @@
       if (!info.checked) delay = 4000;
     } catch {
       if (request!==current) return;
+      window.KantuLab?.news(null);
       text('newsStatus','暂时无法更新');
       $('newsStatus').className='pill warn';
       text('newsTopics','');

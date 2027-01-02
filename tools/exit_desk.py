@@ -12,6 +12,7 @@ import exit_rules as rules
 import hybrid
 import market
 import multiframe
+import runner_study
 import strategy
 
 STEP = rules.STEP
@@ -146,6 +147,7 @@ class Desk:
                 if len(self.items)>=24 or any(x["symbol"]==name and x["left"] for x in self.items):
                     raise ValueError("已有同标的跟踪或达到 24 条上限，请先结束旧记录")
                 p["id"] = uuid.uuid4().hex
+                p["runner"] = runner_study.create(p["entry"],p["initial"],p["sign"],p["active"],"manual")
                 self.save([p,*self.items])
             self.updated = max(now,self.updated+1)
         self.updates.publish("board")
@@ -195,11 +197,16 @@ class Desk:
         with self.lock:
             items = deepcopy(self.items)
             for p in items:
-                if not p["left"]:
+                if p["left"] and "runner" not in p and p.get("active"):
+                    p["runner"] = runner_study.create(p["entry"],p.get("initial"),p["sign"],p["active"],"manual")
+                if not p["left"] and not runner_study.active(p.get("runner")):
                     continue
                 f = frames.get(p["symbol"])
                 if not f:
                     issues[p["id"]] = "等待行情"
+                    continue
+                runner_study.advance(p.get("runner"),f["bars"],f["days"],f["stamp"])
+                if not p["left"]:
                     continue
                 issue = rules.advance(p,f["bars"],f["days"],f["stamp"])
                 if not issue and p["left"] and not f["quote"]["warning"]:
@@ -227,7 +234,7 @@ class Desk:
         with watch.lock:
             main,errors = dict(watch.rows),dict(watch.errors)
         with self.lock:
-            tracked = {p["symbol"] for p in self.items if p["left"]}
+            tracked = {p["symbol"] for p in self.items if p["left"] or runner_study.active(p.get("runner"))}
         rows = list(watch.audit.exit_rows)
         # The original observer persists its result only after the trade ends.
         # Use its own retest check before showing an intraday position in progress.

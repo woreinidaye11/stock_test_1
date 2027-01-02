@@ -11,6 +11,7 @@ import claude_runner
 import phone
 import market
 from quiet_hours import adelaide
+import leadership
 import strategy
 import strength
 
@@ -87,6 +88,8 @@ def cross_sector(scan, event, now):
     data = fields(scan, "day slot kind updated requested stockCount late warnings missed picks movers spikes spikeCount "
                         "sectors leaders firstSeen lastPicks carry checked examined complete planned review")
     data["missing"] = len(scan.get("missing", []))
+    if scan.get("leadership"):
+        data["leadership"] = leadership.digest(scan["leadership"])
     study = scan.get("luk")
     if study and 0 < study.get("through", 0) <= now:
         data["luk"] = dict(fields(study, "through planned limited replay"),
@@ -121,13 +124,13 @@ def closing_summary(data):
     check = fields(report, "day slot started finished late notes themes requested missing plan")
     check["rows"] = [fields(r, "symbol price change asOf vwap five fifteen minutes expected")
                      for symbol, r in report.get("rows", {}).items() if symbol in wanted]
-    compact = fields(scan, "day kind updated stockCount missing missed firstSeen surgeLog complete planned movers picks luk")
+    compact = fields(scan, "day kind updated stockCount missing missed firstSeen surgeLog complete planned movers picks luk leadership")
     compact["extremes"] = [fields(r, "symbol price change sector stamp") for r in scan.get("rows", [])
                             if any(r["symbol"] in side for side in scan.get("movers", {}).values())]
     earlier = []
     for r in data.get("earlierReports", []):
         earlier.append(dict(fields(r, "title slot finished"), excerpt=r["text"][:450]))
-    return dict(missingInputs=data.get("missingInputs", []), checkpoint=check, scan=compact,
+    return dict(missingInputs=data.get("missingInputs", []), checkpoint=check, scan=compact, news=data.get("news", []),
                 dailyReview=daily, earlierExcerpts=earlier)
 
 
@@ -143,6 +146,11 @@ def prompt(event, now, data):
     if kind in ("open", "hour", "tail"):
         parts.append(PICKS)
     if kind in ("open", "hour", "tail", "close"):
+        if (data.get("scan") or {}).get("leadership"):
+            parts.append("简述 leadership 上涨家数占比、转向线索和板块共振，strong/weak 的 day、week、month 是相对 QQQ 的百分点。"
+                         "follow 核对上场观察股。转弱与集体见顶分开说，不能作为下单依据。")
+        if kind == "close":
+            parts.append("区分 diagnosis 的选股逆势、入场后失效和可能早退。runner 是假设持有的毛R，不得当成真实成交，缺数据不归因。")
         parts.append("独立列出 movers 里的涨跌各前三、相应涨跌幅与实际扫描时间，未入六只精选也要报。区分观察和现金单选。")
         if (data.get("scan") or {}).get("luk"):
             parts.append("luk 仅复盘首小时形态，side 为 1 看多、-1 看空，priority 标出振幅、均线方向与量符合的优先复核样本。matched 只说明过滤通过，filled 只是历史假设。"
@@ -176,10 +184,16 @@ def audit_data(audit, day):
             continue
         rows = []
         for r in session["rows"]:
+            if r.get("source") == "note":
+                continue
             if session["day"] == prior and r.get("sale") != day:
                 continue
             row = fields(r, "symbol index source label side state level stop hit detected seen checked archived "
-                            "action sale sold ref net daily warnings riskTiming decision failure late")
+                            "action sale sold ref net daily warnings riskTiming decision failure late diagnosis ambiguousStop")
+            book = r.get("runner")
+            if book and book["source"] != "manual":
+                row["runner"] = dict(fields(book, "source through sessions gap"),
+                                     legs=[fields(leg, "period current peak state ten twenty") for leg in book["legs"]])
             row["path"] = fields(r.get("path") or {}, "close coverage total gaps cross openingRef toClose "
                                                       "before first failed worst best mae mfe afterNotice")
             study = (r.get("path") or {}).get("exitStudy")
@@ -197,7 +211,7 @@ def collect(server, event, now):
     watch = server.watch
     kind, day, slot = event["kind"], event["day"], event["slot"]
     result = {"missingInputs": []}
-    result["news"] = [fields(x, "source title link published seen") for x in watch.news.items
+    result["news"] = [fields(x, "source title link published seen region") for x in watch.news.items
                       if now - 86400 <= x["published"] <= x["seen"] <= now][:8]
     if kind in ("morning", "evening", "before", "close"):
         report = snapshot_at(watch.briefings, event, now)

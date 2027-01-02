@@ -133,6 +133,7 @@
       const warning=report?.warning;
       const wasOffline=report?.offline;
       report=latest;
+      window.KantuLab?.audit(latest);
       const days=latest.sessions||[];
       select.hidden=!days.length;
       select.replaceChildren(...days.map(s=>new Option('美东 '+s.day,s.day)));

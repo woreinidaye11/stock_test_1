@@ -2,6 +2,8 @@
 
 [中文说明](README.zh-CN.md)
 
+**v72** adds [market breadth, sector breakdowns, relative leaders and daily reviews](http://127.0.0.1:8765/#leadership). Compare two hypothetical EMA exits through 10R and 20R without changing the original cash plan. During closures, [the top panel](http://127.0.0.1:8765/#riskPulse) separates weekend perpetual contracts from stock prices. [News](http://127.0.0.1:8765/#marketNews) keeps regional conflicts separate. [Data sources, timing and limits](docs/market-review.md).
+
 The [Martin Luk October case study](docs/luk-rejection.md) checks the reported monthly return and tests failed bounces, re-entry after stops and inverse ETF execution. See the [five-minute replay results](docs/luk-rejection.csv). Live alerts are unchanged.
 
 The [monthly return study](docs/monthly-50.md) compares the v71 cash rules, adding to winners, sector rotation and individual leaders. The [monthly CSV](docs/monthly-50.csv) covers 200 complete months for funds and 131 for individual leaders. This offline study leaves dashboard signals unchanged.

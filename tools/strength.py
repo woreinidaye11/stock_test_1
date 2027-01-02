@@ -14,6 +14,7 @@ import urllib.error
 import urllib.parse
 
 import hot
+import leadership
 import luk_scan
 import market
 import multiframe
@@ -177,7 +178,8 @@ def quote(item, days, now, stocks):
     sector, turnover = stocks[s]
     high, low = meta.get("regularMarketDayHigh"), meta.get("regularMarketDayLow")
     valid = all(market.positive(x) for x in (high,low)) and low <= row["price"] <= high
-    return dict(row, symbol=s, name=meta.get("shortName") or s, sector=SECTORS.get(sector,sector or "未分类"),
+    return dict(row, **leadership.history([prices.get(d) for d in days]),
+                symbol=s, name=meta.get("shortName") or s, sector=SECTORS.get(sector,sector or "未分类"),
                 stock=meta["instrumentType"]=="EQUITY", turnover=turnover, stamp=stamp,
                 lag=min(now, close)-stamp > MAX_AGE, low=low if valid else None, high=high if valid else None,
                 position=round((row["price"]-low)/(high-low),3) if valid and high>low else None)
@@ -384,6 +386,7 @@ def summary(report):
     by_name = {r["symbol"]:r for r in report["rows"]}
     return dict(day=report["day"], slot=report["slot"], kind=report["kind"], updated=report["updated"],
                 stocks=report["stockCount"], total=report["requested"],
+                leadership={k: report["leadership"][k] for k in ("strong","weak")} if "leadership" in report else {},
                 picks=[dict(p,price=by_name[p["symbol"]]["price"],change=by_name[p["symbol"]]["change"])
                        for p in report["picks"]])
 
@@ -419,6 +422,8 @@ class Scanner:
         self.latest = read(self.path(self.log[0]["slot"]), {}) if self.log else {}
         if self.latest.get("rows") and "movers" not in self.latest:
             self.latest["movers"] = movers(self.latest["rows"])
+        if self.latest.get("rows") and not self.latest.get("leadership"):
+            self.reconstruct(self.latest)
         self.detail = read(self.root/"checks.json", {})
         expected = len(luk_scan.candidates(self.latest)) if self.latest.get("rows") else 0
         prior_study = self.detail.get("luk") or {}
@@ -434,6 +439,34 @@ class Scanner:
         self.updated = int(time.time())
         self.updates.publish("board")
 
+    def reconstruct(self, report):
+        def cached(name):
+            raw = read(self.root.parent/"luk-lab"/(name+"-1d.json.gz"), {})
+            try:
+                if raw["meta"]["symbol"]==name and raw["meta"]["currency"]=="USD":
+                    closes = raw["indicators"]["quote"][0]["close"]
+                    return {str(market.day_of(t)):c for t,c in zip(raw["timestamp"],closes)
+                            if market.positive(t) and market.positive(c)}
+            except (TypeError, LookupError, ValueError, OverflowError, OSError):
+                pass
+            return {}
+        if report.get("day"):
+            leadership.supplement(report["rows"],days_before(report["day"]),cached)
+        report["leadership"] = self.analyze(report)
+
+    def analyze(self, report):
+        if not report.get("day"):
+            return leadership.evaluate(report)
+        prior = strategy.previous(report["day"])
+        before = next((r for r in self.log if r.get("day")==prior and r["slot"]==max(slots(prior))), None)
+        if before and before.get("updated",0)>=market.session(date.fromisoformat(report["day"]))[0]:
+            before = None
+        if before and not before.get("leadership"):
+            archive = read(self.path(before["slot"]), {})
+            if archive.get("day")==prior and archive.get("rows"):
+                before = dict(before, leadership=leadership.evaluate(archive))
+        return leadership.evaluate(report, before)
+
     def record(self, report):
         slot = report["slot"]
         prior = strategy.previous(report["day"])
@@ -441,6 +474,7 @@ class Scanner:
         report["carry"] = compare(report, before) if before else []
         report["lastPicks"] = compare(report,self.log[0]) if self.log and self.log[0]["day"]==report["day"] and self.log[0]["slot"]<slot else []
         report["firstSeen"] = first_seen(report,self.log)
+        report["leadership"] = self.analyze(report)
         save(self.path(slot), report)
         recent = [summary(report)]+[r for r in self.log if r["slot"]!=slot]
         save(self.root/"history.json", recent[:150])
@@ -455,6 +489,8 @@ class Scanner:
             report = read(self.path(selected),{}) if any(r["slot"]==selected for r in self.log) else {}
         if report.get("rows") and "movers" not in report:
             report = dict(report, movers=movers(report["rows"]))
+        if report.get("rows") and not report.get("leadership"):
+            self.reconstruct(report)
         detail = self.detail
         checks = detail if not selected and detail.get("slot")==report.get("slot") else report.get("checks",{})
         completed = {r["slot"] for r in self.log if r["day"]==day and r["kind"]!="补扫"}

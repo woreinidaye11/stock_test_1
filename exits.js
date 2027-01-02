@@ -174,6 +174,7 @@
       const next=await call();
       const first=!snapshot, old=symbol.value;
       snapshot=next;
+      window.KantuLab?.plans(next);
       lastPhase=board.clock.phase;
       const names=Object.keys(next.quotes);
       if (names.join()!==Array.from(symbol.options,x=>x.value).join()) {
