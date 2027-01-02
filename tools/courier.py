@@ -6,7 +6,7 @@ When the order is reached        bought, and when it is sold
 Every hour, if switched on       the scan, starting with "nothing to do"
 After the close                  what became of it, and what comes next. Not before the quiet hours are over
 
-From 03:00 to 07:00 in Adelaide nothing is sent, whatever the switches say. Those messages are only recorded.
+From 03:00 to 07:00 in Adelaide only explicitly enabled conflict alerts may ring.
 """
 import logging
 import threading
@@ -14,6 +14,7 @@ import time
 from datetime import date
 
 import claude_alerts
+import conflict_news
 import market
 import phone
 import picks
@@ -41,6 +42,18 @@ class Courier:
         self.local, self.read = local, read
         self.phone, self.picks = phone.Phone(local, updates), picks.Picks(local)
         self.looked = 0
+        self.wake = threading.Event()
+
+    def conflicts(self, events, now):
+        """Cross-source attack reports are independent of the trading calendar."""
+        if not self.phone.conflicts_enabled():
+            return
+        for e in events:
+            msg = conflict_news.notification(e,now)
+            if msg:
+                key = f"conflict-{e['key']}-{e['seen']}"
+                if self.phone.say(key,msg,now+1800,now,"conflict"):
+                    self.wake.set()
 
     def settings(self):
         return strength.read(self.local/"push.json", {})
@@ -120,6 +133,8 @@ class Courier:
         board = self.read()
         clock, b = board["clock"], board.get("breakout")
         if not b:
+            if self.phone.conflicts_enabled():
+                self.phone.step(now,True)
             return 30
         settings = self.settings()
         self.refresh(now)
@@ -128,9 +143,13 @@ class Courier:
             self.session(board, now, settings, report)
         self.after(board, now, settings)
         listening = self.expects(clock, b["start"], now)
-        self.phone.step(now, listening)
-        if not listening and not clock["open"] and not any(r["state"] in ("new", "sent") for r in self.phone.rows[-5:]):
+        live = listening or self.phone.conflicts_enabled()
+        self.phone.step(now, live)
+        pending = any(r["state"] in ("new","sent") for r in self.phone.rows)
+        if not live and not clock["open"] and not pending:
             self.phone.rest(f"**今天的提醒结束了。**下一条大约 {tonight.when(b['start']-EARLY)}，到时候会开一个新的会话，这里的记录不会删。", now)
+        if pending:
+            return 5
         return 8 if listening and not quiet(now) else 45
 
     def ask(self, now):
@@ -143,8 +162,12 @@ class Courier:
     def run(self, scanner):
         while True:
             pause = 60
+            self.wake.clear()
             try:
                 now = int(time.time())
+                if any(r["kind"]=="conflict" and r["state"] in ("new","sent") for r in self.phone.rows):
+                    # A missing price feed must not block an urgent notification.
+                    self.phone.step(now,True)
                 self.ask(now)
                 pause = self.step(now, scanner.snapshot(now) if scanner and self.switches().get("hourly") else None)
             except (OSError, ValueError, LookupError, TypeError) as exc:
@@ -152,7 +175,7 @@ class Courier:
                 pause = 20
             except Exception:
                 logging.exception("Courier suspended for a minute")
-            time.sleep(pause)
+            self.wake.wait(pause)
 
     def start(self, scanner):
         threading.Thread(target=self.run, args=(scanner,), daemon=True).start()

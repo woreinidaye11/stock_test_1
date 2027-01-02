@@ -13,6 +13,7 @@ from urllib.parse import quote, urlsplit
 import urllib.request
 import xml.etree.ElementTree as ET
 
+import conflict_news
 import market
 import setups
 import weekend
@@ -73,6 +74,8 @@ def topic(title):
         return "rates"
     if re.search(r"\b(nasdaq|stock futures|oil prices|crude oil|brent)\b", t):
         return "market"
+    if conflict_news.identify(title):
+        return "conflict"
     return None
 
 
@@ -170,6 +173,8 @@ class News:
         self.path = path
         self.last = self.checked = self.working = 0
         self.items = []
+        self.events = []
+        self.on_events = None
         self.weekend = weekend.Sample(path)
 
     def store(self, results, view):
@@ -198,10 +203,22 @@ class News:
                     first = json.loads(article.pop("context"))
                     article.update(atFirst=first["prices"], day=first["day"], phase=first["phase"], region=place)
                     chosen[key] = article
+            # Keep the first corroborated event even after commentary displaces
+            # the latest headline for a country. Older rows anchor deduplication.
+            raw = db.execute("""SELECT source,title,link,published,seen FROM stories
+                               WHERE topic='conflict' AND published<=seen AND seen<=?""", (now,))
+            events = conflict_news.collect((r for r in raw if r["source"] in SOURCES.values()
+                                            and link_ok(r["link"])),now)
         self.items = list(chosen.values())
+        self.events = events
         self.working, self.checked = working, now
         if working:
             self.last = now
+            if self.on_events and events:
+                try:
+                    self.on_events(events, now)
+                except Exception:
+                    logging.exception("Conflict notification unavailable")
 
     def snapshot(self, watch, screen):
         data = context(watch, screen)
@@ -209,6 +226,8 @@ class News:
         if data["phase"] == "closed":
             data["weekend"] = self.weekend.view(now, data["close"])
         return dict(data, checked=self.checked, last=self.last, working=self.working, total=len(FEEDS),
+                    events=[e for e in self.events if 0<=now-e["seen"]<conflict_news.DISPLAY
+                            and all(s["seen"]<=now for s in e["sources"])],
                     items=[x for x in self.items if now-WINDOW <= x["published"] <= x["seen"] <= now])
 
     def run(self, watch, screen):
@@ -222,11 +241,16 @@ class News:
                     end = now//weekend.STEP*weekend.STEP
                     tapes = [pool.submit(weekend.tape,k,end) for k in weekend.BENCHMARKS] if closed else []
                     results = [job.result() for job in pending]
-                view = context(watch, screen)
-                self.store(results, view)
+                    # Queue news immediately. Illiquid weekend symbols may time out.
+                    view = context(watch, screen)
+                    self.store(results, view)
                 if quote and view["phase"] == "closed":
                     self.weekend.update(quote.result(), view["close"], [job.result() for job in tapes])
             except Exception:
                 logging.exception("News refresh failed")
                 self.working, self.checked = 0, int(time.time())
-            time.sleep(POLL)
+            # Resume quickly after Windows sleep even when a relative sleep
+            # timer would otherwise still have several minutes left.
+            due = time.time()+POLL
+            while 0 < (remaining := due-time.time()) <= POLL:
+                time.sleep(min(10,remaining))

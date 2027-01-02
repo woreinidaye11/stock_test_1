@@ -97,8 +97,12 @@ def fetch():
         with urllib.request.urlopen(request, timeout=6) as response:
             stamp = int(parsedate_to_datetime(response.headers["Date"]).timestamp())
             rows = parse(json.loads(response.read(1_000_000)))
-            if 0 <= time.time()-stamp <= 120:
-                return stamp, rows
+            received = time.time()
+            # HTTP Date is second-granular. Allow a small clock offset after
+            # Windows resumes, but never archive a timestamp in our future.
+            if -2 <= received-stamp <= 120:
+                return min(stamp,int(received)), rows
+            logging.warning("Weekend snapshot outside the time window")
     except Exception as exc:
         logging.warning("Weekend proxy: %s", type(exc).__name__)
     return None

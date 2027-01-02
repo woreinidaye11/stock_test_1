@@ -4427,7 +4427,7 @@ window.KantuEnglish = Object.freeze({
   "美东收线": "ET close",
   "美东收线 {1} · 行情 {2}": "ET close {1} · Action {2}",
   "美东时间 · 各策略分开统计，含观察和研究记录 · 实际盈亏以券商为准": "ET time · Strategies separated and counted individually, including observation and research logs · Actual P&L based on broker data",
-  "美东时间 · 每 3 分钟查询 Google 新闻和 CNBC，按标题关键词分组。每组列出近 48 小时最新一篇。报道可能延迟或更新，首次记录从本机抓到标题时算起。只作背景参考，新闻不触发交易或提醒。": "ET time · Every 3 minutes check Google News and CNBC, group by title keywords. List the most recent article within the last 48 hours for each group. Reports may be delayed or updated. first recorded timestamp is when the headline is captured locally. For background only. news does not trigger trades or alerts.",
+  "普通新闻用美东时间，约每 3 分钟查询 Google 新闻和 CNBC，分组保留近 48 小时最新标题。军事打击报道单独置顶 24 小时。可选全天多来源提醒。新闻不触发交易。": "Regular headlines use ET. Google News and CNBC are checked about every three minutes for the latest story per topic over 48 hours. Strike reports stay pinned for 24 hours. Optional 24/7 alerts require multiple sources. News never triggers a trade.",
   "美元": "USD",
   "美元。": "Dollar.",
   "美元且达到": "and at least",

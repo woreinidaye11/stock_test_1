@@ -5,9 +5,9 @@ until when it counts, and the session stays open until the next evening. The das
 session was started for each message, had to sit out two minutes and was gone when somebody tapped on it.
 
 The session only runs the command below. What it is given comes from tools/todo.py: fixed sentences, tickers, prices and
-the number of shares. Nothing is sent from 03:00 to 07:00 in Adelaide, those messages are only recorded.
+the number of shares. Only explicitly enabled corroborated conflict alerts may bypass quiet hours.
 
-python tools/phone.py on | off | status | test
+python tools/phone.py on | off | status | test | conflict-on | conflict-off
 python tools/phone.py --wait        used by the session: the next message as JSON
 """
 import argparse
@@ -118,6 +118,10 @@ class Phone:
     def enabled(self):
         return bool(strength.read(self.config, {}).get("phone"))
 
+    def conflicts_enabled(self):
+        settings = strength.read(self.config, {})
+        return bool(settings.get("phone") and settings.get("conflict24h"))
+
     def keep(self):
         self.rows = self.rows[-KEEP:]
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -133,7 +137,9 @@ class Phone:
         with self.lock:
             if self.find(key):
                 return False
-            state = "off" if not self.enabled() else "muted" if quiet(now) else "new"
+            urgent = kind=="conflict" and self.conflicts_enabled()
+            off = not self.enabled() or (kind=="conflict" and not urgent)
+            state = "off" if off else "muted" if quiet(now) and not urgent else "new"
             self.rows.append(dict(key=key, kind=kind, at=int(now), until=int(until), act=bool(message.get("act")), text=message["text"][:MOST],
                                   detail=message.get("detail") or message["text"], state=state))
             self.keep()
@@ -142,7 +148,8 @@ class Phone:
     def view(self, now, count=60):
         with self.lock:
             rows = [dict(r, stateText=STATES.get(r["state"], r["state"]), open=now <= r["until"]) for r in self.rows[-count:][::-1]]
-            return dict(enabled=self.enabled(), rows=rows, listening=now-self.box.heard() < SILENT, opened=self.line.get("started"))
+            return dict(enabled=self.enabled(), conflict24h=self.conflicts_enabled(), rows=rows,
+                        listening=now-self.box.heard() < SILENT, opened=self.line.get("started"))
 
     # the session
 
@@ -200,8 +207,12 @@ class Phone:
         for r in waiting:
             if r["state"] == "new" and now > r["until"]:
                 self.mark(r, "late")
-        waiting = [r for r in waiting if r["state"] != "late"]
-        if not self.enabled() or quiet(now) and not waiting:
+            elif r["state"] == "new" and r["kind"]=="conflict" and not self.conflicts_enabled():
+                self.mark(r,"off")
+            elif r["state"] == "new" and quiet(now) and r["kind"]!="conflict":
+                self.mark(r,"muted")
+        waiting = [r for r in waiting if r["state"] in ("new","sent")]
+        if not self.enabled() or quiet(now) and not waiting and not self.conflicts_enabled():
             return
         awake = self.line.get("ident") and not self.line.get("resting") and now-max(self.box.heard(), self.line.get("started", 0)) < SILENT
         if (listening or waiting) and not awake and now >= self.line.get("retry", 0):
@@ -233,16 +244,16 @@ class Phone:
             self.keep()
 
 
-def switch(local, on):
+def switch(local, on, setting="phone"):
     path = local/"claude-reports.json"
     settings = strength.read(path, {})
-    settings["phone"] = on
+    settings[setting] = on
     strength.save(path, settings)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("mode", nargs="?", choices=("on", "off", "status", "test"))
+    parser.add_argument("mode", nargs="?", choices=("on", "off", "status", "test", "conflict-on", "conflict-off"))
     parser.add_argument("--wait", action="store_true")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
@@ -251,6 +262,9 @@ if __name__ == "__main__":
     elif args.mode in ("on", "off"):
         switch(LOCAL, args.mode == "on")
         print("手机提醒", "已打开" if args.mode == "on" else "已关闭")
+    elif args.mode in ("conflict-on","conflict-off"):
+        switch(LOCAL, args.mode=="conflict-on", "conflict24h")
+        print("全天军事冲突提醒", "已打开" if Phone().conflicts_enabled() else "未启用")
     elif args.mode == "test":
         strength.save(LOCAL/"notify"/"ask.json", dict(test=int(time.time())))
         print("看板服务会在两三分钟内发一条测试" if strength.read(LOCAL/"claude-reports.json", {}).get("phone") else "手机提醒没有打开：python tools/phone.py on")

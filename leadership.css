@@ -10,6 +10,12 @@
 .labLine {justify-content:space-between}
 .labBaseline {font-size:13px; padding:9px 0}
 .labStory {font-size:13px; margin-top:3px}
+.labConflict {margin:10px 0; padding:11px 14px; border-radius:8px; background:var(--wash); border-inline-start:3px solid var(--ema)}
+.labConflict .labLine > :first-child {font-size:16px; font-weight:700; color:var(--ink)!important}
+.labConflict .labLine b {font-size:12px}
+.labConflict .labStory a {font-weight:600}
+.labSources {display:grid; gap:6px; font-size:13px; overflow-wrap:anywhere}
+.labReceipt {display:inline-block; margin-top:7px; font-size:13px}
 .labGrid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px}
 #labTabs {display:flex; flex-wrap:wrap; gap:5px; margin:8px 0 12px}
 #labTabs button, .labThemes button {border:1px solid var(--line); border-radius:7px; background:var(--card); padding:7px 13px; cursor:pointer; font-size:13px; color:var(--ink)}

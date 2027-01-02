@@ -2,6 +2,8 @@
 
 [中文说明](README.zh-CN.md)
 
+**v73** keeps reports of military strikes [pinned for 24 hours](http://127.0.0.1:8765/#marketNews). Optional [Claude phone alerts](docs/phone.md) can run on weekends and during quiet hours. The service needs an awake, connected PC. [Check dispatch status](http://127.0.0.1:8765/#messages).
+
 **v72** adds [market breadth, sector breakdowns, relative leaders and daily reviews](http://127.0.0.1:8765/#leadership). Compare two hypothetical EMA exits through 10R and 20R without changing the original cash plan. During closures, [the top panel](http://127.0.0.1:8765/#riskPulse) separates weekend perpetual contracts from stock prices. [News](http://127.0.0.1:8765/#marketNews) keeps regional conflicts separate. [Data sources, timing and limits](docs/market-review.md).
 
 The [Martin Luk October case study](docs/luk-rejection.md) checks the reported monthly return and tests failed bounces, re-entry after stops and inverse ETF execution. See the [five-minute replay results](docs/luk-rejection.csv). Live alerts are unchanged.
@@ -64,9 +66,9 @@ Run `python -m unittest discover -s tools -v` for offline checks.
 
 ### News and strategy
 
-Expand **新闻与策略** to compare chip and macro headlines with market moves and confirmed daily signals. When the scanner supplies a rebound model, the panel also shows its closing conditions. The comparison against QQQ requires quotes at most two minutes old and no more than a minute apart. Only direct quotes are shown for SOXL and SOXS. News does not change orders, strategy rules or alerts.
+Expand **新闻与策略** to compare chip and macro headlines with market moves and confirmed daily signals. When the scanner supplies a rebound model, the panel also shows its closing conditions. The comparison against QQQ requires quotes at most two minutes old and no more than a minute apart. Only direct quotes are shown for SOXL and SOXS. News does not change orders, strategy rules or trade alerts.
 
-Every three minutes the server checks two fixed Google News RSS searches and CNBC without submitting holdings or the watchlist. It groups selected publishers' English headlines by keyword, showing the newest matching story per topic from the last 48 hours. The two timestamps are publication and first local observation in US Eastern time. Coverage can lag, change or miss events. Coincident price moves do not establish causality.
+About every three minutes the server checks three fixed Google News RSS searches and CNBC without submitting holdings or the watchlist. It groups selected publishers' English headlines by keyword, showing the newest matching story per topic from the last 48 hours. Regular headlines use US Eastern time. Pinned alerts use Adelaide time for both publication and first local observation. Coverage can lag, change or miss events. Coincident price moves do not establish causality.
 
 The local archive at `.kantu-local/market-news.sqlite3` keeps 90 days of headlines, links and available quote and signal snapshots. Use `seen` as the earliest time the information was available on this PC. Missing prices stay missing. The panel tracks changes within the same session only. Existing backtests exclude news.
 

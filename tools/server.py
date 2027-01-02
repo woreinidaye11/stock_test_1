@@ -51,7 +51,7 @@ HOST, PORT = "127.0.0.1", 8765
 PHONE_PORT = 8766
 URL = f"http://{HOST}:{PORT}"
 PLAN_SYMBOLS = 8        # positions and the stocks under them do not use up the owner's own list
-VERSION = 72  # raise it with every change to the service, so that --open replaces an older one
+VERSION = 73  # raise it with every change to the service, so that --open replaces an older one
 HOME_PATHS = {"/", "/live.html", "/index.html"}
 PAGE_PATHS = HOME_PATHS | {"/practice", "/practice/", "/practice/index.html", "/storage.html"}
 LANG_FILES = {"english.js", "language.js", "language.css"}
@@ -731,6 +731,7 @@ def main():
             server.watch.briefings = briefings.Book(LOCAL,server.updates)
             server.watch.claude_reports = claude_reports.Reports(LOCAL)
             server.courier = courier.Courier(LOCAL, server.updates)
+            server.watch.news.on_events = server.courier.conflicts
             try:
                 server.watch.archive = watch_bars.Archive(LOCAL/"watch-bars.sqlite3")
             except Exception:

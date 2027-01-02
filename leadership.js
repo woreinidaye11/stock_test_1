@@ -59,10 +59,49 @@
     b.onclick=click;
     return b;
   }
-  let news, scan, archive, audit, plans, selected=0, theme='存储', day='';
+  let news, scan, archive, audit, plans, alerts, selected=0, theme='存储', day='';
   const pulse = $('riskPulse');
+  const adelaideTime = new Intl.DateTimeFormat('en-US',{timeZone:'Australia/Adelaide',month:'2-digit',day:'2-digit',
+    hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  function conflictCard(e,full) {
+    const card=make('article','','labConflict');
+    const time=t=>adelaideTime.format(t*1000);
+    const label=e.corroborated ? tr('多家媒体报道','Multiple sources') : tr('单一来源 · 待核实','Single source · Unverified');
+    const heading=tr(e.zh,e.en);
+    const title=full ? make('strong',heading) : link(heading,'#marketNews');
+    card.append(line(title,make('b',label,'warn')));
+    const delay=Math.floor((e.seen-e.published)/60);
+    card.append(hint(tr('阿德莱德 · 报道 ','Adelaide · Published ')+time(e.published)+tr(' · 本机首见 ',' · First seen ')+time(e.seen)+
+      (delay>=15?tr(' · 延迟 ',' · Delay ')+delay+tr(' 分钟',' min'):'')+
+      tr(' · 报道时间并非事发时间',' · Publication time only')));
+    const refs=make('div','',full?'labSources':'labStory');
+    for(const s of e.sources){
+      const a=link(full?s.source+' · '+time(s.published)+' · '+s.title:s.source,s.link);
+      a.title=s.title;
+      a.target='_blank';
+      a.rel='noopener noreferrer';
+      refs.append(a);
+    }
+    card.append(refs);
+    if(e.corroborated && alerts){
+      const msg=alerts.rows.find(r=>r.key==='conflict-'+e.key+'-'+e.seen);
+      const states={
+        requested:tr('Claude 已提交','Requested via Claude'), new:tr('等待发送','Queued'),
+        sent:tr('等待 Claude 回执','Awaiting Claude receipt'), failed:tr('发送失败','Failed'),
+        unverified:tr('回执未确认','Unconfirmed'), suppressed:tr('Claude 未发出','Suppressed'),
+        late:tr('已过时，未发送','Expired'), off:tr('提醒未开启','Alerts off')
+      };
+      const state=msg?states[msg.state]:alerts.conflict24h?tr('暂无发送记录','No dispatch recorded'):states.off;
+      const a=link((state||msg?.stateText||'—')+(msg?.done?' · '+time(msg.done):'')+' ↗','#messages');
+      a.className='labReceipt';
+      card.append(a);
+    }
+    return card;
+  }
   function drawNews() {
     if (news === undefined) return;
+    const events=news?.events||[];
+    $('conflictList')?.replaceChildren(...events.map(e=>conflictCard(e,true)));
     if (!news) {
       pulse.hidden=false;
       text('pulseState',tr('新闻与盘外行情连接中断，等待重试','News and extended data disconnected. Retrying.'));
@@ -74,15 +113,16 @@
     const {phase, weekend:w, items, last, now, working, total} = news;
     const closed=phase==='closed';
     const conflicts=items.filter(i=>i.topic==='conflict' && i.region && now-i.published<12*3600);
-    pulse.hidden=!closed && !conflicts.length;
+    pulse.hidden=!closed && !conflicts.length && !events.length;
     if (pulse.hidden) return;
     text('pulseState',closed?tr('股票行情休市 · 上次收盘 ','Stock feed closed · Last close ')+news.closeDay:
       tr('近期地缘新闻 · 仅供参考','Recent conflict headlines · Context only'));
     text('pulseNews',tr('新闻与策略 ','News & strategy ')+(!working || now-last>420 ?
       tr('更新延迟','Delayed') : working+'/'+total+' · '+stamp(last))+' ↗');
     const box=$('pulseContent');
-    box.replaceChildren();
+    box.replaceChildren(...events.map(e=>conflictCard(e,false)));
     for (const item of conflicts.slice(0,3)) {
+      if(events.some(e=>e.sources.some(s=>s.link===item.link))) continue;
       const a=link(item.title,item.link);
       a.target='_blank';
       a.rel='noopener noreferrer';
@@ -292,6 +332,7 @@
     market:(value,isHistory)=>{scan=value;archive=isHistory;if(selected<2)drawLab();},
     audit:value=>{audit=value;if(selected>=2)drawLab();},
     plans:value=>{plans=value;if(selected===2)drawLab();},
+    alerts:value=>{alerts=value;if(news?.events?.length)drawNews();},
     news:value=>{news=value;drawNews();}
   };
   document.addEventListener('kantulanguage',()=>{drawNews();drawLab();});

@@ -131,6 +131,7 @@ def closing_summary(data):
     for r in data.get("earlierReports", []):
         earlier.append(dict(fields(r, "title slot finished"), excerpt=r["text"][:450]))
     return dict(missingInputs=data.get("missingInputs", []), checkpoint=check, scan=compact, news=data.get("news", []),
+                conflicts=data.get("conflicts", []),
                 dailyReview=daily, earlierExcerpts=earlier)
 
 
@@ -140,6 +141,9 @@ def prompt(event, now, data):
     target = dict(event, observed=now, adelaide=adelaide(now).isoformat(), opening=start, closing=end,
                   etOffsetHours=(9.5 - (start % 86400) / 3600))
     parts = [COMMON, PROMPTS[kind]]
+    if data.get("conflicts"):
+        parts.append("开头单列军事冲突报道。按 conflicts 内的来源和时间核实，说明首见延迟。未获多来源印证时注明单一来源。"
+                     "发布时间不等于事发时间，不从标题推断开战、市场因果或交易指令。")
     if kind == "close":
         data = closing_summary(data)
         parts.append("早先简报仅为节选。缺失触发价、分钟覆盖不全时说明无法核实是否触价。下场模型信号不是现金计划。")
@@ -166,7 +170,7 @@ def with_times(value, key=""):
     if isinstance(value, list):
         return [with_times(x, key) for x in value]
     if (key in ("slot", "started", "finished", "observed", "asOf", "broadAt", "missed", "checked",
-                "stamp", "examined", "updated", "end", "quarterEnd", "seen", "hit", "detected", "since", "published", "at", "through")
+                "stamp", "examined", "updated", "end", "quarterEnd", "seen", "hit", "detected", "since", "published", "corroborated", "at", "through")
             and isinstance(value, (float, int)) and 1_500_000_000 < value < 2_500_000_000):
         opening = market.session(market.day_of(value))[0]
         offset = 34200 - opening % 86400
@@ -213,6 +217,10 @@ def collect(server, event, now):
     result = {"missingInputs": []}
     result["news"] = [fields(x, "source title link published seen region") for x in watch.news.items
                       if now - 86400 <= x["published"] <= x["seen"] <= now][:8]
+    result["conflicts"] = [dict(fields(e, "zh seen published corroborated"),
+                                sources=[fields(x,"title source link published seen") for x in e["sources"][:3]])
+                           for e in getattr(watch.news,"events",[]) if now-86400 <= e["seen"] <= now
+                           and all(x["seen"]<=now for x in e["sources"])][:3]
     if kind in ("morning", "evening", "before", "close"):
         report = snapshot_at(watch.briefings, event, now)
         if report and kind != "close":
@@ -322,6 +330,7 @@ class Reports:
                     return
                 event = dict(event, title=TITLES[kind] + " · 补做", catchUp=True)
                 data["news"] = []
+                data["conflicts"] = []
             data["earlierReports"] = [fields(r, "title slot finished text") for r in self.history()
                                       if r["day"] == event["day"] and r["kind"] in TITLES and r["status"] == "ok"
                                       and r.get("finished", now) <= slot]

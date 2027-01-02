@@ -77,6 +77,11 @@ class WeekendTests(TestCase):
             self.assertIsNone(weekend.fetch())
             response.headers["Date"]="Mon, 28 Dec 2026 08:00:00 GMT"
             self.assertEqual(weekend.fetch()[0],NOW)
+            response.headers["Date"]="Mon, 28 Dec 2026 08:00:01 GMT"
+            self.assertEqual(weekend.fetch()[0],NOW)
+            response.headers["Date"]="Mon, 28 Dec 2026 08:00:05 GMT"
+            with self.assertLogs(level="WARNING"):
+                self.assertIsNone(weekend.fetch())
             self.assertEqual(json.loads(fetch.call_args.args[0].data), {"type":"metaAndAssetCtxs","dex":"xyz"})
 
     def test_iran_and_cuba_do_not_displace_each_other(self):
